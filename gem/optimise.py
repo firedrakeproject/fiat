@@ -243,7 +243,13 @@ def _select_expression(expressions, index):
 
     types = set(map(type, expressions))
     if types <= {Indexed, Zero}:
-        multiindex, = set(e.multiindex for e in expressions if isinstance(e, Indexed))
+        multiindices = set(e.multiindex for e in expressions if isinstance(e, Indexed))
+        if len(multiindices) > 1:
+            # The tensors are indexed differently, e.g. the tables of a tensor
+            # product element on facets that split its factors differently,
+            # so select among the scalar values instead.
+            return Indexed(ListTensor(expressions), (index,))
+        multiindex, = multiindices
         # Shape only determined by free indices
         shape = tuple(i.extent for i in multiindex if isinstance(i, Index))
 

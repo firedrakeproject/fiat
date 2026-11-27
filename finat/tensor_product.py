@@ -310,11 +310,28 @@ def factor_point_set(product_cell, product_dim, point_set):
 
     if isinstance(point_set, TensorPointSet) and \
        len(product_cell.cells) == len(point_set.factors):
-        # Just give the factors asserting matching dimensions.
-        assert len(point_set.factors) == len(point_dims)
-        assert all(ps.dimension == dim
-                   for ps, dim in zip(point_set.factors, point_dims))
-        return point_set.factors
+        # Group the factors by subelement. They need not match one to one:
+        # the facet points (interval x interval) of a (quadrilateral x
+        # interval) cell on a quadrilateral x vertex facet give the
+        # quadrilateral both factors and the vertex none. Point sets with a
+        # different number of factors are split by coordinate below.
+        factors = list(point_set.factors)
+        result = []
+        for dim in point_dims:
+            group = []
+            while sum(ps.dimension for ps in group) < dim and factors:
+                group.append(factors.pop(0))
+            if sum(ps.dimension for ps in group) != dim:
+                break
+            if not group:
+                result.append(PointSingleton(numpy.zeros(0)))
+            elif len(group) == 1:
+                result.append(group[0])
+            else:
+                result.append(TensorPointSet(group))
+        else:
+            if not factors:
+                return result
 
     # Split the point coordinates along the point dimensions
     # required by the subelements.
