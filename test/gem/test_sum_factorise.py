@@ -1,3 +1,5 @@
+from itertools import combinations
+
 import numpy
 import pytest
 
@@ -98,3 +100,42 @@ def test_delta_trace():
 
     expected, actual = evaluate([expression, optimise_contraction(expression)])
     numpy.testing.assert_array_equal(actual.arr, expected.arr)
+
+
+def test_list_tensor_large_product():
+    """A product of more than 32 factors that a ListTensor index splits
+    keeps its value."""
+    i, *axes = gem.indices(6)
+    x = gem.Variable("x", ())
+    table = gem.ListTensor([x, 2 * x])
+    factors = [table[i]]
+    for size in range(len(axes) + 1):
+        independent = gem.Literal(numpy.full((2,) * size, 2))
+        dependent = gem.Literal(numpy.full((2,) * (size + 1), 3))
+        for subset in combinations(axes, size):
+            factors.append(independent[subset])
+            factors.append(dependent[(i, *subset)])
+    expression = gem.Product(*factors)
+
+    bindings = {x: numpy.array(2)}
+    expected, actual = evaluate([expression, optimise_contraction(expression)], bindings=bindings)
+    assert set(actual.fids) == set(expected.fids)
+    numpy.testing.assert_array_equal(actual.broadcast(expected.fids), expected.arr)
+
+
+def test_list_tensor_shared_factors():
+    """Factors that every entry of a ListTensor shares can be kept outside
+    it, except factors that depend on a summation index of the entries."""
+    i = gem.Index(extent=2)
+    j = gem.Index(extent=2)
+    q = gem.Index(extent=3)
+    a = gem.Literal([2, 3, 5])
+    b = gem.Literal([7, 11, 13])
+    c = gem.Literal([17, 19])
+    w = gem.Literal([23, 29, 31])
+    table = gem.ListTensor([c[j] * c[j] * w[q] * a[q], c[j] * w[q] * b[q]])
+    expression = gem.IndexSum(table[i] * c[j], (q,))
+
+    expected, actual = evaluate([expression, optimise_contraction(expression)])
+    assert set(actual.fids) == set(expected.fids)
+    numpy.testing.assert_array_equal(actual.broadcast(expected.fids), expected.arr)

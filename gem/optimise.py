@@ -1,9 +1,9 @@
 """A set of routines implementing various transformations on GEM
 expressions."""
 
-from collections import OrderedDict, defaultdict
+from collections import Counter, OrderedDict, defaultdict
 from functools import singledispatch, partial
-from itertools import combinations, permutations, zip_longest
+from itertools import combinations, permutations
 from math import prod
 from numbers import Integral
 
@@ -11,7 +11,7 @@ import numpy
 
 from gem.utils import groupby
 from gem.node import (Memoizer, MemoizerArg, reuse_if_untouched,
-                      reuse_if_untouched_arg, traversal)
+                      reuse_if_untouched_arg)
 from gem.gem import (Node, Failure, Identity, Constant, Literal, Zero,
                      Product, Sum, Comparison, Conditional, Division,
                      Index, VariableIndex, Indexed, FlexiblyIndexed,
@@ -395,10 +395,6 @@ def associate(operator, operands):
 
     :returns: (reduced expression, # of floating-point operations)
     """
-    if len(operands) > 32:
-        # O(N^3) algorithm
-        raise NotImplementedError("Not expected such a complicated expression!")
-
     def count(pair):
         """Operation count to reduce a pair of GEM expressions"""
         a, b = pair
@@ -406,6 +402,15 @@ def associate(operator, operands):
         return numpy.prod(extents, dtype=int)
 
     flops = 0
+    if len(operands) > 32:
+        # The greedy search below costs O(N^3), so reduce a large number of
+        # operands in one linear pass.
+        result, *rest = operands
+        for operand in rest:
+            flops += count((result, operand))
+            result = operator(result, operand)
+        return result, flops
+
     while len(operands) > 1:
         # Greedy algorithm: choose a pair of operands that are the
         # cheapest to reduce.
@@ -713,14 +718,33 @@ def traverse_sum(expression, stop_at=None):
 
 
 def contraction(expression):
-    """Optimise the contractions of the tensor product at the root of
-    the expression, including:
+    """Cancel Deltas and sum-factorise the tensor product at the root.
 
-    - IndexSum-Delta cancellation
-    - Sum factorisation
+    This function flattens the product tree at the root into factors
+    and summation indices, cancels Deltas against the summation indices,
+    and sum-factorises the remaining contraction.
 
-    This routine was designed with finite element coefficient
-    evaluation in mind.
+    A ListTensor indexed by a free index of ``expression`` hides its
+    entries from sum factorisation.  Such ListTensors compose the value
+    shape of tensor product H(div) and H(curl) elements, and the basis
+    transformation of physically mapped elements.  To expose the
+    entries, this function splits the factors into independent
+    contractions, and turns each contraction that contains such a
+    ListTensor into a new ListTensor of sum-factorised entries.
+    Factors that share no summation index with the ListTensor stay
+    outside it, and so do the factors that every entry of the new
+    ListTensor shares.
+
+    Parameters
+    ----------
+    expression : Node
+        Scalar GEM expression to optimise.
+
+    Returns
+    -------
+    Node
+        An equivalent expression with the same free indices and
+        optimised contractions.
     """
 
     # Common memoizer to remove ComponentTensors
@@ -729,38 +753,73 @@ def contraction(expression):
     # Eliminate annoying ComponentTensors
     expression = index_replacer(expression, ())
 
-    # Flatten product tree, eliminate deltas, sum factorise
-    def rebuild(expression):
+    def decompose(expression):
+        """Flatten the product at the root and cancel its Deltas."""
         sum_indices, factors = traverse_product(expression, index_replacer=index_replacer)
         sum_indices, factors = delta_elimination(sum_indices, factors, index_replacer=index_replacer)
-        factors = [index_replacer(f, ()) for f in factors]
+        return sum_indices, [index_replacer(f, ()) for f in factors]
+
+    # Cancel Deltas before grouping: a Delta can be the only factor
+    # that links a ListTensor to an otherwise independent factor.
+    sum_indices, factors = decompose(expression)
+
+    # Only free indices of the whole expression can become ListTensor axes.
+    eligible = set(expression.free_indices)
+
+    def find_list_indices(node, recurse):
+        """Return the eligible indices that index a ListTensor in ``node``."""
+        # Ignore indices that are not free in node.
+        allowed = eligible.intersection(node.free_indices)
+        if not allowed:
+            return ()
+
+        children = node.children
+        if isinstance(node, (Indexed, FlexiblyIndexed)):
+            children += node.indirect_children
+        indices = OrderedDict.fromkeys(i for child in children for i in recurse(child) if i in allowed)
+        if isinstance(node, Indexed) and isinstance(node.children[0], ListTensor):
+            indices.update((i, None) for i in node.multiindex if i in allowed)
+        return tuple(indices)
+
+    list_indices = Memoizer(find_list_indices)
+
+    if not any(list_indices(factor) for factor in factors):
         return sum_factorise(sum_indices, factors)
 
-    # Sometimes the value shape is composed as a ListTensor, which
-    # could get in the way of decomposing factors.  In particular,
-    # this is the case for H(div) and H(curl) conforming tensor
-    # product elements.  So if ListTensors are used, they are pulled
-    # out to be outermost, so we can straightforwardly factorise each
-    # of its entries.
-    lt_fis = OrderedDict()  # ListTensor free indices
-    for node in traversal((expression,)):
-        if isinstance(node, Indexed):
-            child, = node.children
-            if isinstance(child, ListTensor):
-                lt_fis.update(zip_longest(node.multiindex, ()))
-    lt_fis = tuple(index for index in lt_fis if index in expression.free_indices)
+    def rebuild(indices, group):
+        """Sum-factorise one contraction, split along its ListTensor indices."""
+        axes = tuple(OrderedDict.fromkeys(i for f in group for i in list_indices(f)))
+        if not axes:
+            return sum_factorise(indices, group)
 
-    if lt_fis:
-        # Rebuild each split component
-        tensor = ComponentTensor(expression, lt_fis)
-        entries = [Indexed(tensor, zeta) for zeta in numpy.ndindex(tensor.shape)]
-        entries = [index_replacer(e, ()) for e in entries]
-        return Indexed(ListTensor(
-            numpy.array(list(map(rebuild, entries))).reshape(tensor.shape)
-        ), lt_fis)
-    else:
-        # Rebuild whole expression at once
-        return rebuild(expression)
+        # Each entry gives the ListTensor indices fixed values, which
+        # reduces every ListTensor in it to a single component.
+        tensor = ComponentTensor(IndexSum(Product(*group), indices), axes)
+        entries = [decompose(index_replacer(Indexed(tensor, zeta), ()))
+                   for zeta in numpy.ndindex(tensor.shape)]
+
+        # Keep the factors that every entry shares outside the ListTensor,
+        # as in [c x_0, ..., c x_{n-1}]_i = c [x_0, ..., x_{n-1}]_i.  A
+        # factor that depends on a summation index of an entry stays inside.
+        common = Counter(f for f in entries[0][1] if not set(entries[0][0]).intersection(f.free_indices))
+        for entry_indices, entry_factors in entries[1:]:
+            common &= Counter(f for f in entry_factors if not set(entry_indices).intersection(f.free_indices))
+        rest = []
+        for entry_indices, entry_factors in entries:
+            entry_factors = list(entry_factors)
+            for f in common.elements():
+                entry_factors.remove(f)
+            rest.append(sum_factorise(entry_indices, entry_factors))
+        rest = Indexed(ListTensor(numpy.array(rest).reshape(tensor.shape)), axes)
+        return Product(*common.elements(), rest)
+
+    # Contractions share only free indices, so their results multiply
+    # pointwise and each one can be split on its own.  Factors without
+    # a summation index form contractions of their own.
+    groups, terms = _independent_contractions(sum_indices, factors)
+    terms = [rebuild([], [factor]) for factor in terms]
+    terms.extend(rebuild(indices, group) for indices, group in groups)
+    return sum_factorise((), terms)
 
 
 @singledispatch
