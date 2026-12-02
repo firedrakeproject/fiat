@@ -6,8 +6,10 @@ from functools import singledispatch
 from itertools import product
 from sys import intern
 
+import numpy
+
 from gem.node import Memoizer, MemoizerArg, traversal
-from gem.gem import (Node, Conditional, IndexSum, Zero, Product, Sum,
+from gem.gem import (Node, Conditional, Delta, IndexSum, Zero, Product, Sum,
                      Indexed, ListTensor, one, MathFunction)
 from gem.optimise import (delta_elimination, filtered_replace_indices,
                           remove_componenttensors, sum_factorise,
@@ -165,6 +167,33 @@ def _cancel_deltas(sum_indices, atomics, rest_factors, index_replacer):
             factors[len(atomics):])
 
 
+def select_entries(expression):
+    r"""Write an indexed ListTensor as a sum over its entries.
+
+    .. math::
+        [x_0, \dots, x_{n-1}]_i = \sum_{k=0}^{n-1} \delta_{ik} x_k
+
+    Each summand is the product of one entry with the Deltas that select
+    it.  The Deltas let argument factorisation break up a ListTensor
+    whose entries depend on the arguments in different ways, for example
+    through different component selectors.
+
+    Parameters
+    ----------
+    expression : gem.gem.Indexed
+        A ListTensor indexed by its multiindex.
+
+    Returns
+    -------
+    list
+        The nonzero summands.
+    """
+    tensor, = expression.children
+    summands = (Product(Delta(expression.multiindex, zeta), tensor.array[zeta])
+                for zeta in numpy.ndindex(tensor.shape))
+    return [summand for summand in summands if not isinstance(summand, Zero)]
+
+
 @singledispatch
 def _collect_monomials(expression, self):
     """Refactorises an expression into a sum-of-products form, using
@@ -204,7 +233,10 @@ def _collect_monomials(expression, self):
     # Phase 2: Attempt to break up compound terms into summands
     sums = []
     for expr in compounds:
-        summands = traverse_sum(expr, stop_at=stop_at)
+        if isinstance(expr, Indexed) and isinstance(expr.children[0], ListTensor):
+            summands = select_entries(expr)
+        else:
+            summands = traverse_sum(expr, stop_at=stop_at)
         if len(summands) <= 1 and not isinstance(expr, (Conditional, MathFunction)):
             # Compound term is not an addition, avoid infinite
             # recursion and fail gracefully raising an exception.
