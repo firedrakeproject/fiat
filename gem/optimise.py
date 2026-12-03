@@ -345,9 +345,7 @@ def delta_elimination(sum_indices, factors, index_replacer=None):
         else:
             return Indexed(ComponentTensor(expression, (from_,)), (to_,))
 
-    # Replace each literal vector that has a single unit entry k and is
-    # indexed by a summation index i with the equivalent Delta(i, k).
-    # The loop below then eliminates i.
+    # Rewrite e_k[i] as Delta(i, k) for unit vectors e_k and summed indices i.
     factors = list(factors)
     for k, factor in enumerate(factors):
         if not isinstance(factor, Indexed) or len(factor.multiindex) != 1:

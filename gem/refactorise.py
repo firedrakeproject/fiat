@@ -266,9 +266,8 @@ def _collect_monomials_mathfunction(expression, self):
         child_ms, = map(self, expression.children)
         result = MonomialSum()
         for k, v in child_ms.monomials.items():
-            # Move the Delta factors outside the math function.
-            # A Delta is real, so conj, real and imag do not change it.
-            # Outside the math function, delta elimination can remove it.
+            # Real Delta factors can be pulled out of conj, real and imag
+            # so that delta elimination can remove them.
             _, factors = traverse_product(v, stop_at=lambda e: not isinstance(e, Product))
             deltas = [f for f in factors if isinstance(f, Delta)]
             if deltas:
@@ -277,6 +276,8 @@ def _collect_monomials_mathfunction(expression, self):
         result.ordering = child_ms.ordering.copy()
         return result
     else:
+        if self.classifier(expression) == COMPOUND:
+            raise FactorisationError(expression)
         return _collect_monomials.dispatch(MathFunction.mro()[1])(expression, self)
 
 
