@@ -326,7 +326,7 @@ def C0_basis(dim, n, tabulations):
         dofs.extend(graded_idx((i, j, 0) for j in range(1, n+1) for i in range(2, n-j+1)))
 
         dofs.extend(graded_idx((i, j, k) for k in range(1, n+1) for j in range(1, n-k+1)
-                           for i in range(2, n-j-k+1)))
+                    for i in range(2, n-j-k+1)))
 
     return tuple(phi[dofs] for phi in tabulations)
 
