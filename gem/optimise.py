@@ -323,6 +323,31 @@ def select_expression(expressions, index):
     return ComponentTensor(selected, alpha)
 
 
+def replace_unit_vectors(sum_indices, factors):
+    """Rewrite e_k[i] as Delta(i, k) for unit vectors e_k and summed indices i.
+
+    :func:`delta_elimination` can then eliminate i.  Each i must be summed.
+    If i were a free index of the result, its elimination would leave the
+    entries of the result at i != k unwritten.
+
+    :arg sum_indices: free indices for contractions
+    :arg factors: product factors
+
+    :returns: the factors, with each unit vector replaced
+    """
+    factors = list(factors)
+    for k, factor in enumerate(factors):
+        if not isinstance(factor, Indexed) or len(factor.multiindex) != 1:
+            continue
+        index, = factor.multiindex
+        table, = factor.children
+        if index in sum_indices and isinstance(table, Literal):
+            entries = numpy.flatnonzero(table.array)
+            if len(entries) == 1 and table.array[entries[0]] == 1:
+                factors[k] = Delta(index, int(entries[0]), dtype=factor.dtype)
+    return factors
+
+
 def delta_elimination(sum_indices, factors, index_replacer=None):
     """IndexSum-Delta cancellation.
 
@@ -344,18 +369,6 @@ def delta_elimination(sum_indices, factors, index_replacer=None):
             return index_replacer(expression, ((from_, to_),))
         else:
             return Indexed(ComponentTensor(expression, (from_,)), (to_,))
-
-    # Rewrite e_k[i] as Delta(i, k) for unit vectors e_k and summed indices i.
-    factors = list(factors)
-    for k, factor in enumerate(factors):
-        if not isinstance(factor, Indexed) or len(factor.multiindex) != 1:
-            continue
-        index, = factor.multiindex
-        table, = factor.children
-        if index in sum_indices and isinstance(table, Literal):
-            entries = numpy.flatnonzero(table.array)
-            if len(entries) == 1 and table.array[entries[0]] == 1:
-                factors[k] = Delta(index, int(entries[0]), dtype=factor.dtype)
 
     delta_queue = [(f, index)
                    for f in factors if isinstance(f, Delta)
@@ -716,6 +729,7 @@ def contraction(expression):
     # Flatten product tree, eliminate deltas, sum factorise
     def rebuild(expression):
         sum_indices, factors = traverse_product(expression, index_replacer=index_replacer)
+        factors = replace_unit_vectors(sum_indices, factors)
         sum_indices, factors = delta_elimination(sum_indices, factors, index_replacer=index_replacer)
         factors = [index_replacer(f, ()) for f in factors]
         return sum_factorise(sum_indices, factors)

@@ -9,7 +9,7 @@ from sys import intern
 from gem.node import Memoizer, MemoizerArg, traversal
 from gem.gem import (Node, Conditional, Delta, IndexSum, Zero, Product, Sum,
                      Indexed, ListTensor, one, MathFunction)
-from gem.optimise import (delta_elimination, filtered_replace_indices,
+from gem.optimise import (delta_elimination, filtered_replace_indices, replace_unit_vectors,
                           remove_componenttensors, sum_factorise,
                           traverse_product, traverse_sum, unroll_indexsum,
                           make_rename_map, make_renamer)
@@ -147,8 +147,8 @@ def _cancel_deltas(sum_indices, atomics, rest_factors, index_replacer):
     """
     _, flat_factors = traverse_product(
         Product(*rest_factors), stop_at=lambda expr: isinstance(expr, IndexSum))
-    cancelled, factors = delta_elimination(sum_indices,
-                                           list(atomics) + flat_factors,
+    factors = replace_unit_vectors(sum_indices, list(atomics) + flat_factors)
+    cancelled, factors = delta_elimination(sum_indices, factors,
                                            index_replacer=index_replacer)
     if len(cancelled) == len(sum_indices):
         return sum_indices, atomics, rest_factors
