@@ -4,7 +4,7 @@ import pytest
 
 import gem
 from gem.node import traversal
-from gem.refactorise import ATOMIC, COMPOUND, OTHER, Monomial, collect_monomials
+from gem.refactorise import ATOMIC, COMPOUND, OTHER, FactorisationError, Monomial, collect_monomials
 
 
 def classify(atomics_set, expression):
@@ -16,6 +16,18 @@ def classify(atomics_set, expression):
             return COMPOUND
 
     return OTHER
+
+
+def test_refactorise_sqrt() -> None:
+    u = gem.Variable('u', ())
+    expr = gem.sqrt(u)
+
+    monomials, = collect_monomials([expr], partial(classify, set()))
+    assert list(monomials) == [Monomial((), (), expr)]
+
+    with pytest.raises(FactorisationError) as error:
+        collect_monomials([expr], partial(classify, {u}))
+    assert error.value.args == (expr,)
 
 
 def test_refactorise_rebound_sum_index():
