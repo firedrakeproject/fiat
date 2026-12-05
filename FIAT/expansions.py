@@ -7,6 +7,7 @@
 and Sherwin.  These are parametrized over a reference element so as
 to allow users to get coordinates that they want."""
 
+from functools import partial
 import numpy
 import math
 from FIAT import reference_element, jacobi
@@ -267,6 +268,11 @@ def dubiner_recurrence(dim: int,
     return results
 
 
+def _graded_sort_indices(idx, indices) -> list[int]:
+    """Return indices fo expansion functions in graded order."""
+    return [idx(*index) for index in sorted(indices, key=sum)]
+
+
 def C0_basis(dim, n, tabulations):
     """Modify a tabulation of a hierarchical basis to enforce C0-continuity.
 
@@ -294,6 +300,8 @@ def C0_basis(dim, n, tabulations):
                 phi[icur] -= phi[idx(0, 1, i-1)]
                 phi[icur] -= phi[idx(1, 0, i-1)]
 
+    graded_idx = partial(_graded_sort_indices, idx)
+
     # Reorder by dimension and entity on the reference simplex
     dofs = list(range(dim+1))
     if dim == 1:
@@ -303,7 +311,7 @@ def C0_basis(dim, n, tabulations):
         dofs.extend(idx(0, i) for i in range(2, n+1))
         dofs.extend(idx(i, 0) for i in range(2, n+1))
 
-        dofs.extend(idx(i, j) for j in range(1, n+1) for i in range(2, n-j+1))
+        dofs.extend(graded_idx((i, j) for j in range(1, n+1) for i in range(2, n-j+1)))
     else:
         dofs.extend(idx(0, 1, i-1) for i in range(2, n+1))
         dofs.extend(idx(1, 0, i-1) for i in range(2, n+1))
@@ -312,12 +320,13 @@ def C0_basis(dim, n, tabulations):
         dofs.extend(idx(0, i, 0) for i in range(2, n+1))
         dofs.extend(idx(i, 0, 0) for i in range(2, n+1))
 
-        dofs.extend(idx(1, i-1, j) for j in range(1, n+1) for i in range(2, n-j+1))
-        dofs.extend(idx(0, i, j) for j in range(1, n+1) for i in range(2, n-j+1))
-        dofs.extend(idx(i, 0, j) for j in range(1, n+1) for i in range(2, n-j+1))
-        dofs.extend(idx(i, j, 0) for j in range(1, n+1) for i in range(2, n-j+1))
+        dofs.extend(graded_idx((1, i-1, j) for j in range(1, n+1) for i in range(2, n-j+1)))
+        dofs.extend(graded_idx((0, i, j) for j in range(1, n+1) for i in range(2, n-j+1)))
+        dofs.extend(graded_idx((i, 0, j) for j in range(1, n+1) for i in range(2, n-j+1)))
+        dofs.extend(graded_idx((i, j, 0) for j in range(1, n+1) for i in range(2, n-j+1)))
 
-        dofs.extend(idx(i, j, k) for k in range(1, n+1) for j in range(1, n-k+1) for i in range(2, n-j-k+1))
+        dofs.extend(graded_idx((i, j, k) for k in range(1, n+1) for j in range(1, n-k+1)
+                    for i in range(2, n-j-k+1)))
 
     return tuple(phi[dofs] for phi in tabulations)
 
