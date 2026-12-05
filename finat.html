@@ -3847,6 +3847,12 @@ the key None maps to the measure on no axes.</p></li>
 <p>Points, when stored, have shape point_set_shape + (point_dimension,)
 where point_set_shape is () for scalar, (N,) for N element vector,
 (N, M) for N x M matrix etc.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="finat.point_set.AbstractPointSet.almost_equal">
+<span class="sig-name descname"><span class="pre">almost_equal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">other</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tolerance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/point_set.html#AbstractPointSet.almost_equal"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.point_set.AbstractPointSet.almost_equal" title="Link to this definition">¶</a></dt>
+<dd><p>Approximate numerical equality of point sets.</p>
+</dd></dl>
+
 <dl class="py property">
 <dt class="sig sig-object py" id="finat.point_set.AbstractPointSet.dimension">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dimension</span></span><a class="headerlink" href="#finat.point_set.AbstractPointSet.dimension" title="Link to this definition">¶</a></dt>
@@ -3901,7 +3907,7 @@ onto all facets of a higher-dimensional cell.</p>
 </dl>
 <dl class="py method">
 <dt class="sig sig-object py" id="finat.point_set.FacetPointSet.almost_equal">
-<span class="sig-name descname"><span class="pre">almost_equal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">other</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tolerance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-12</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/point_set.html#FacetPointSet.almost_equal"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.point_set.FacetPointSet.almost_equal" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">almost_equal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">other</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tolerance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/point_set.html#FacetPointSet.almost_equal"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.point_set.FacetPointSet.almost_equal" title="Link to this definition">¶</a></dt>
 <dd><p>Approximate numerical equality of point sets</p>
 </dd></dl>
 
@@ -3963,12 +3969,6 @@ onto all facets of a higher-dimensional cell.</p>
 <dd><p>Bases: <a class="reference internal" href="#finat.point_set.AbstractPointSet" title="finat.point_set.AbstractPointSet"><code class="xref py py-class docutils literal notranslate"><span class="pre">AbstractPointSet</span></code></a></p>
 <p>A basic point set with no internal structure representing a vector of
 points.</p>
-<dl class="py method">
-<dt class="sig sig-object py" id="finat.point_set.PointSet.almost_equal">
-<span class="sig-name descname"><span class="pre">almost_equal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">other</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tolerance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-12</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/point_set.html#PointSet.almost_equal"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.point_set.PointSet.almost_equal" title="Link to this definition">¶</a></dt>
-<dd><p>Approximate numerical equality of point sets</p>
-</dd></dl>
-
 <dl class="py property">
 <dt class="sig sig-object py" id="finat.point_set.PointSet.expression">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">expression</span></span><a class="headerlink" href="#finat.point_set.PointSet.expression" title="Link to this definition">¶</a></dt>
@@ -4025,7 +4025,7 @@ object with shape (# of points, point dimension).</p>
 <dd><p>Bases: <a class="reference internal" href="#finat.point_set.AbstractPointSet" title="finat.point_set.AbstractPointSet"><code class="xref py py-class docutils literal notranslate"><span class="pre">AbstractPointSet</span></code></a></p>
 <dl class="py method">
 <dt class="sig sig-object py" id="finat.point_set.TensorPointSet.almost_equal">
-<span class="sig-name descname"><span class="pre">almost_equal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">other</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tolerance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-12</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/point_set.html#TensorPointSet.almost_equal"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.point_set.TensorPointSet.almost_equal" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">almost_equal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">other</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tolerance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/point_set.html#TensorPointSet.almost_equal"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.point_set.TensorPointSet.almost_equal" title="Link to this definition">¶</a></dt>
 <dd><p>Approximate numerical equality of point sets</p>
 </dd></dl>
 
@@ -6004,6 +6004,7 @@ provides physical geometry callbacks (may be None).</p></li>
 </li>
 <li><a class="reference internal" href="#module-finat.point_set">finat.point_set module</a><ul>
 <li><a class="reference internal" href="#finat.point_set.AbstractPointSet"><code class="docutils literal notranslate"><span class="pre">AbstractPointSet</span></code></a><ul>
+<li><a class="reference internal" href="#finat.point_set.AbstractPointSet.almost_equal"><code class="docutils literal notranslate"><span class="pre">AbstractPointSet.almost_equal()</span></code></a></li>
 <li><a class="reference internal" href="#finat.point_set.AbstractPointSet.dimension"><code class="docutils literal notranslate"><span class="pre">AbstractPointSet.dimension</span></code></a></li>
 <li><a class="reference internal" href="#finat.point_set.AbstractPointSet.expression"><code class="docutils literal notranslate"><span class="pre">AbstractPointSet.expression</span></code></a></li>
 <li><a class="reference internal" href="#finat.point_set.AbstractPointSet.indices"><code class="docutils literal notranslate"><span class="pre">AbstractPointSet.indices</span></code></a></li>
@@ -6023,7 +6024,6 @@ provides physical geometry callbacks (may be None).</p></li>
 <li><a class="reference internal" href="#finat.point_set.GaussLobattoLegendrePointSet"><code class="docutils literal notranslate"><span class="pre">GaussLobattoLegendrePointSet</span></code></a></li>
 <li><a class="reference internal" href="#finat.point_set.KMVPointSet"><code class="docutils literal notranslate"><span class="pre">KMVPointSet</span></code></a></li>
 <li><a class="reference internal" href="#finat.point_set.PointSet"><code class="docutils literal notranslate"><span class="pre">PointSet</span></code></a><ul>
-<li><a class="reference internal" href="#finat.point_set.PointSet.almost_equal"><code class="docutils literal notranslate"><span class="pre">PointSet.almost_equal()</span></code></a></li>
 <li><a class="reference internal" href="#finat.point_set.PointSet.expression"><code class="docutils literal notranslate"><span class="pre">PointSet.expression</span></code></a></li>
 <li><a class="reference internal" href="#finat.point_set.PointSet.indices"><code class="docutils literal notranslate"><span class="pre">PointSet.indices</span></code></a></li>
 <li><a class="reference internal" href="#finat.point_set.PointSet.points"><code class="docutils literal notranslate"><span class="pre">PointSet.points</span></code></a></li>

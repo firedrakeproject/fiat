@@ -324,8 +324,8 @@
         <span class="n">multiindex</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">chain</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">get_indices</span><span class="p">(),</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_value_indices</span><span class="p">()))</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">concatenate</span><span class="p">(</span><span class="n">alpha</span><span class="p">):</span>
-            <span class="c1"># The point indices are free in each table, so promote them to a</span>
-            <span class="c1"># shape before concatenating the tables along it.</span>
+            <span class="c1"># The point indices of each table are free indices.</span>
+            <span class="c1"># Promote them to a shape that Concatenate can join.</span>
             <span class="n">pieces</span> <span class="o">=</span> <span class="p">[</span><span class="n">broadcast_tensor</span><span class="p">(</span><span class="n">gem</span><span class="o">.</span><span class="n">Indexed</span><span class="p">(</span><span class="n">table</span><span class="p">[</span><span class="n">alpha</span><span class="p">],</span> <span class="n">multiindex</span><span class="p">),</span>
                                        <span class="n">sub</span><span class="o">.</span><span class="n">indices</span><span class="p">)</span>
                       <span class="k">for</span> <span class="n">table</span><span class="p">,</span> <span class="n">sub</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">tables</span><span class="p">,</span> <span class="n">ps</span><span class="o">.</span><span class="n">point_sets</span><span class="p">)]</span>

@@ -124,6 +124,10 @@ total number of floating point operations for a given script.</p>
 <dt class="sig sig-object py">
 <span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">flops</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#gem.gem.Variable" title="gem.gem.Variable"><span class="pre">Variable</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span></dt>
 <dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">flops</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#gem.gem.Remainder" title="gem.gem.Remainder"><span class="pre">Remainder</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span></dt>
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">flops</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#gem.gem.FloorDiv" title="gem.gem.FloorDiv"><span class="pre">FloorDiv</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span></dt>
+<dt class="sig sig-object py">
 <span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">flops</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#gem.gem.ListTensor" title="gem.gem.ListTensor"><span class="pre">ListTensor</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span></dt>
 <dt class="sig sig-object py">
 <span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">flops</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#gem.gem.LogicalOr" title="gem.gem.LogicalOr"><span class="pre">LogicalOr</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span></dt>
@@ -1845,6 +1849,26 @@ replace with.</p></li>
 <dd></dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="gem.optimise.replace_unit_vectors">
+<span class="sig-prename descclassname"><span class="pre">gem.optimise.</span></span><span class="sig-name descname"><span class="pre">replace_unit_vectors</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sum_indices</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">factors</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/optimise.html#replace_unit_vectors"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.optimise.replace_unit_vectors" title="Link to this definition">¶</a></dt>
+<dd><p>Rewrite e_k[i] as Delta(i, k) for unit vectors e_k and summed indices i.</p>
+<p><a class="reference internal" href="#gem.optimise.delta_elimination" title="gem.optimise.delta_elimination"><code class="xref py py-func docutils literal notranslate"><span class="pre">delta_elimination()</span></code></a> can then eliminate i.  Each i must be summed.
+If i were a free index of the result, its elimination would leave the
+entries of the result at i != k unwritten.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>sum_indices</strong> – free indices for contractions</p></li>
+<li><p><strong>factors</strong> – product factors</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>the factors, with each unit vector replaced</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="gem.optimise.select_expression">
 <span class="sig-prename descclassname"><span class="pre">gem.optimise.</span></span><span class="sig-name descname"><span class="pre">select_expression</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expressions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">index</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/optimise.html#select_expression"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.optimise.select_expression" title="Link to this definition">¶</a></dt>
 <dd><p>Select an expression from a list of expressions with an index.
@@ -2781,6 +2805,7 @@ is split along its own Concatenate nodes rather than sliced.</p>
 <li><a class="reference internal" href="#gem.optimise.replace_indices_delta"><code class="docutils literal notranslate"><span class="pre">replace_indices_delta()</span></code></a></li>
 <li><a class="reference internal" href="#gem.optimise.replace_indices_flexiblyindexed"><code class="docutils literal notranslate"><span class="pre">replace_indices_flexiblyindexed()</span></code></a></li>
 <li><a class="reference internal" href="#gem.optimise.replace_indices_indexed"><code class="docutils literal notranslate"><span class="pre">replace_indices_indexed()</span></code></a></li>
+<li><a class="reference internal" href="#gem.optimise.replace_unit_vectors"><code class="docutils literal notranslate"><span class="pre">replace_unit_vectors()</span></code></a></li>
 <li><a class="reference internal" href="#gem.optimise.select_expression"><code class="docutils literal notranslate"><span class="pre">select_expression()</span></code></a></li>
 <li><a class="reference internal" href="#gem.optimise.sum_factorise"><code class="docutils literal notranslate"><span class="pre">sum_factorise()</span></code></a></li>
 <li><a class="reference internal" href="#gem.optimise.traverse_product"><code class="docutils literal notranslate"><span class="pre">traverse_product()</span></code></a></li>

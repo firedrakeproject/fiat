@@ -36,9 +36,7 @@
           <div class="body" role="main">
             
   <h1>Source code for finat.quadrature_element</h1><div class="highlight"><pre>
-<span></span><span class="kn">from</span><span class="w"> </span><span class="nn">finat.point_set</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnknownPointSet</span><span class="p">,</span> <span class="n">FacetPointSet</span>
-
-<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span>
+<span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">FIAT</span>
 
@@ -47,6 +45,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">gem.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">cached_property</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">finat.finiteelementbase</span><span class="w"> </span><span class="kn">import</span> <span class="n">FiniteElementBase</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">finat.point_set</span><span class="w"> </span><span class="kn">import</span> <span class="n">FacetPointSet</span><span class="p">,</span> <span class="n">UnionPointSet</span><span class="p">,</span> <span class="n">UnknownPointSet</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">finat.quadrature</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_quadrature</span><span class="p">,</span> <span class="n">AbstractQuadratureRule</span><span class="p">,</span> <span class="n">QuadratureRule</span>
 
 
@@ -259,15 +258,14 @@
 
 <span class="sd">        :returns: one :class:`~finat.quadrature.QuadratureRule` for each</span>
 <span class="sd">            point set of a :class:`~finat.point_set.UnionPointSet` rule, in</span>
-<span class="sd">            the order they are stacked, or an empty tuple if the rule has a</span>
-<span class="sd">            single point set.</span>
+<span class="sd">            the order they are stacked, or an empty tuple for other rules.</span>
 
 <span class="sd">        A union of point sets is how the points of a direct sum are stacked,</span>
 <span class="sd">        so splitting it back up recovers a rule for each summand, each on</span>
 <span class="sd">        the points its own functionals evaluate on.</span>
 <span class="sd">        """</span>
-        <span class="n">rule_ps</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_rule</span><span class="o">.</span><span class="n">point_set</span>
-        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">rule_ps</span><span class="o">.</span><span class="n">point_sets</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="n">rule_ps</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_point_set</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rule_ps</span><span class="p">,</span> <span class="n">UnionPointSet</span><span class="p">):</span>
             <span class="k">return</span> <span class="p">()</span>
 
         <span class="n">rules</span> <span class="o">=</span> <span class="p">[]</span>

@@ -43,14 +43,14 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">FIAT</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.polynomial_set</span><span class="w"> </span><span class="kn">import</span> <span class="n">mis</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.reference_element</span><span class="w"> </span><span class="kn">import</span> <span class="n">TensorProductCell</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.reference_element</span><span class="w"> </span><span class="kn">import</span> <span class="n">Hypercube</span><span class="p">,</span> <span class="n">TensorProductCell</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.orientation_utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_entity_permutations_tensorproduct</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">gem</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">gem.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">cached_property</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">finat.finiteelementbase</span><span class="w"> </span><span class="kn">import</span> <span class="n">FiniteElementBase</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">finat.point_set</span><span class="w"> </span><span class="kn">import</span> <span class="n">PointSingleton</span><span class="p">,</span> <span class="n">PointSet</span><span class="p">,</span> <span class="n">TensorPointSet</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">finat.point_set</span><span class="w"> </span><span class="kn">import</span> <span class="n">FacetPointSet</span><span class="p">,</span> <span class="n">PointSingleton</span><span class="p">,</span> <span class="n">PointSet</span><span class="p">,</span> <span class="n">TensorPointSet</span>
 
 
 <div class="viewcode-block" id="TensorProductElement">
@@ -187,6 +187,19 @@
             <span class="c1"># factorised.</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stack_tabulations</span><span class="p">(</span><span class="n">order</span><span class="p">,</span> <span class="n">ps</span><span class="p">,</span> <span class="n">entity</span><span class="p">,</span>
                                            <span class="n">coordinate_mapping</span><span class="o">=</span><span class="n">coordinate_mapping</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">ps</span><span class="p">,</span> <span class="n">FacetPointSet</span><span class="p">):</span>
+            <span class="c1"># Tabulate on each facet and select the table with the facet index.</span>
+            <span class="c1"># Each table remains a product of normal and tangential factors.</span>
+            <span class="c1"># Coefficient evaluation contracts these factors one at a time.</span>
+            <span class="n">facets</span> <span class="o">=</span> <span class="n">ps</span><span class="o">.</span><span class="n">entities</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">ps</span><span class="o">.</span><span class="n">cell</span><span class="p">,</span> <span class="n">Hypercube</span><span class="p">):</span>
+                <span class="n">facets</span> <span class="o">=</span> <span class="p">[</span><span class="n">ps</span><span class="o">.</span><span class="n">cell</span><span class="o">.</span><span class="n">unflattening_map</span><span class="p">[</span><span class="n">facet</span><span class="p">]</span> <span class="k">for</span> <span class="n">facet</span> <span class="ow">in</span> <span class="n">facets</span><span class="p">]</span>
+            <span class="n">tables</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">basis_evaluation</span><span class="p">(</span><span class="n">order</span><span class="p">,</span> <span class="n">ps</span><span class="o">.</span><span class="n">ps</span><span class="p">,</span> <span class="n">facet</span><span class="p">)</span> <span class="k">for</span> <span class="n">facet</span> <span class="ow">in</span> <span class="n">facets</span><span class="p">]</span>
+            <span class="n">f</span> <span class="o">=</span> <span class="n">ps</span><span class="o">.</span><span class="n">indices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+            <span class="n">indices</span> <span class="o">=</span> <span class="p">(</span><span class="o">*</span><span class="bp">self</span><span class="o">.</span><span class="n">get_indices</span><span class="p">(),</span> <span class="o">*</span><span class="bp">self</span><span class="o">.</span><span class="n">get_value_indices</span><span class="p">())</span>
+            <span class="k">return</span> <span class="p">{</span><span class="n">alpha</span><span class="p">:</span> <span class="n">gem</span><span class="o">.</span><span class="n">ComponentTensor</span><span class="p">(</span>
+                <span class="n">gem</span><span class="o">.</span><span class="n">ListTensor</span><span class="p">([</span><span class="n">table</span><span class="p">[</span><span class="n">alpha</span><span class="p">][</span><span class="n">indices</span><span class="p">]</span> <span class="k">for</span> <span class="n">table</span> <span class="ow">in</span> <span class="n">tables</span><span class="p">])[</span><span class="n">f</span><span class="p">],</span> <span class="n">indices</span><span class="p">)</span>
+                <span class="k">for</span> <span class="n">alpha</span> <span class="ow">in</span> <span class="n">tables</span><span class="p">[</span><span class="mi">0</span><span class="p">]}</span>
 
         <span class="n">entities</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_factor_entity</span><span class="p">(</span><span class="n">entity</span><span class="p">)</span>
         <span class="n">entity_dim</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="nb">zip</span><span class="p">(</span><span class="o">*</span><span class="n">entities</span><span class="p">)</span>
@@ -384,6 +397,16 @@
                    <span class="k">for</span> <span class="n">ps</span><span class="p">,</span> <span class="n">dim</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">point_set</span><span class="o">.</span><span class="n">factors</span><span class="p">,</span> <span class="n">point_dims</span><span class="p">))</span>
         <span class="k">return</span> <span class="n">point_set</span><span class="o">.</span><span class="n">factors</span>
 
+    <span class="c1"># A vertex holds a single point.</span>
+    <span class="n">vertex</span> <span class="o">=</span> <span class="n">PointSingleton</span><span class="p">(</span><span class="n">numpy</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">0</span><span class="p">,)))</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">point_set</span><span class="p">,</span> <span class="n">TensorPointSet</span><span class="p">)</span> <span class="ow">and</span> \
+       <span class="nb">len</span><span class="p">(</span><span class="n">point_set</span><span class="o">.</span><span class="n">factors</span><span class="p">)</span> <span class="o">==</span> <span class="nb">sum</span><span class="p">(</span><span class="n">dim</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">dim</span> <span class="ow">in</span> <span class="n">point_dims</span><span class="p">):</span>
+        <span class="c1"># Give the factors to the subelements not on a vertex.</span>
+        <span class="n">factors</span> <span class="o">=</span> <span class="nb">iter</span><span class="p">(</span><span class="n">point_set</span><span class="o">.</span><span class="n">factors</span><span class="p">)</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="p">[</span><span class="nb">next</span><span class="p">(</span><span class="n">factors</span><span class="p">)</span> <span class="k">if</span> <span class="n">dim</span> <span class="k">else</span> <span class="n">vertex</span> <span class="k">for</span> <span class="n">dim</span> <span class="ow">in</span> <span class="n">point_dims</span><span class="p">]</span>
+        <span class="k">assert</span> <span class="nb">all</span><span class="p">(</span><span class="n">ps</span><span class="o">.</span><span class="n">dimension</span> <span class="o">==</span> <span class="n">dim</span> <span class="k">for</span> <span class="n">ps</span><span class="p">,</span> <span class="n">dim</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">result</span><span class="p">,</span> <span class="n">point_dims</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">result</span>
+
     <span class="c1"># Split the point coordinates along the point dimensions</span>
     <span class="c1"># required by the subelements.</span>
     <span class="k">assert</span> <span class="n">point_set</span><span class="o">.</span><span class="n">dimension</span> <span class="o">==</span> <span class="nb">sum</span><span class="p">(</span><span class="n">point_dims</span><span class="p">)</span>
@@ -394,6 +417,9 @@
         <span class="c1"># Use the same point index for the new point sets.</span>
         <span class="n">result</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">slices</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">s</span><span class="o">.</span><span class="n">start</span> <span class="o">==</span> <span class="n">s</span><span class="o">.</span><span class="n">stop</span><span class="p">:</span>
+                <span class="n">result</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">vertex</span><span class="p">)</span>
+                <span class="k">continue</span>
             <span class="n">ps</span> <span class="o">=</span> <span class="n">PointSet</span><span class="p">(</span><span class="n">point_set</span><span class="o">.</span><span class="n">points</span><span class="p">[:,</span> <span class="n">s</span><span class="p">])</span>
             <span class="n">ps</span><span class="o">.</span><span class="n">indices</span> <span class="o">=</span> <span class="n">point_set</span><span class="o">.</span><span class="n">indices</span>
             <span class="n">result</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ps</span><span class="p">)</span>

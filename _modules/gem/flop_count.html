@@ -158,8 +158,11 @@
 <span class="nd">@flops</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">gem</span><span class="o">.</span><span class="n">LogicalAnd</span><span class="p">)</span>
 <span class="nd">@flops</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">gem</span><span class="o">.</span><span class="n">LogicalOr</span><span class="p">)</span>
 <span class="nd">@flops</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">gem</span><span class="o">.</span><span class="n">ListTensor</span><span class="p">)</span>
+<span class="nd">@flops</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">gem</span><span class="o">.</span><span class="n">FloorDiv</span><span class="p">)</span>
+<span class="nd">@flops</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">gem</span><span class="o">.</span><span class="n">Remainder</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">flops_zeroplus</span><span class="p">(</span><span class="n">expr</span><span class="p">,</span> <span class="n">temporaries</span><span class="p">):</span>
     <span class="c1"># These nodes contribute 0 floating point operations, but their children may not.</span>
+    <span class="c1"># FloorDiv and Remainder are integer arithmetic on indices.</span>
     <span class="k">return</span> <span class="mi">0</span> <span class="o">+</span> <span class="nb">sum</span><span class="p">(</span><span class="n">expression_flops</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="n">temporaries</span><span class="p">)</span>
                    <span class="k">for</span> <span class="n">child</span> <span class="ow">in</span> <span class="n">expr</span><span class="o">.</span><span class="n">children</span><span class="p">)</span></div>
 
@@ -268,7 +271,8 @@
 <a class="viewcode-back" href="../../gem.html#gem.flop_count.flops_componenttensor">[docs]</a>
 <span class="nd">@flops</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">gem</span><span class="o">.</span><span class="n">ComponentTensor</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">flops_componenttensor</span><span class="p">(</span><span class="n">expr</span><span class="p">,</span> <span class="n">temporaries</span><span class="p">):</span>
-    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Not expecting ComponentTensor"</span><span class="p">)</span></div>
+    <span class="n">child</span><span class="p">,</span> <span class="o">=</span> <span class="n">expr</span><span class="o">.</span><span class="n">children</span>
+    <span class="k">return</span> <span class="n">numpy</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">expr</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">int</span><span class="p">)</span> <span class="o">*</span> <span class="n">expression_flops</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="n">temporaries</span><span class="p">)</span></div>
 
 
 
