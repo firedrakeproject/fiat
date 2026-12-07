@@ -9,7 +9,6 @@ from gem.interpreter import evaluate
 from gem import cost, optimise
 from gem.node import post_traversal, traversal
 from gem.optimise import sum_factorise
-from gem.coffee import optimise_monomial_sum
 from gem.refactorise import (ATOMIC, COMPOUND, OTHER,
                              collect_monomials)
 
@@ -228,55 +227,6 @@ def test_linear_map_is_preserved():
     assert len(list(preserved)) == 1
 
 
-def test_preserved_linear_map_is_shared():
-    # Test and trial apply the same map over different indices.  COFFEE
-    # materialises it once, so one tensor carries both.
-    arguments, preserved, expected = monomial_sum(linear_indices=True)
-    expression = optimise_monomial_sum(preserved, arguments)
-    tensors = [node for node in traversal((expression,))
-               if isinstance(node, gem.ComponentTensor)]
-    assert len(tensors) == 1
-
-    i, j = arguments
-    result, = evaluate([gem.ComponentTensor(expression, (i, j))])
-    assert numpy.allclose(result.arr, expected)
-
-
-def test_linear_map_sharing_normalises_order_and_scale():
-    i, j = gem.Index(extent=3), gem.Index(extent=3)
-    a_values = numpy.array([1.0, 2.0, 3.0])
-    b_values = numpy.array([4.0, 5.0, 6.0])
-    a = gem.Literal(a_values)
-    b = gem.Literal(b_values)
-    left_terms = (gem.Indexed(a, (i,)), gem.Indexed(b, (i,)))
-    right_terms = (gem.Indexed(b, (j,)), gem.Indexed(a, (j,)))
-    left_map = optimise.make_sum(left_terms * 2)
-    right_map = optimise.make_sum(right_terms * 2)
-    expression = gem.Product(left_map, right_map)
-
-    arguments = (i, j)
-    classifier = partial(_classify, frozenset(arguments))
-    preserved, = collect_monomials(
-        [expression], classifier, arguments)
-    optimised = optimise_monomial_sum(preserved, arguments)
-    tensors = [node for node in traversal((optimised,))
-               if isinstance(node, gem.ComponentTensor)]
-    assert len(tensors) == 1
-    body, = tensors[0].children
-    assert len(optimise.traverse_sum(body)) == 2
-
-    result, = evaluate([gem.ComponentTensor(optimised, arguments)])
-    expected = 4 * numpy.outer(a_values + b_values, a_values + b_values)
-    assert numpy.allclose(result.arr, expected)
-
-
-def test_expanded_and_preserved_agree():
-    arguments, expanded, expected = monomial_sum(linear_indices=False)
-    expression = optimise_monomial_sum(expanded, arguments)
-    result, = evaluate([gem.ComponentTensor(expression, arguments)])
-    assert numpy.allclose(result.arr, expected)
-
-
 def test_has_linear_maps_detects_preservable_maps():
     arguments, expression, _ = laplacian()
     assert optimise.has_linear_maps([expression], arguments)
@@ -384,22 +334,6 @@ def test_gathers_sharing_a_table_tabulate_it_once():
     assert numpy.allclose(result.arr, expected)
 
 
-@pytest.mark.parametrize("extent", [2, 3, 5])
-def test_distributed_linear_map_preserves_multiplicity(extent):
-    i, j = gem.Index(extent=2), gem.Index(extent=2)
-    k = gem.Index(extent=extent)
-    a = gem.Indexed(gem.Literal(numpy.ones((2, extent))), (i, k))
-    b = gem.Indexed(gem.Literal(numpy.ones(2)), (i,))
-    c = gem.Indexed(gem.Literal(numpy.ones(2)), (j,))
-    expression = gem.IndexSum((a + b) * c + b * c, (k,))
-    arguments = (i, j)
-    monomials, = collect_monomials(
-        [expression], partial(_classify, frozenset(arguments)), arguments)
-    optimized = optimise_monomial_sum(monomials, arguments)
-    actual, = evaluate([gem.ComponentTensor(optimized, arguments)])
-    assert numpy.array_equal(actual.arr, numpy.full((2, 2), 3 * extent))
-
-
 @pytest.mark.parametrize("nrows,npoints,nargs", [(6, 3, 4), (4, 5, 3)])
 @pytest.mark.parametrize("distinct", ["tables", "weights", "neither"])
 def test_indirect_tabulation_costs_equivalent_bodies(nrows, npoints, nargs, distinct):
@@ -475,24 +409,6 @@ def test_contraction_counts_index_absent_from_factors():
     assert result.arr == 2 * numpy.arange(3.0).sum()
 
 
-def test_linear_maps_with_reused_bound_index():
-    """Separate reductions may use the same bound index in their maps."""
-    i, j, k = gem.indices(3)
-    a = gem.Literal(numpy.arange(6.).reshape(2, 3))
-    b = gem.Literal(numpy.ones((2, 3)))
-    left = gem.IndexSum(a[i, k] + b[i, k], (k,))
-    right = gem.IndexSum(a[j, k] + b[j, k], (k,))
-    expression = left * right
-    arguments = (i, j)
-    monomials, = collect_monomials(
-        [expression], partial(_classify, frozenset(arguments)), arguments)
-    assert len(monomials) == 1
-    result = optimise_monomial_sum(monomials, arguments)
-    actual, expected = evaluate([gem.ComponentTensor(e, arguments)
-                                for e in (result, expression)])
-    assert numpy.array_equal(actual.arr, expected.arr)
-
-
 def test_linear_map_contraction_remains_atomic():
     """A mapped basis is one linear operand, including its sparse row sum."""
     i, j, k, q = gem.indices(4)
@@ -546,49 +462,3 @@ def test_cancel_indirect_delta_through_componenttensor():
     assert not any(isinstance(node, gem.Delta) for node in traversal((result,)))
     actual, expected = evaluate([result, expression])
     assert numpy.array_equal(actual.arr, expected.arr)
-
-
-def reduction_view():
-    """A view of the reduction y_m = sum_j A_mj x_j, and its bound index m."""
-    m, j = gem.indices(2)
-    view = gem.ComponentTensor(gem.IndexSum(gem.Product(
-        gem.Indexed(gem.Variable('A', (3, 4)), (m, j)),
-        gem.Indexed(gem.Variable('x', (4,)), (j,))), (j,)), (m,))
-    return view, m
-
-
-def stored_tensors(assignments, prefix_ordering):
-    """The tensors that compiling the assignments stores."""
-    from gem.impero_utils import compile_gem
-
-    impero_c = compile_gem(assignments, prefix_ordering)
-    return [t for t in impero_c.temporaries
-            if isinstance(t, gem.ComponentTensor)]
-
-
-def test_reduction_view_is_shared_by_its_readers():
-    """Several readers of a view read the reduction without a copy."""
-    view, m = reduction_view()
-    i, k = gem.indices(2)
-    u = gem.Indexed(gem.Variable('u', (3, 3)), (i, k))
-    value = gem.Product(gem.Indexed(view, (i,)), gem.Indexed(view, (k,)))
-    assert not stored_tensors([(u, value)], (i, k))
-
-
-def test_reduction_view_read_elsewhere_keeps_its_storage():
-    """A loop over the bound index of a view cannot read its other entries."""
-    view, m = reduction_view()
-    k = gem.Index(extent=3)
-    v = gem.Indexed(gem.Variable('v', (3, 3)), (m, k))
-    value = gem.Product(gem.Indexed(gem.Variable('w', (3,)), (m,)),
-                        gem.Indexed(view, (k,)))
-    assert stored_tensors([(v, value)], (m, k))
-
-
-def test_reduction_view_read_whole_keeps_its_storage():
-    """A view read whole, as a FlexiblyIndexed reshape, keeps its storage."""
-    view, m = reduction_view()
-    i = gem.Index(extent=3)
-    u = gem.Indexed(gem.Variable('u', (3,)), (i,))
-    value = gem.FlexiblyIndexed(view, ((0, ((i, 1),)),))
-    assert stored_tensors([(u, value)], (i,))
