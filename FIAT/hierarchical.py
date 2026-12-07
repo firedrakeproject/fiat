@@ -10,7 +10,7 @@ import numpy
 
 from FIAT import finite_element, dual_set, functional
 from FIAT.expansions import polynomial_dimension
-from FIAT.reference_element import symmetric_simplex, lattice_iter
+from FIAT.reference_element import symmetric_simplex
 from FIAT.quadrature import FacetQuadratureRule
 from FIAT.polynomial_set import ONPolynomialSet, make_bubbles
 from FIAT.check_format_variant import check_format_variant, parse_quadrature_scheme
@@ -23,9 +23,6 @@ def make_projected_bubble_moments(ref_el, degree, interpolant_deg=None, quad_sch
         interpolant_deg = degree
     sd = ref_el.get_spatial_dimension()
     num_cells = len(ref_el.get_topology()[sd])
-    deg = numpy.array([sum(alpha) for alpha in lattice_iter(0, degree - sd, sd)])
-    lex2hier = numpy.argsort(deg, kind="stable")
-
     Q = parse_quadrature_scheme(ref_el, degree + interpolant_deg, quad_scheme)
     P = ONPolynomialSet(ref_el, degree, scale="orthonormal")
     phis = P.tabulate(Q.get_points())[(0,) * sd]
@@ -33,9 +30,6 @@ def make_projected_bubble_moments(ref_el, degree, interpolant_deg=None, quad_sch
 
     B = make_bubbles(ref_el, degree)
     bubbles = B.tabulate(Q.get_points())[(0,) * sd]
-    bubbles = bubbles.reshape(num_cells, len(B)//num_cells, -1)
-    bubbles = bubbles[:, lex2hier, :]
-    bubbles = bubbles.reshape(len(B), -1)
     coeffs = numpy.dot(duals, bubbles.T)
     coeffs = coeffs.reshape(num_cells, len(duals)//num_cells, num_cells, -1)
 
