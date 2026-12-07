@@ -14,7 +14,7 @@ from recursivenodes.quadrature import gaussjacobi
 
 from finat.point_set import (CollapsedTensorProductPointSet,
                              GaussLegendrePointSet, GaussLobattoLegendrePointSet,
-                             KMVPointSet, PointSet, TensorPointSet)
+                             KMVPointSet, PointSet, PointSingleton, TensorPointSet)
 
 
 def make_quadrature(ref_el, degree, scheme="default"):
@@ -79,7 +79,10 @@ def make_quadrature(ref_el, degree, scheme="default"):
         point_set = GaussLegendrePointSet(fiat_rule.get_points())
     else:
         fiat_rule = fiat_scheme(ref_el, degree, scheme)
-        point_set = PointSet(fiat_rule.get_points())
+        if ref_el.get_spatial_dimension() == 0:
+            point_set = PointSingleton(fiat_rule.get_points()[0])
+        else:
+            point_set = PointSet(fiat_rule.get_points())
 
     return QuadratureRule(point_set, fiat_rule.get_weights(), ref_el=ref_el, io_ornt_map_tuple=fiat_rule._intrinsic_orientation_permutation_map_tuple)
 
@@ -209,7 +212,9 @@ class QuadratureRule(AbstractQuadratureRule):
 
     @cached_property
     def weight_expression(self):
-        return gem.Indexed(gem.Literal(self.weights), self.point_set.indices)
+        indices = self.point_set.indices
+        shape = tuple(i.extent for i in indices)
+        return gem.Indexed(gem.Literal(self.weights.reshape(shape)), indices)
 
 
 class TensorProductQuadratureRule(AbstractQuadratureRule):

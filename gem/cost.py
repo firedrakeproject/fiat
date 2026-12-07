@@ -1,9 +1,8 @@
 """Cost models for GEM expressions.
 
 `node_cost` is the single home for the per-node cost constants.  Two
-counters weigh them differently: `gem.flop_count` walks a scheduled Impero
-tree and multiplies by the enclosing loop extents, while `estimate_cost`
-scores a GEM DAG over each node's own free indices, before any schedule
+counters weigh them differently: `gem.flop_count` measures the cost of expression
+evaluation for the scheduler, while `estimate_cost` scores a GEM DAG over each node's own free indices, before any schedule
 exists.  Only the weighting differs, so the constants and the special cases
 live here.
 """
