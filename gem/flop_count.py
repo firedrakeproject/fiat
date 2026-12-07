@@ -3,60 +3,12 @@ This file contains all the necessary functions to accurately count the
 total number of floating point operations for a given script.
 """
 
-import gem.gem as gem
-import gem.impero as imp
 from functools import singledispatch
-import numpy
 import math
 
+import numpy
 
-@singledispatch
-def statement(tree, temporaries):
-    raise NotImplementedError
-
-
-@statement.register(imp.Block)
-def statement_block(tree, temporaries):
-    flops = sum(statement(child, temporaries) for child in tree.children)
-    return flops
-
-
-@statement.register(imp.For)
-def statement_for(tree, temporaries):
-    extent = tree.index.extent
-    assert extent is not None
-    child, = tree.children
-    flops = statement(child, temporaries)
-    return flops * extent
-
-
-@statement.register(imp.Initialise)
-def statement_initialise(tree, temporaries):
-    return 0
-
-
-@statement.register(imp.Accumulate)
-def statement_accumulate(tree, temporaries):
-    flops = expression_flops(tree.indexsum.children[0], temporaries)
-    return flops + 1
-
-
-@statement.register(imp.Return)
-def statement_return(tree, temporaries):
-    flops = expression_flops(tree.expression, temporaries)
-    return flops + 1
-
-
-@statement.register(imp.ReturnAccumulate)
-def statement_returnaccumulate(tree, temporaries):
-    flops = expression_flops(tree.indexsum.children[0], temporaries)
-    return flops + 1
-
-
-@statement.register(imp.Evaluate)
-def statement_evaluate(tree, temporaries):
-    flops = expression_flops(tree.expression, temporaries, top=True)
-    return flops
+import gem.gem as gem
 
 
 @singledispatch
@@ -85,8 +37,11 @@ def flops_zero(expr, temporaries):
 @flops.register(gem.LogicalAnd)
 @flops.register(gem.LogicalOr)
 @flops.register(gem.ListTensor)
+@flops.register(gem.FloorDiv)
+@flops.register(gem.Remainder)
 def flops_zeroplus(expr, temporaries):
     # These nodes contribute 0 floating point operations, but their children may not.
+    # FloorDiv and Remainder are integer arithmetic on indices.
     return 0 + sum(expression_flops(child, temporaries)
                    for child in expr.children)
 
@@ -168,7 +123,8 @@ def flops_solve(expr, temporaries):
 
 @flops.register(gem.ComponentTensor)
 def flops_componenttensor(expr, temporaries):
-    raise ValueError("Not expecting ComponentTensor")
+    child, = expr.children
+    return numpy.prod(expr.shape, dtype=int) * expression_flops(child, temporaries)
 
 
 def expression_flops(expression, temporaries, top=False):
@@ -183,15 +139,3 @@ def expression_flops(expression, temporaries, top=False):
         return 0
     else:
         return flops(expression, temporaries)
-
-
-def count_flops(impero_c):
-    """An approximation to flops required for a scheduled impero_c tree.
-
-    :arg impero_c: a :class:`~.Impero_C` object.
-    :returns: approximate flop count for the tree.
-    """
-    try:
-        return statement(impero_c.tree, set(impero_c.temporaries))
-    except (ValueError, NotImplementedError):
-        return 0
