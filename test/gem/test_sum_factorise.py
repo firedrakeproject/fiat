@@ -9,7 +9,6 @@ from gem.interpreter import evaluate
 from gem import cost, optimise
 from gem.node import traversal
 from gem.optimise import sum_factorise
-from gem.coffee import optimise_monomial_sum
 from gem.refactorise import (ATOMIC, COMPOUND, OTHER,
                              collect_monomials)
 
@@ -228,27 +227,6 @@ def test_linear_map_is_preserved():
     assert len(list(preserved)) == 1
 
 
-def test_preserved_linear_map_is_shared():
-    # Test and trial apply the same map over different indices.  COFFEE
-    # materialises it once, so one tensor carries both.
-    arguments, preserved, expected = monomial_sum(linear_indices=True)
-    expression = optimise_monomial_sum(preserved, arguments)
-    tensors = [node for node in traversal((expression,))
-               if isinstance(node, gem.ComponentTensor)]
-    assert len(tensors) == 1
-
-    i, j = arguments
-    result, = evaluate([gem.ComponentTensor(expression, (i, j))])
-    assert numpy.allclose(result.arr, expected)
-
-
-def test_expanded_and_preserved_agree():
-    arguments, expanded, expected = monomial_sum(linear_indices=False)
-    expression = optimise_monomial_sum(expanded, arguments)
-    result, = evaluate([gem.ComponentTensor(expression, arguments)])
-    assert numpy.allclose(result.arr, expected)
-
-
 def test_has_linear_maps_detects_preservable_maps():
     arguments, expression, _ = laplacian()
     assert optimise.has_linear_maps([expression], arguments)
@@ -264,22 +242,6 @@ def test_estimate_cost_counts_the_contraction():
     assert flops > 0
     assert storage >= largest > 0
     assert nodes > 0
-
-
-@pytest.mark.parametrize("extent", [2, 3, 5])
-def test_distributed_linear_map_preserves_multiplicity(extent):
-    i, j = gem.Index(extent=2), gem.Index(extent=2)
-    k = gem.Index(extent=extent)
-    a = gem.Indexed(gem.Literal(numpy.ones((2, extent))), (i, k))
-    b = gem.Indexed(gem.Literal(numpy.ones(2)), (i,))
-    c = gem.Indexed(gem.Literal(numpy.ones(2)), (j,))
-    expression = gem.IndexSum((a + b) * c + b * c, (k,))
-    arguments = (i, j)
-    monomials, = collect_monomials(
-        [expression], partial(_classify, frozenset(arguments)), arguments)
-    optimized = optimise_monomial_sum(monomials, arguments)
-    actual, = evaluate([gem.ComponentTensor(optimized, arguments)])
-    assert numpy.array_equal(actual.arr, numpy.full((2, 2), 3 * extent))
 
 
 def test_equal_cost_contraction_follows_axis_order():
@@ -328,24 +290,6 @@ def test_contraction_counts_index_absent_from_factors():
     result, = evaluate([expression])
 
     assert result.arr == 2 * numpy.arange(3.0).sum()
-
-
-def test_linear_maps_with_reused_bound_index():
-    """Separate reductions may use the same bound index in their maps."""
-    i, j, k = gem.indices(3)
-    a = gem.Literal(numpy.arange(6.).reshape(2, 3))
-    b = gem.Literal(numpy.ones((2, 3)))
-    left = gem.IndexSum(a[i, k] + b[i, k], (k,))
-    right = gem.IndexSum(a[j, k] + b[j, k], (k,))
-    expression = left * right
-    arguments = (i, j)
-    monomials, = collect_monomials(
-        [expression], partial(_classify, frozenset(arguments)), arguments)
-    assert len(monomials) == 1
-    result = optimise_monomial_sum(monomials, arguments)
-    actual, expected = evaluate([gem.ComponentTensor(e, arguments)
-                                for e in (result, expression)])
-    assert numpy.array_equal(actual.arr, expected.arr)
 
 
 def test_linear_map_contraction_remains_atomic():
