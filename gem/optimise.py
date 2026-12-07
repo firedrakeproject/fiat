@@ -194,9 +194,9 @@ _constant_fold_zero.register(Node)(reuse_if_untouched)
 
 @_constant_fold_zero.register(Literal)
 def _constant_fold_zero_literal(node, self):
-    if numpy.array_equal(node.array, 0):
-        # All zeros, make symbolic zero
-        return Zero(node.shape)
+    if not node.array.any():
+        # A table of any shape that holds only zeros is a symbolic zero.
+        return Zero(node.shape, dtype=node.dtype)
     else:
         return node
 
@@ -269,7 +269,12 @@ def _select_expression_uncached(expressions, index, cache):
 
     types = set(map(type, expressions))
     if types <= {Indexed, Zero}:
-        multiindex, = set(e.multiindex for e in expressions if isinstance(e, Indexed))
+        multiindices = set(e.multiindex for e in expressions if isinstance(e, Indexed))
+        if len(multiindices) > 1:
+            # Each expression is indexed by a different multiindex.
+            # Select the indexed expressions, not the tensors they index.
+            return Indexed(ListTensor(expressions), (index,))
+        multiindex, = multiindices
         # Shape only determined by free indices
         shape = tuple(i.extent for i in multiindex if isinstance(i, Index))
 
@@ -349,6 +354,31 @@ def select_expression(expressions, index):
     # Factor the expressions recursively and convert result
     selected = _select_expression(tuple(exprs), index, {})
     return ComponentTensor(selected, alpha)
+
+
+def replace_unit_vectors(sum_indices, factors):
+    """Rewrite e_k[i] as Delta(i, k) for unit vectors e_k and summed indices i.
+
+    :func:`delta_elimination` can then eliminate i.  Each i must be summed.
+    If i were a free index of the result, its elimination would leave the
+    entries of the result at i != k unwritten.
+
+    :arg sum_indices: free indices for contractions
+    :arg factors: product factors
+
+    :returns: the factors, with each unit vector replaced
+    """
+    factors = list(factors)
+    for k, factor in enumerate(factors):
+        if not isinstance(factor, Indexed) or len(factor.multiindex) != 1:
+            continue
+        index, = factor.multiindex
+        table, = factor.children
+        if index in sum_indices and isinstance(table, Literal):
+            entries = numpy.flatnonzero(table.array)
+            if len(entries) == 1 and table.array[entries[0]] == 1:
+                factors[k] = Delta(index, int(entries[0]), dtype=factor.dtype)
+    return factors
 
 
 def delta_elimination(sum_indices, factors, index_replacer=None):
@@ -879,6 +909,7 @@ def contraction(expression):
         sum_indices, factors = traverse_product(
             expression, index_replacer=index_replacer,
             stop_at=lambda e: e is not root and e in keep)
+        factors = replace_unit_vectors(sum_indices, factors)
         sum_indices, factors = delta_elimination(sum_indices, factors, index_replacer=index_replacer)
         factors = [index_replacer(f, ()) for f in factors]
         return sum_factorise(sum_indices, factors)
