@@ -4,7 +4,7 @@ import pytest
 
 import gem
 from gem.node import traversal
-from gem.refactorise import ATOMIC, COMPOUND, OTHER, Monomial, collect_monomials
+from gem.refactorise import ATOMIC, COMPOUND, OTHER, FactorisationError, Monomial, collect_monomials
 
 
 def classify(atomics_set, expression):
@@ -16,6 +16,18 @@ def classify(atomics_set, expression):
             return COMPOUND
 
     return OTHER
+
+
+def test_refactorise_sqrt() -> None:
+    u = gem.Variable('u', ())
+    expr = gem.sqrt(u)
+
+    monomials, = collect_monomials([expr], partial(classify, set()))
+    assert list(monomials) == [Monomial((), (), expr)]
+
+    with pytest.raises(FactorisationError) as error:
+        collect_monomials([expr], partial(classify, {u}))
+    assert error.value.args == (expr,)
 
 
 def test_refactorise_rebound_sum_index():
@@ -109,7 +121,6 @@ def test_refactorise_cancels_deltas():
 def test_distributed_contraction_counts_constant_summands():
     """A summand constant along a reduction still counts every index value."""
     import numpy
-    from gem.coffee import monomial_sum_to_expression
     from gem.interpreter import evaluate
 
     i, j, k = gem.indices(3)
@@ -118,7 +129,8 @@ def test_distributed_contraction_counts_constant_summands():
     c = gem.Literal(numpy.ones(2))[j]
     expression = gem.IndexSum((a + b) * c, (k,))
     monomials, = collect_monomials([expression], partial(classify, {a, b, c}))
-    result = monomial_sum_to_expression(monomials)
+    result = gem.Sum(*(gem.IndexSum(gem.Product(*atomics, rest), sum_indices)
+                       for sum_indices, atomics, rest in monomials))
     actual, expected = evaluate([gem.ComponentTensor(e, (i, j))
                                 for e in (result, expression)])
     assert numpy.array_equal(actual.arr, expected.arr)
