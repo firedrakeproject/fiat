@@ -61,7 +61,7 @@ def create_quadrature(ref_el, degree, scheme="default", entity=None):
     :kwarg scheme: The quadrature scheme, can be choosen from ["default", "canonical", "KMV"]
         "default" -> hard-coded scheme for low degree and collapsed Gauss scheme for high degree,
         "canonical" -> collapsed Gauss scheme,
-        "KMV" -> spectral lumped scheme for low degree (<=6 on triangles, <=3 on tetrahedra).
+        "KMV" -> spectral lumped scheme for low degree (<=6 on triangles, <=4 on tetrahedra).
     :kwarg entity: A tuple of entity dimension and entity id specifying the
         integration domain. If not provided, the domain is the entire cell.
     """
@@ -144,7 +144,7 @@ def simplex_barycentric_orbit(barycentric: Sequence) -> list[tuple]:
 
 
 def _kmv_lump_scheme(ref_el, degree):
-    """Specialized quadrature schemes for P < 6 for KMV simplical elements."""
+    """Specialized quadrature schemes for KMV simplicial elements (P <= 6 on triangles, P <= 4 on tetrahedra)."""
 
     sd = ref_el.get_spatial_dimension()
     if sd == 1:
@@ -153,193 +153,127 @@ def _kmv_lump_scheme(ref_el, degree):
     elif sd > 3:
         raise ValueError("Dimension not supported")
 
+    # Each weight is shared by the orbit of a barycentric point under the
+    # symmetries of the simplex
     T = ufc_simplex(sd)
-    x = list(T.vertices)
     if degree == 1:
-        w = numpy.zeros((len(x),), dtype=numpy.float64)
-        w[:] = T.volume() / len(x)
-    elif degree == 2:
-        # entity barycenter
-        for dim in range(1, sd+1):
-            for entity in T.topology[dim]:
-                x.extend(T.make_points(dim, entity, dim+1))
-        w = numpy.zeros((len(x),), dtype=numpy.float64)
-        if sd == 2:
-            w[0:3] = 1.0 / 40.0
-            w[3:6] = 1.0 / 15.0
-            w[6] = 9.0 / 40.0
-        elif sd == 3:
-            w[0:4] = 17.0 / 5040.0
-            w[4:10] = 2.0 / 315.0
-            w[10:14] = 9.0 / 560.0
-            w[14] = 16.0 / 315.0
-        else:
-            raise ValueError("Dimension not supported")
-
-    elif sd == 3:
-        if degree > 3:
-            raise ValueError("Degree not supported")
-
-        x.extend(
-            [
-                (0, 0.685789657581967, 0.314210342418033),
-                (0, 0.314210342418033, 0.685789657581967),
-                (0.314210342418033, 0, 0.685789657581967),
-                (0.685789657581967, 0, 0.314210342418033),
-                (0.685789657581967, 0.314210342418033, 0.0),
-                (0.314210342418033, 0.685789657581967, 0.0),
-                (0, 0, 0.685789657581967),
-                (0, 0, 0.314210342418033),
-                (0, 0.314210342418033, 0.0),
-                (0, 0.685789657581967, 0.0),
-                (0.314210342418033, 0, 0.0),
-                (0.685789657581967, 0, 0.0),
-            ]
-        )  # 12 points on edges of facets (0-->1-->2)
-
-        x.extend(
-            [
-                (0.21548220313557542, 0.5690355937288492, 0.21548220313557542),
-                (0.21548220313557542, 0.21548220313557542, 0.5690355937288492),
-                (0.5690355937288492, 0.21548220313557542, 0.21548220313557542),
-                (0.0, 0.5690355937288492, 0.21548220313557542),
-                (0.0, 0.21548220313557542, 0.5690355937288492),
-                (0.0, 0.21548220313557542, 0.21548220313557542),
-                (0.5690355937288492, 0.0, 0.21548220313557542),
-                (0.21548220313557542, 0.0, 0.5690355937288492),
-                (0.21548220313557542, 0.0, 0.21548220313557542),
-                (0.5690355937288492, 0.21548220313557542, 0.0),
-                (0.21548220313557542, 0.5690355937288492, 0.0),
-                (0.21548220313557542, 0.21548220313557542, 0.0),
-            ]
-        )  # 12 points (3 points on each facet, 1st two parallel to edge 0)
-        alpha = 1 / 6
-        x.extend(
-            [
-                (alpha, alpha, 0.5),
-                (0.5, alpha, alpha),
-                (alpha, 0.5, alpha),
-                (alpha, alpha, alpha),
-            ]
-        )  # 4 points inside the cell
-        w = numpy.zeros((len(x),), dtype=numpy.float64)
-        w[0:4] = 0.00068688236002531922325120561367839
-        w[4:16] = 0.0015107814913526136472998739890272
-        w[16:28] = 0.0050062894680040258624242888174649
-        w[28:32] = 0.021428571428571428571428571428571
+        orbits = [((1,) + (0,) * sd, T.volume() / (sd + 1))]
 
     elif sd == 2:
-        if degree == 3:
-            alphas = [0.2934695559090401]
-            betas = [0.2073451756635909]
-            gammas = []
-            deltas = []
+        if degree == 2:
+            orbits = [
+                ((1, 0, 0), 1 / 40),
+                ((0.5, 0.5, 0), 1 / 15),
+                ((1 / 3, 1 / 3, 1 / 3), 9 / 40),
+            ]
+        elif degree == 3:
+            a = 0.2934695559090401
+            b = 0.2073451756635909
+            orbits = [
+                ((1, 0, 0), 0.007436456512410291),
+                ((a, 1 - a, 0), 0.02442084061702551),
+                ((b, b, 1 - 2 * b), 0.1103885289202054),
+            ]
         elif degree == 4:
-            alphas = [0.2113248654051871]  # 0.2113248654051871
-            betas = [
-                0.4247639617258106,
-                0.130791593829745
+            a = 0.2113248654051871
+            b1 = 0.4247639617258106
+            b2 = 0.130791593829745
+            orbits = [
+                ((1, 0, 0), 0.003174603174603175),
+                ((0.5, 0.5, 0), 0.0126984126984127),
+                ((a, 1 - a, 0), 0.01071428571428571),
+                ((b1, b1, 1 - 2 * b1), 0.07878121446939182),
+                ((b2, b2, 1 - 2 * b2), 0.05058386489568756),
             ]
-            gammas = []
-            deltas = []
         elif degree == 5:
-            alphas = [
-                0.3632980741536860e-00,
-                0.1322645816327140e-00
+            a1 = 0.3632980741536860
+            a2 = 0.1322645816327140
+            b1 = 0.4578368380791611
+            b2 = 0.2568591072619591
+            b3 = 0.5752768441141011e-01
+            c = 0.7819258362551702e-01
+            d = 0.2210012187598900
+            orbits = [
+                ((1, 0, 0), 0.7094239706792450e-03),
+                ((a1, 1 - a1, 0), 0.6190565003676629e-02),
+                ((a2, 1 - a2, 0), 0.3480578640489211e-02),
+                ((b1, b1, 1 - 2 * b1), 0.3453043037728279e-01),
+                ((b2, b2, 1 - 2 * b2), 0.4590123763076286e-01),
+                ((b3, b3, 1 - 2 * b3), 0.1162613545961757e-01),
+                ((c, d, 1 - c - d), 0.2727857596999626e-01),
             ]
-            betas = [
-                0.4578368380791611e-00,
-                0.2568591072619591e-00,
-                0.5752768441141011e-01
-            ]
-            gammas = [0.7819258362551702e-01]
-            deltas = [0.2210012187598900e-00]
         elif degree == 6:
-            alphas = [
-                8.29411811106452e-2,
-                2.68649695592714e-1,
-            ]
-            betas = [
-                4.68059729056814e-1,
-                7.93088545089875e-2,
-                3.92931636618867e-1,
-            ]
-            gammas = [
-                2.48172758709406e-1,
-                1.56582066033687e-1,
-            ]
-            deltas = [
-                6.99812197147049e-1,
-                2.43089592364562e-1,
+            a1 = 8.29411811106452e-2
+            a2 = 2.68649695592714e-1
+            b1 = 4.68059729056814e-1
+            b2 = 7.93088545089875e-2
+            b3 = 3.92931636618867e-1
+            c1 = 2.48172758709406e-1
+            c2 = 1.56582066033687e-1
+            d1 = 6.99812197147049e-1
+            d2 = 2.43089592364562e-1
+            orbits = [
+                ((1, 0, 0), 5.35113520281665e-4),
+                ((0.5, 0.5, 0), 4.29435346026293e-3),
+                ((a1, 1 - a1, 0), 3.02990950926060e-3),
+                ((a2, 1 - a2, 0), 3.16396316646563e-3),
+                ((b1, b1, 1 - 2 * b1), 2.43035184285235e-2),
+                ((b2, b2, 1 - 2 * b2), 1.66312091329395e-2),
+                ((b3, b3, 1 - 2 * b3), 3.42178857644876e-2),
+                ((c1, d1, 1 - c1 - d1), 1.73480160090330e-2),
+                ((c2, d2, 1 - c2 - d2), 1.98004044953264e-2),
             ]
         else:
             raise ValueError("Degree not supported")
 
-        if degree % 2 == 0:
-            # edge midpoints for even degree
-            for entity in T.topology[1]:
-                x.extend(T.make_points(1, entity, 2))
-        for alpha in alphas:
-            x.extend(
-                [
-                    (1 - alpha, alpha),
-                    (alpha, 1 - alpha),
-                    (0.0, 1 - alpha),
-                    (0.0, alpha),
-                    (alpha, 0.0),
-                    (1 - alpha, 0.0),
-                ]  # edge points (sets of class 3 points)
-            )
-        for beta in betas:
-            x.extend(
-                [
-                    (beta, beta),
-                    (1 - 2 * beta, beta),
-                    (beta, 1 - 2 * beta)
-                ]  # interior points on bisector (sets of class 5 points)
-            )
-        for gamma, delta in zip(gammas, deltas):
-            x.extend(
-                [
-                    (gamma, delta),
-                    (1 - gamma - delta, delta),
-                    (gamma, 1 - gamma - delta),
-                    (delta, gamma),
-                    (1 - gamma - delta, gamma),
-                    (delta, 1 - gamma - delta),
-                ]  # interior points (sets of class 6 points)
-            )
-        w = numpy.zeros((len(x),), dtype=numpy.float64)
-        if degree == 3:
-            w[0:3] = 0.007436456512410291
-            w[3:9] = 0.02442084061702551
-            w[9:12] = 0.1103885289202054
+    elif sd == 3:
+        if degree == 2:
+            orbits = [
+                ((1, 0, 0, 0), 17 / 5040),
+                ((0.5, 0.5, 0, 0), 2 / 315),
+                ((1 / 3, 1 / 3, 1 / 3, 0), 9 / 560),
+                ((0.25, 0.25, 0.25, 0.25), 16 / 315),
+            ]
+        elif degree == 3:
+            a = 0.21548220313557542
+            orbits = [
+                ((1, 0, 0, 0), 0.00068688236002531922325120561367839),
+                ((0.685789657581967, 0.314210342418033, 0, 0), 0.0015107814913526136472998739890272),
+                ((a, a, 0.5690355937288492, 0), 0.0050062894680040258624242888174649),
+                ((1 / 6, 1 / 6, 1 / 6, 0.5), 0.021428571428571428571428571428571),
+            ]
         elif degree == 4:
-            w[0:3] = 0.003174603174603175
-            w[3:6] = 0.0126984126984127
-            w[6:12] = 0.01071428571428571
-            w[12:15] = 0.07878121446939182
-            w[15:18] = 0.05058386489568756
-        elif degree == 5:
-            w[0:3] = 0.7094239706792450e-03
-            w[3:9] = 0.6190565003676629e-02
-            w[9:15] = 0.3480578640489211e-02
-            w[15:18] = 0.3453043037728279e-01
-            w[18:21] = 0.4590123763076286e-01
-            w[21:24] = 0.1162613545961757e-01
-            w[24:30] = 0.2727857596999626e-01
+            # Geevers, Mulder and van der Vegt, Table 3 (65 nodes)
+            a = 0.1724919407749086
+            b1 = 0.1474177969013686
+            b2 = 0.4540395272271067
+            c1 = 0.1282209316290979
+            c2 = 0.3124061452070811
+            d = 0.08742182088664353
+            orbits = [
+                ((0, 0, 0, 1), 0.0001216042545112321),
+                ((a, 0, 0, 1 - a), 0.0004704124198744411),
+                ((0.5, 0, 0, 0.5), 0.0001767065925083475),
+                ((b1, b1, 0, 1 - 2 * b1), 0.001974748586596177),
+                ((b2, b2, 0, 1 - 2 * b2), 0.001192465311769701),
+                ((1 / 3, 1 / 3, 0, 1 / 3), 0.001044697597634123),
+                ((c1, c1, c1, 1 - 3 * c1), 0.008841425190569096),
+                ((d, d, 0.5 - d, 0.5 - d), 0.006891012924401557),
+                ((c2, c2, c2, 1 - 3 * c2), 0.007499563520517103),
+                ((0.25, 0.25, 0.25, 0.25), 0.01057967149339721),
+            ]
         else:
-            w[0:3] = 5.35113520281665e-4  # class 1 points (vertices)
-            w[3:6] = 4.29435346026293e-3  # class 2 points
-            w[6:12] = 3.02990950926060e-3  # class 3 points
-            w[12:18] = 3.16396316646563e-3
-            w[18:21] = 2.43035184285235e-2  # class 5 points
-            w[21:24] = 1.66312091329395e-2
-            w[24:27] = 3.42178857644876e-2
-            w[27:33] = 1.73480160090330e-2  # class 6 points
-            w[33:39] = 1.98004044953264e-2
+            raise ValueError("Degree not supported")
+
     else:
         raise ValueError("Dimension not supported")
+
+    x = []
+    w = []
+    for barycentric, weight in orbits:
+        points = simplex_barycentric_orbit(barycentric)
+        x.extend(numpy.dot(points, T.vertices))
+        w.extend([weight] * len(points))
 
     # Return scheme
     x = numpy.asarray(x)
