@@ -1,11 +1,11 @@
-from functools import partial, reduce
+from functools import reduce
 
 import numpy
 
 import gem
 
 from FIAT.expansions import C0_basis
-from finat.physically_mapped import MappedTabulation, literal_array, sparse_dense_matmul
+from finat.physically_mapped import MappedTabulation
 from finat.point_set import CollapsedTensorProductPointSet
 
 
@@ -105,9 +105,37 @@ class DuffyElement:
                 exprs.append(expr)
             result[alpha] = gem.Sum(*exprs)
 
-        coefficients = self.get_coefficient_matrix()
         tabulation = {
             alpha: gem.FlattenedTensor(expr, multiindex)
             for alpha, expr in result.items()}
-        transform = partial(sparse_dense_matmul, literal_array(coefficients.array))
+
+        # Each dof combines a few lattice functions.  Keep the coefficient
+        # matrix C as padded sparse rows, C[r, a] = sum_k values[r, k]
+        # Delta(columns[r, k], a), so that delta cancellation can move the
+        # rows into the output scatter and the lattice contractions stay
+        # sum-factorised.  All derivatives share the indices r, k and a, so
+        # their transformations share loops.
+        coefficients = self.get_coefficient_matrix().array
+        nonzeros = [numpy.flatnonzero(row) for row in coefficients]
+        width = max(len(entries) for entries in nonzeros)
+        columns = numpy.zeros((len(nonzeros), width), dtype=gem.uint_type)
+        values = numpy.zeros((len(nonzeros), width))
+        for row, entries in enumerate(nonzeros):
+            columns[row, :len(entries)] = entries
+            values[row, :len(entries)] = coefficients[row, entries]
+        r = gem.Index(extent=len(nonzeros))
+        k = gem.Index(extent=width)
+        a = gem.Index(extent=coefficients.shape[1])
+        column = gem.VariableIndex(
+            gem.Indexed(gem.Literal(columns, dtype=gem.uint_type), (r, k)))
+        entry = gem.IndexSum(
+            gem.Product(gem.Indexed(gem.Literal(values), (r, k)),
+                        gem.Delta(column, a)), (k,))
+
+        def transform(table):
+            tail = gem.indices(len(table.shape) - 1)
+            mapped = gem.IndexSum(
+                gem.Product(entry, gem.Indexed(table, (a, *tail))), (a,))
+            return gem.ComponentTensor(mapped, (r, *tail))
+
         return MappedTabulation(transform, tabulation)
