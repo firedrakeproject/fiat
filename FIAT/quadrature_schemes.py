@@ -31,6 +31,7 @@ Background on the schemes:
 #
 # First added:  2011-04-19
 # Last changed: 2011-04-19
+from itertools import permutations
 
 import numpy
 
@@ -114,6 +115,10 @@ def _fiat_scheme(ref_el, degree):
 
     # Create and return FIAT quadrature rule
     return make_quadrature(ref_el, num_points_per_axis)
+
+
+def synplex_barycentric_orbit(barycentric):
+    return sorted(set(permutations(tuple(barycentric))))
 
 
 def _kmv_lump_scheme(ref_el, degree):
