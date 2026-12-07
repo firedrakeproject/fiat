@@ -933,7 +933,6 @@ def contraction(expression):
             stop_at=lambda e: e is not root and e in keep)
         sum_indices, factors = pull_back_indirect_delta(
             sum_indices, factors, index_replacer)
-        factors = replace_unit_vectors(sum_indices, factors)
         sum_indices, factors = delta_elimination(
             sum_indices, factors, index_replacer=index_replacer)
         return sum_indices, [index_replacer(f, ()) for f in factors]
