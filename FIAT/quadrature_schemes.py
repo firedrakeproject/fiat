@@ -32,6 +32,7 @@ Background on the schemes:
 # First added:  2011-04-19
 # Last changed: 2011-04-19
 
+from collections.abc import Sequence
 from itertools import permutations
 
 import numpy
@@ -118,19 +119,26 @@ def _fiat_scheme(ref_el, degree):
     return make_quadrature(ref_el, num_points_per_axis)
 
 
-def simplex_barycentric_orbit(barycentric):
+def simplex_barycentric_orbit(barycentric: Sequence) -> list[tuple]:
     """Return the orbit of a barycentric tuple under the simplex symmetries.
 
     The affine maps of a simplex onto itself permute its barycentric
     coordinates, so the orbit is the set of distinct permutations of the
-    tuple.  Symmetric quadrature rules assign the same weight to every
+    tuple. Symmetric quadrature rules assign the same weight to every
     point in an orbit.
 
-    :arg barycentric: A tuple with one entry per vertex of the simplex,
-        such as the barycentric coordinates of a point or the exponents of
-        a barycentric monomial.
-    :returns: A list with the distinct permutations of ``barycentric``, in
-        lexicographic order.
+    Parameters
+    ----------
+    barycentric : Sequence
+        A tuple with one entry per vertex of the simplex, such as the
+        barycentric coordinates of a point or the exponents of a
+        barycentric monomial.
+
+    Returns
+    -------
+    list[tuple]
+        The distinct permutations of ``barycentric``, in lexicographic
+        order.
     """
     return sorted(set(permutations(tuple(barycentric))))
 
