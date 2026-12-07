@@ -4,14 +4,6 @@ gem package
 Submodules
 ----------
 
-gem.coffee module
------------------
-
-.. automodule:: gem.coffee
-   :members:
-   :show-inheritance:
-   :undoc-members:
-
 gem.flop\_count module
 ----------------------
 
@@ -24,22 +16,6 @@ gem.gem module
 --------------
 
 .. automodule:: gem.gem
-   :members:
-   :show-inheritance:
-   :undoc-members:
-
-gem.impero module
------------------
-
-.. automodule:: gem.impero
-   :members:
-   :show-inheritance:
-   :undoc-members:
-
-gem.impero\_utils module
-------------------------
-
-.. automodule:: gem.impero_utils
    :members:
    :show-inheritance:
    :undoc-members:
@@ -80,14 +56,6 @@ gem.refactorise module
 ----------------------
 
 .. automodule:: gem.refactorise
-   :members:
-   :show-inheritance:
-   :undoc-members:
-
-gem.scheduling module
----------------------
-
-.. automodule:: gem.scheduling
    :members:
    :show-inheritance:
    :undoc-members:

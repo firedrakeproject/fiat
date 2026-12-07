@@ -44,48 +44,10 @@
 <section id="submodules">
 <h2>Submodules<a class="headerlink" href="#submodules" title="Link to this heading">¶</a></h2>
 </section>
-<section id="module-gem.coffee">
-<span id="gem-coffee-module"></span><h2>gem.coffee module<a class="headerlink" href="#module-gem.coffee" title="Link to this heading">¶</a></h2>
-<p>This module contains an implementation of the COFFEE optimisation
-algorithm operating on a GEM representation.</p>
-<p>This file is NOT for code generation as a COFFEE AST.</p>
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.coffee.optimise_monomial_sum">
-<span class="sig-prename descclassname"><span class="pre">gem.coffee.</span></span><span class="sig-name descname"><span class="pre">optimise_monomial_sum</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">monomial_sum</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">linear_indices</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/coffee.html#optimise_monomial_sum"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.coffee.optimise_monomial_sum" title="Link to this definition">¶</a></dt>
-<dd><p>Choose optimal common atomic subexpressions and factorise a
-<code class="xref py py-class docutils literal notranslate"><span class="pre">MonomialSum</span></code> object to create a GEM expression.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>monomial_sum</strong> – a <code class="xref py py-class docutils literal notranslate"><span class="pre">MonomialSum</span></code> object</p></li>
-<li><p><strong>linear_indices</strong> – tuple of linear indices</p></li>
-</ul>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>factorised GEM expression</p>
-</dd>
-</dl>
-</dd></dl>
-
-</section>
 <section id="module-gem.flop_count">
 <span id="gem-flop-count-module"></span><h2>gem.flop_count module<a class="headerlink" href="#module-gem.flop_count" title="Link to this heading">¶</a></h2>
 <p>This file contains all the necessary functions to accurately count the
 total number of floating point operations for a given script.</p>
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.flop_count.count_flops">
-<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">count_flops</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">impero_c</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/flop_count.html#count_flops"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.flop_count.count_flops" title="Link to this definition">¶</a></dt>
-<dd><p>An approximation to flops required for a scheduled impero_c tree.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>impero_c</strong> – a <code class="xref py py-class docutils literal notranslate"><span class="pre">Impero_C</span></code> object.</p>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>approximate flop count for the tree.</p>
-</dd>
-</dl>
-</dd></dl>
-
 <dl class="py function">
 <dt class="sig sig-object py" id="gem.flop_count.expression_flops">
 <span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">expression_flops</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expression</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">top</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/flop_count.html#expression_flops"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.flop_count.expression_flops" title="Link to this definition">¶</a></dt>
@@ -225,60 +187,6 @@ total number of floating point operations for a given script.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="gem.flop_count.flops_zeroplus">
 <span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">flops_zeroplus</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expr</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/flop_count.html#flops_zeroplus"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.flop_count.flops_zeroplus" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.flop_count.statement">
-<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">statement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/flop_count.html#statement"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.flop_count.statement" title="Link to this definition">¶</a></dt>
-<dt class="sig sig-object py">
-<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">statement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#gem.impero.Block" title="gem.impero.Block"><span class="pre">Block</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span></dt>
-<dt class="sig sig-object py">
-<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">statement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#gem.impero.For" title="gem.impero.For"><span class="pre">For</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span></dt>
-<dt class="sig sig-object py">
-<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">statement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#gem.impero.Initialise" title="gem.impero.Initialise"><span class="pre">Initialise</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span></dt>
-<dt class="sig sig-object py">
-<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">statement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#gem.impero.Accumulate" title="gem.impero.Accumulate"><span class="pre">Accumulate</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span></dt>
-<dt class="sig sig-object py">
-<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">statement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#gem.impero.Return" title="gem.impero.Return"><span class="pre">Return</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span></dt>
-<dt class="sig sig-object py">
-<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">statement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#gem.impero.ReturnAccumulate" title="gem.impero.ReturnAccumulate"><span class="pre">ReturnAccumulate</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span></dt>
-<dt class="sig sig-object py">
-<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">statement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#gem.impero.Evaluate" title="gem.impero.Evaluate"><span class="pre">Evaluate</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span></dt>
-<dd></dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.flop_count.statement_accumulate">
-<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">statement_accumulate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/flop_count.html#statement_accumulate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.flop_count.statement_accumulate" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.flop_count.statement_block">
-<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">statement_block</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/flop_count.html#statement_block"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.flop_count.statement_block" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.flop_count.statement_evaluate">
-<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">statement_evaluate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/flop_count.html#statement_evaluate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.flop_count.statement_evaluate" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.flop_count.statement_for">
-<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">statement_for</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/flop_count.html#statement_for"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.flop_count.statement_for" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.flop_count.statement_initialise">
-<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">statement_initialise</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/flop_count.html#statement_initialise"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.flop_count.statement_initialise" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.flop_count.statement_return">
-<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">statement_return</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/flop_count.html#statement_return"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.flop_count.statement_return" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.flop_count.statement_returnaccumulate">
-<span class="sig-prename descclassname"><span class="pre">gem.flop_count.</span></span><span class="sig-name descname"><span class="pre">statement_returnaccumulate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/flop_count.html#statement_returnaccumulate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.flop_count.statement_returnaccumulate" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
 
 </section>
@@ -1017,415 +925,6 @@ so the result may have a non-empty shape.</p>
 </dd></dl>
 
 </section>
-<section id="module-gem.impero">
-<span id="gem-impero-module"></span><h2>gem.impero module<a class="headerlink" href="#module-gem.impero" title="Link to this heading">¶</a></h2>
-<p>Impero is a helper AST for generating C code (or equivalent,
-e.g. COFFEE) from GEM.  An Impero expression is a proper tree, not
-directed acyclic graph (DAG).  Impero is a helper AST, not a
-standalone language; it is incomplete without GEM as its terminals
-refer to nodes from GEM expressions.</p>
-<dl class="simple">
-<dt>Trivia:</dt><dd><ul class="simple">
-<li><p>Impero helps translating GEM into an imperative language.</p></li>
-<li><p>Byzantine units in Age of Empires II sometimes say ‘Impero?’
-(Command?) after clicking on them.</p></li>
-</ul>
-</dd>
-</dl>
-<dl class="py class">
-<dt class="sig sig-object py" id="gem.impero.Accumulate">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.impero.</span></span><span class="sig-name descname"><span class="pre">Accumulate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">indexsum</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero.html#Accumulate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero.Accumulate" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference internal" href="#gem.impero.Terminal" title="gem.impero.Terminal"><code class="xref py py-class docutils literal notranslate"><span class="pre">Terminal</span></code></a></p>
-<p>Accumulate terms into an <code class="xref py py-class docutils literal notranslate"><span class="pre">gem.IndexSum</span></code>.</p>
-<dl class="py attribute">
-<dt class="sig sig-object py" id="gem.impero.Accumulate.indexsum">
-<span class="sig-name descname"><span class="pre">indexsum</span></span><a class="headerlink" href="#gem.impero.Accumulate.indexsum" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="gem.impero.Accumulate.loop_shape">
-<span class="sig-name descname"><span class="pre">loop_shape</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">free_indices</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero.html#Accumulate.loop_shape"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero.Accumulate.loop_shape" title="Link to this definition">¶</a></dt>
-<dd><p>Gives the loop shape, an ordering of indices for an Impero
-terminal.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>free_indices</strong> – a callable mapping of GEM expressions to
-ordered free indices.</p>
-</dd>
-</dl>
-</dd></dl>
-
-</dd></dl>
-
-<dl class="py class">
-<dt class="sig sig-object py" id="gem.impero.Block">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.impero.</span></span><span class="sig-name descname"><span class="pre">Block</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">statements</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero.html#Block"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero.Block" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference internal" href="#gem.impero.Node" title="gem.impero.Node"><code class="xref py py-class docutils literal notranslate"><span class="pre">Node</span></code></a></p>
-<p>An ordered set of Impero expressions.  Corresponds to a curly
-braces block in C.</p>
-<dl class="py attribute">
-<dt class="sig sig-object py" id="gem.impero.Block.children">
-<span class="sig-name descname"><span class="pre">children</span></span><a class="headerlink" href="#gem.impero.Block.children" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-</dd></dl>
-
-<dl class="py class">
-<dt class="sig sig-object py" id="gem.impero.Evaluate">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.impero.</span></span><span class="sig-name descname"><span class="pre">Evaluate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expression</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero.html#Evaluate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero.Evaluate" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference internal" href="#gem.impero.Terminal" title="gem.impero.Terminal"><code class="xref py py-class docutils literal notranslate"><span class="pre">Terminal</span></code></a></p>
-<p>Assign the value of a GEM expression to a temporary.</p>
-<dl class="py attribute">
-<dt class="sig sig-object py" id="gem.impero.Evaluate.expression">
-<span class="sig-name descname"><span class="pre">expression</span></span><a class="headerlink" href="#gem.impero.Evaluate.expression" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="gem.impero.Evaluate.loop_shape">
-<span class="sig-name descname"><span class="pre">loop_shape</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">free_indices</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero.html#Evaluate.loop_shape"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero.Evaluate.loop_shape" title="Link to this definition">¶</a></dt>
-<dd><p>Gives the loop shape, an ordering of indices for an Impero
-terminal.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>free_indices</strong> – a callable mapping of GEM expressions to
-ordered free indices.</p>
-</dd>
-</dl>
-</dd></dl>
-
-</dd></dl>
-
-<dl class="py class">
-<dt class="sig sig-object py" id="gem.impero.For">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.impero.</span></span><span class="sig-name descname"><span class="pre">For</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">index</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">statement</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero.html#For"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero.For" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference internal" href="#gem.impero.Node" title="gem.impero.Node"><code class="xref py py-class docutils literal notranslate"><span class="pre">Node</span></code></a></p>
-<p>For loop with an index which stores its extent, and a loop body
-expression which is usually a <a class="reference internal" href="#gem.impero.Block" title="gem.impero.Block"><code class="xref py py-class docutils literal notranslate"><span class="pre">Block</span></code></a>.</p>
-<dl class="py attribute">
-<dt class="sig sig-object py" id="gem.impero.For.children">
-<span class="sig-name descname"><span class="pre">children</span></span><a class="headerlink" href="#gem.impero.For.children" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="gem.impero.For.index">
-<span class="sig-name descname"><span class="pre">index</span></span><a class="headerlink" href="#gem.impero.For.index" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-</dd></dl>
-
-<dl class="py class">
-<dt class="sig sig-object py" id="gem.impero.Initialise">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.impero.</span></span><span class="sig-name descname"><span class="pre">Initialise</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">indexsum</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero.html#Initialise"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero.Initialise" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference internal" href="#gem.impero.Terminal" title="gem.impero.Terminal"><code class="xref py py-class docutils literal notranslate"><span class="pre">Terminal</span></code></a></p>
-<p>Initialise an <code class="xref py py-class docutils literal notranslate"><span class="pre">gem.IndexSum</span></code>.</p>
-<dl class="py attribute">
-<dt class="sig sig-object py" id="gem.impero.Initialise.indexsum">
-<span class="sig-name descname"><span class="pre">indexsum</span></span><a class="headerlink" href="#gem.impero.Initialise.indexsum" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="gem.impero.Initialise.loop_shape">
-<span class="sig-name descname"><span class="pre">loop_shape</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">free_indices</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero.html#Initialise.loop_shape"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero.Initialise.loop_shape" title="Link to this definition">¶</a></dt>
-<dd><p>Gives the loop shape, an ordering of indices for an Impero
-terminal.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>free_indices</strong> – a callable mapping of GEM expressions to
-ordered free indices.</p>
-</dd>
-</dl>
-</dd></dl>
-
-</dd></dl>
-
-<dl class="py class">
-<dt class="sig sig-object py" id="gem.impero.Node">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.impero.</span></span><span class="sig-name descname"><span class="pre">Node</span></span><a class="reference internal" href="_modules/gem/impero.html#Node"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero.Node" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference internal" href="#gem.node.Node" title="gem.node.Node"><code class="xref py py-class docutils literal notranslate"><span class="pre">Node</span></code></a></p>
-<p>Base class of all Impero nodes</p>
-</dd></dl>
-
-<dl class="py class">
-<dt class="sig sig-object py" id="gem.impero.Noop">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.impero.</span></span><span class="sig-name descname"><span class="pre">Noop</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expression</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero.html#Noop"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero.Noop" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference internal" href="#gem.impero.Terminal" title="gem.impero.Terminal"><code class="xref py py-class docutils literal notranslate"><span class="pre">Terminal</span></code></a></p>
-<p>No-op terminal. Does not generate code, but wraps a GEM
-expression to have a loop shape, thus affects loop fusion.</p>
-<dl class="py attribute">
-<dt class="sig sig-object py" id="gem.impero.Noop.expression">
-<span class="sig-name descname"><span class="pre">expression</span></span><a class="headerlink" href="#gem.impero.Noop.expression" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="gem.impero.Noop.loop_shape">
-<span class="sig-name descname"><span class="pre">loop_shape</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">free_indices</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero.html#Noop.loop_shape"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero.Noop.loop_shape" title="Link to this definition">¶</a></dt>
-<dd><p>Gives the loop shape, an ordering of indices for an Impero
-terminal.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>free_indices</strong> – a callable mapping of GEM expressions to
-ordered free indices.</p>
-</dd>
-</dl>
-</dd></dl>
-
-</dd></dl>
-
-<dl class="py class">
-<dt class="sig sig-object py" id="gem.impero.Return">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.impero.</span></span><span class="sig-name descname"><span class="pre">Return</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">expression</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero.html#Return"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero.Return" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference internal" href="#gem.impero.Terminal" title="gem.impero.Terminal"><code class="xref py py-class docutils literal notranslate"><span class="pre">Terminal</span></code></a></p>
-<p>Save value of GEM expression into an lvalue. Used to “return”
-values from a kernel.</p>
-<dl class="py attribute">
-<dt class="sig sig-object py" id="gem.impero.Return.expression">
-<span class="sig-name descname"><span class="pre">expression</span></span><a class="headerlink" href="#gem.impero.Return.expression" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="gem.impero.Return.loop_shape">
-<span class="sig-name descname"><span class="pre">loop_shape</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">free_indices</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero.html#Return.loop_shape"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero.Return.loop_shape" title="Link to this definition">¶</a></dt>
-<dd><p>Gives the loop shape, an ordering of indices for an Impero
-terminal.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>free_indices</strong> – a callable mapping of GEM expressions to
-ordered free indices.</p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="gem.impero.Return.variable">
-<span class="sig-name descname"><span class="pre">variable</span></span><a class="headerlink" href="#gem.impero.Return.variable" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-</dd></dl>
-
-<dl class="py class">
-<dt class="sig sig-object py" id="gem.impero.ReturnAccumulate">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.impero.</span></span><span class="sig-name descname"><span class="pre">ReturnAccumulate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">indexsum</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero.html#ReturnAccumulate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero.ReturnAccumulate" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference internal" href="#gem.impero.Terminal" title="gem.impero.Terminal"><code class="xref py py-class docutils literal notranslate"><span class="pre">Terminal</span></code></a></p>
-<p>Accumulate an <code class="xref py py-class docutils literal notranslate"><span class="pre">gem.IndexSum</span></code> directly into a return
-variable.</p>
-<dl class="py attribute">
-<dt class="sig sig-object py" id="gem.impero.ReturnAccumulate.indexsum">
-<span class="sig-name descname"><span class="pre">indexsum</span></span><a class="headerlink" href="#gem.impero.ReturnAccumulate.indexsum" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="gem.impero.ReturnAccumulate.loop_shape">
-<span class="sig-name descname"><span class="pre">loop_shape</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">free_indices</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero.html#ReturnAccumulate.loop_shape"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero.ReturnAccumulate.loop_shape" title="Link to this definition">¶</a></dt>
-<dd><p>Gives the loop shape, an ordering of indices for an Impero
-terminal.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>free_indices</strong> – a callable mapping of GEM expressions to
-ordered free indices.</p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="gem.impero.ReturnAccumulate.variable">
-<span class="sig-name descname"><span class="pre">variable</span></span><a class="headerlink" href="#gem.impero.ReturnAccumulate.variable" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-</dd></dl>
-
-<dl class="py class">
-<dt class="sig sig-object py" id="gem.impero.Terminal">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.impero.</span></span><span class="sig-name descname"><span class="pre">Terminal</span></span><a class="reference internal" href="_modules/gem/impero.html#Terminal"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero.Terminal" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference internal" href="#gem.impero.Node" title="gem.impero.Node"><code class="xref py py-class docutils literal notranslate"><span class="pre">Node</span></code></a></p>
-<p>Abstract class for terminal Impero nodes</p>
-<dl class="py attribute">
-<dt class="sig sig-object py" id="gem.impero.Terminal.children">
-<span class="sig-name descname"><span class="pre">children</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">()</span></span><a class="headerlink" href="#gem.impero.Terminal.children" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="gem.impero.Terminal.loop_shape">
-<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">loop_shape</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">free_indices</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero.html#Terminal.loop_shape"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero.Terminal.loop_shape" title="Link to this definition">¶</a></dt>
-<dd><p>Gives the loop shape, an ordering of indices for an Impero
-terminal.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>free_indices</strong> – a callable mapping of GEM expressions to
-ordered free indices.</p>
-</dd>
-</dl>
-</dd></dl>
-
-</dd></dl>
-
-</section>
-<section id="module-gem.impero_utils">
-<span id="gem-impero-utils-module"></span><h2>gem.impero_utils module<a class="headerlink" href="#module-gem.impero_utils" title="Link to this heading">¶</a></h2>
-<p>Utilities for building an Impero AST from an ordered list of
-terminal Impero operations, and for building any additional data
-required for straightforward C code generation.</p>
-<p>What this module does is independent of the generated code target.</p>
-<dl class="py class">
-<dt class="sig sig-object py" id="gem.impero_utils.ImperoC">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.impero_utils.</span></span><span class="sig-name descname"><span class="pre">ImperoC</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">declare</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">indices</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#gem.impero_utils.ImperoC" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a></p>
-<dl class="py attribute">
-<dt class="sig sig-object py" id="gem.impero_utils.ImperoC.declare">
-<span class="sig-name descname"><span class="pre">declare</span></span><a class="headerlink" href="#gem.impero_utils.ImperoC.declare" title="Link to this definition">¶</a></dt>
-<dd><p>Alias for field number 2</p>
-</dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="gem.impero_utils.ImperoC.indices">
-<span class="sig-name descname"><span class="pre">indices</span></span><a class="headerlink" href="#gem.impero_utils.ImperoC.indices" title="Link to this definition">¶</a></dt>
-<dd><p>Alias for field number 3</p>
-</dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="gem.impero_utils.ImperoC.temporaries">
-<span class="sig-name descname"><span class="pre">temporaries</span></span><a class="headerlink" href="#gem.impero_utils.ImperoC.temporaries" title="Link to this definition">¶</a></dt>
-<dd><p>Alias for field number 1</p>
-</dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="gem.impero_utils.ImperoC.tree">
-<span class="sig-name descname"><span class="pre">tree</span></span><a class="headerlink" href="#gem.impero_utils.ImperoC.tree" title="Link to this definition">¶</a></dt>
-<dd><p>Alias for field number 0</p>
-</dd></dl>
-
-</dd></dl>
-
-<dl class="py exception">
-<dt class="sig sig-object py" id="gem.impero_utils.NoopError">
-<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.impero_utils.</span></span><span class="sig-name descname"><span class="pre">NoopError</span></span><a class="reference internal" href="_modules/gem/impero_utils.html#NoopError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero_utils.NoopError" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#Exception" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Exception</span></code></a></p>
-<p>No operations in the kernel.</p>
-</dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.impero_utils.collect_temporaries">
-<span class="sig-prename descclassname"><span class="pre">gem.impero_utils.</span></span><span class="sig-name descname"><span class="pre">collect_temporaries</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero_utils.html#collect_temporaries"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero_utils.collect_temporaries" title="Link to this definition">¶</a></dt>
-<dd><p>Collects GEM expressions to assign to temporaries from a list
-of Impero terminals.</p>
-</dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.impero_utils.compile_gem">
-<span class="sig-prename descclassname"><span class="pre">gem.impero_utils.</span></span><span class="sig-name descname"><span class="pre">compile_gem</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">assignments</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">prefix_ordering</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remove_zeros</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">emit_return_accumulate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero_utils.html#compile_gem"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero_utils.compile_gem" title="Link to this definition">¶</a></dt>
-<dd><p>Compiles GEM to Impero.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>assignments</strong> – list of (return variable, expression DAG root) pairs</p></li>
-<li><p><strong>prefix_ordering</strong> – outermost loop indices</p></li>
-<li><p><strong>remove_zeros</strong> – remove zero assignment to return variables</p></li>
-<li><p><strong>emit_return_accumulate</strong> – emit ReturnAccumulate nodes (see
-<a class="reference internal" href="#gem.scheduling.emit_operations" title="gem.scheduling.emit_operations"><code class="xref py py-func docutils literal notranslate"><span class="pre">emit_operations()</span></code></a>)? If False,
-split into Accumulate/Return pairs. Set to False if the
-output tensor of kernels is not guaranteed to be zero on entry.</p></li>
-</ul>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.impero_utils.inline_temporaries">
-<span class="sig-prename descclassname"><span class="pre">gem.impero_utils.</span></span><span class="sig-name descname"><span class="pre">inline_temporaries</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expressions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ops</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero_utils.html#inline_temporaries"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero_utils.inline_temporaries" title="Link to this definition">¶</a></dt>
-<dd><p>Inline temporaries which could be inlined without blowing up
-the code.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>expressions</strong> – a multi-root GEM expression DAG, used for
-reference counting</p></li>
-<li><p><strong>ops</strong> – ordered list of Impero terminals</p></li>
-</ul>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>a filtered <code class="docutils literal notranslate"><span class="pre">ops</span></code>, without the unnecessary
-:class:<a href="#id7"><span class="problematic" id="id8">`</span></a>impero.Evaluate`s</p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.impero_utils.make_index_orderer">
-<span class="sig-prename descclassname"><span class="pre">gem.impero_utils.</span></span><span class="sig-name descname"><span class="pre">make_index_orderer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">index_ordering</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero_utils.html#make_index_orderer"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero_utils.make_index_orderer" title="Link to this definition">¶</a></dt>
-<dd><p>Returns a function which given a set of indices returns those
-indices in the order as they appear in <code class="docutils literal notranslate"><span class="pre">index_ordering</span></code>.</p>
-</dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.impero_utils.make_loop_tree">
-<span class="sig-prename descclassname"><span class="pre">gem.impero_utils.</span></span><span class="sig-name descname"><span class="pre">make_loop_tree</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ops</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">get_indices</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">level</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero_utils.html#make_loop_tree"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero_utils.make_loop_tree" title="Link to this definition">¶</a></dt>
-<dd><p>Creates an Impero AST with loops from a list of operations and
-their respective free indices.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>ops</strong> – a list of Impero terminal nodes</p></li>
-<li><p><strong>get_indices</strong> – callable mapping from GEM nodes to an ordering
-of free indices</p></li>
-<li><p><strong>level</strong> – depth of loop nesting</p></li>
-</ul>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Impero AST with loops, without declarations</p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.impero_utils.make_prefix_ordering">
-<span class="sig-prename descclassname"><span class="pre">gem.impero_utils.</span></span><span class="sig-name descname"><span class="pre">make_prefix_ordering</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">indices</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">prefix_ordering</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero_utils.html#make_prefix_ordering"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero_utils.make_prefix_ordering" title="Link to this definition">¶</a></dt>
-<dd><p>Creates an ordering of <code class="docutils literal notranslate"><span class="pre">indices</span></code> which starts with those
-indices in <code class="docutils literal notranslate"><span class="pre">prefix_ordering</span></code>.</p>
-</dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.impero_utils.place_declarations">
-<span class="sig-prename descclassname"><span class="pre">gem.impero_utils.</span></span><span class="sig-name descname"><span class="pre">place_declarations</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">get_indices</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero_utils.html#place_declarations"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero_utils.place_declarations" title="Link to this definition">¶</a></dt>
-<dd><p>Determines where and how to declare temporaries for an Impero AST.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>tree</strong> – Impero AST to determine the declarations for</p></li>
-<li><p><strong>temporaries</strong> – list of GEM expressions which are assigned to
-temporaries</p></li>
-<li><p><strong>get_indices</strong> – callable mapping from GEM nodes to an ordering
-of free indices</p></li>
-</ul>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.impero_utils.preprocess_gem">
-<span class="sig-prename descclassname"><span class="pre">gem.impero_utils.</span></span><span class="sig-name descname"><span class="pre">preprocess_gem</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expressions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">replace_delta</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remove_componenttensors</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero_utils.html#preprocess_gem"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero_utils.preprocess_gem" title="Link to this definition">¶</a></dt>
-<dd><p>Lower GEM nodes that cannot be translated to C directly.</p>
-</dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.impero_utils.temp_refcount">
-<span class="sig-prename descclassname"><span class="pre">gem.impero_utils.</span></span><span class="sig-name descname"><span class="pre">temp_refcount</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">temporaries</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">op</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/impero_utils.html#temp_refcount"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.impero_utils.temp_refcount" title="Link to this definition">¶</a></dt>
-<dd><p>Collects the number of times temporaries are referenced when
-generating code for an Impero terminal.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>temporaries</strong> – set of temporaries</p></li>
-<li><p><strong>op</strong> – Impero terminal</p></li>
-</ul>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/collections.html#collections.Counter" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">collections.Counter</span></code></a> object mapping some of
-elements from <code class="docutils literal notranslate"><span class="pre">temporaries</span></code> to the number of times
-they will referenced from <code class="docutils literal notranslate"><span class="pre">op</span></code></p>
-</dd>
-</dl>
-</dd></dl>
-
-</section>
 <section id="module-gem.interpreter">
 <span id="gem-interpreter-module"></span><h2>gem.interpreter module<a class="headerlink" href="#module-gem.interpreter" title="Link to this heading">¶</a></h2>
 <p>An interpreter for GEM trees.</p>
@@ -1538,8 +1037,8 @@ not <code class="xref py py-meth docutils literal notranslate"><span class="pre"
 <dt class="sig sig-object py" id="gem.node.collect_refcount">
 <span class="sig-prename descclassname"><span class="pre">gem.node.</span></span><span class="sig-name descname"><span class="pre">collect_refcount</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expression_dags</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/node.html#collect_refcount"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.node.collect_refcount" title="Link to this definition">¶</a></dt>
 <dd><p>Collects reference counts for a multi-root expression DAG.</p>
-<section id="id9">
-<h3>Notes<a class="headerlink" href="#id9" title="Link to this heading">¶</a></h3>
+<section id="id7">
+<h3>Notes<a class="headerlink" href="#id7" title="Link to this heading">¶</a></h3>
 <p>This function also collects reference counts of nodes
 in index expressions (e.g., <cite>VariableIndex`s); see
 ``_make_traversal_children()`</cite>.</p>
@@ -1583,8 +1082,8 @@ recursive calls.</p>
 <dt class="sig sig-object py" id="gem.node.post_traversal">
 <span class="sig-prename descclassname"><span class="pre">gem.node.</span></span><span class="sig-name descname"><span class="pre">post_traversal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expression_dags</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/node.html#post_traversal"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.node.post_traversal" title="Link to this definition">¶</a></dt>
 <dd><p>Post-order traversal of the nodes of expression DAGs.</p>
-<section id="id10">
-<h3>Notes<a class="headerlink" href="#id10" title="Link to this heading">¶</a></h3>
+<section id="id8">
+<h3>Notes<a class="headerlink" href="#id8" title="Link to this heading">¶</a></h3>
 <p>This function also walks through nodes in index expressions
 (e.g., <cite>VariableIndex`s); see ``_make_traversal_children()`</cite>.</p>
 </section>
@@ -1594,8 +1093,8 @@ recursive calls.</p>
 <dt class="sig sig-object py" id="gem.node.pre_traversal">
 <span class="sig-prename descclassname"><span class="pre">gem.node.</span></span><span class="sig-name descname"><span class="pre">pre_traversal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expression_dags</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/node.html#pre_traversal"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.node.pre_traversal" title="Link to this definition">¶</a></dt>
 <dd><p>Pre-order traversal of the nodes of expression DAGs.</p>
-<section id="id11">
-<h3>Notes<a class="headerlink" href="#id11" title="Link to this heading">¶</a></h3>
+<section id="id9">
+<h3>Notes<a class="headerlink" href="#id9" title="Link to this heading">¶</a></h3>
 <p>This function also walks through nodes in index expressions
 (e.g., <cite>VariableIndex`s); see ``_make_traversal_children()`</cite>.</p>
 </section>
@@ -1617,8 +1116,8 @@ recursive calls.</p>
 <dt class="sig sig-object py" id="gem.node.traversal">
 <span class="sig-prename descclassname"><span class="pre">gem.node.</span></span><span class="sig-name descname"><span class="pre">traversal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expression_dags</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#gem.node.traversal" title="Link to this definition">¶</a></dt>
 <dd><p>Pre-order traversal of the nodes of expression DAGs.</p>
-<section id="id12">
-<h3>Notes<a class="headerlink" href="#id12" title="Link to this heading">¶</a></h3>
+<section id="id10">
+<h3>Notes<a class="headerlink" href="#id10" title="Link to this heading">¶</a></h3>
 <p>This function also walks through nodes in index expressions
 (e.g., <cite>VariableIndex`s); see ``_make_traversal_children()`</cite>.</p>
 </section>
@@ -1668,8 +1167,8 @@ shape.</p>
 </dd>
 </dl>
 <p>We need a separate path for ListTensor so that its <cite>reconstruct</cite>
-method will not be called when the new children are <a href="#id13"><span class="problematic" id="id14">`</span></a>Zero()`s;
-otherwise Literal <a href="#id15"><span class="problematic" id="id16">`</span></a>0`s would be reintroduced.</p>
+method will not be called when the new children are <a href="#id11"><span class="problematic" id="id12">`</span></a>Zero()`s;
+otherwise Literal <a href="#id13"><span class="problematic" id="id14">`</span></a>0`s would be reintroduced.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -2077,7 +1576,7 @@ distinguished factors (called atomics).</p>
 <dt class="sig sig-object py" id="gem.refactorise.MonomialSum">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.refactorise.</span></span><span class="sig-name descname"><span class="pre">MonomialSum</span></span><a class="reference internal" href="_modules/gem/refactorise.html#MonomialSum"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.refactorise.MonomialSum" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
-<p>Represents a sum of :py:class:<a href="#id17"><span class="problematic" id="id18">`</span></a>Monomial`s.</p>
+<p>Represents a sum of :py:class:<a href="#id15"><span class="problematic" id="id16">`</span></a>Monomial`s.</p>
 <p>The set of <a class="reference internal" href="#gem.refactorise.Monomial" title="gem.refactorise.Monomial"><code class="xref py py-class docutils literal notranslate"><span class="pre">Monomial</span></code></a> summands are represented as a
 mapping from a pair of unordered <code class="docutils literal notranslate"><span class="pre">sum_indices</span></code> and unordered
 <code class="docutils literal notranslate"><span class="pre">atomics</span></code> to a <code class="docutils literal notranslate"><span class="pre">rest</span></code> GEM expression.  This representation
@@ -2091,13 +1590,13 @@ makes it easier to merge similar monomials.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="gem.refactorise.MonomialSum.product">
 <span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">product</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/refactorise.html#MonomialSum.product"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.refactorise.MonomialSum.product" title="Link to this definition">¶</a></dt>
-<dd><p>Product of multiple :py:class:<a href="#id19"><span class="problematic" id="id20">`</span></a>MonomialSum`s</p>
+<dd><p>Product of multiple :py:class:<a href="#id17"><span class="problematic" id="id18">`</span></a>MonomialSum`s</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="gem.refactorise.MonomialSum.sum">
 <span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">sum</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/refactorise.html#MonomialSum.sum"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.refactorise.MonomialSum.sum" title="Link to this definition">¶</a></dt>
-<dd><p>Sum of multiple :py:class:<a href="#id21"><span class="problematic" id="id22">`</span></a>MonomialSum`s</p>
+<dd><p>Sum of multiple :py:class:<a href="#id19"><span class="problematic" id="id20">`</span></a>MonomialSum`s</p>
 </dd></dl>
 
 </dd></dl>
@@ -2124,121 +1623,13 @@ classification drives the factorisation.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>list of :py:class:<a href="#id23"><span class="problematic" id="id24">`</span></a>MonomialSum`s</p>
+<dd class="field-even"><p>list of :py:class:<a href="#id21"><span class="problematic" id="id22">`</span></a>MonomialSum`s</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="#gem.refactorise.FactorisationError" title="gem.refactorise.FactorisationError"><strong>FactorisationError</strong></a> – Failed to break up some “compound”
 expressions with expansion.</p>
 </dd>
 </dl>
-</dd></dl>
-
-</section>
-<section id="module-gem.scheduling">
-<span id="gem-scheduling-module"></span><h2>gem.scheduling module<a class="headerlink" href="#module-gem.scheduling" title="Link to this heading">¶</a></h2>
-<p>Schedules operations to evaluate a multi-root expression DAG,
-forming an ordered list of Impero terminals.</p>
-<dl class="py class">
-<dt class="sig sig-object py" id="gem.scheduling.OrderedDefaultDict">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.scheduling.</span></span><span class="sig-name descname"><span class="pre">OrderedDefaultDict</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">factory</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/scheduling.html#OrderedDefaultDict"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.scheduling.OrderedDefaultDict" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/library/collections.html#collections.OrderedDict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">OrderedDict</span></code></a></p>
-<p>A dictionary that provides a default value and ordered iteration.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>factory</strong> – The callable used to create the default value.</p>
-</dd>
-</dl>
-<p>See <a class="reference external" href="https://docs.python.org/3/library/collections.html#collections.OrderedDict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">collections.OrderedDict</span></code></a> for description of the
-remaining arguments.</p>
-</dd></dl>
-
-<dl class="py class">
-<dt class="sig sig-object py" id="gem.scheduling.Queue">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.scheduling.</span></span><span class="sig-name descname"><span class="pre">Queue</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">callback</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/scheduling.html#Queue"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.scheduling.Queue" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
-<p>Special queue for operation scheduling.  GEM / Impero nodes are
-inserted when they are ready to be scheduled, i.e. any operation
-which depends on the operation to be inserted must have been
-scheduled already.  This class implements a heuristic for ordering
-operations within the constraints in a way which aims to achieve
-maximum loop fusion to minimise the size of temporaries which need
-to be introduced.</p>
-<dl class="py method">
-<dt class="sig sig-object py" id="gem.scheduling.Queue.insert">
-<span class="sig-name descname"><span class="pre">insert</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">indices</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">elem</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/scheduling.html#Queue.insert"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.scheduling.Queue.insert" title="Link to this definition">¶</a></dt>
-<dd><p>Insert element into queue.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>indices</strong> – loop indices used by the scheduling heuristic</p></li>
-<li><p><strong>elem</strong> – element to be scheduled</p></li>
-</ul>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="gem.scheduling.Queue.process">
-<span class="sig-name descname"><span class="pre">process</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/scheduling.html#Queue.process"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.scheduling.Queue.process" title="Link to this definition">¶</a></dt>
-<dd><p>Pops elements from the queue and calls the callback
-function on them until the queue is empty.  The callback
-function can insert further elements into the queue.</p>
-</dd></dl>
-
-</dd></dl>
-
-<dl class="py class">
-<dt class="sig sig-object py" id="gem.scheduling.ReferenceStager">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.scheduling.</span></span><span class="sig-name descname"><span class="pre">ReferenceStager</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">reference_count</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">callback</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/scheduling.html#ReferenceStager"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.scheduling.ReferenceStager" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
-<p>Provides staging for nodes in reference counted expression
-DAGs.  A callback function is called once the reference count is
-exhausted.</p>
-<dl class="py method">
-<dt class="sig sig-object py" id="gem.scheduling.ReferenceStager.decref">
-<span class="sig-name descname"><span class="pre">decref</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">o</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/scheduling.html#ReferenceStager.decref"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.scheduling.ReferenceStager.decref" title="Link to this definition">¶</a></dt>
-<dd><p>Decreases the reference count of a node, and possibly
-triggering a callback (when the reference count drops to
-zero).</p>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="gem.scheduling.ReferenceStager.empty">
-<span class="sig-name descname"><span class="pre">empty</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/scheduling.html#ReferenceStager.empty"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.scheduling.ReferenceStager.empty" title="Link to this definition">¶</a></dt>
-<dd><p>All reference counts exhausted?</p>
-</dd></dl>
-
-</dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.scheduling.emit_operations">
-<span class="sig-prename descclassname"><span class="pre">gem.scheduling.</span></span><span class="sig-name descname"><span class="pre">emit_operations</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">assignments</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">get_indices</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">emit_return_accumulate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/scheduling.html#emit_operations"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.scheduling.emit_operations" title="Link to this definition">¶</a></dt>
-<dd><p>Makes an ordering of operations to evaluate a multi-root
-expression DAG.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>assignments</strong> – Iterable of (variable, expression) pairs.
-The value of expression is written into variable
-upon execution.</p></li>
-<li><p><strong>get_indices</strong> – mapping from GEM nodes to an ordering of free
-indices</p></li>
-<li><p><strong>emit_return_accumulate</strong> – emit ReturnAccumulate nodes? Set to
-False if the output variables are not guaranteed
-zero on entry to the kernel.</p></li>
-</ul>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>list of Impero terminals correctly ordered to evaluate
-the assignments</p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.scheduling.handle">
-<span class="sig-prename descclassname"><span class="pre">gem.scheduling.</span></span><span class="sig-name descname"><span class="pre">handle</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ops</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">push</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decref</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/scheduling.html#handle"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.scheduling.handle" title="Link to this definition">¶</a></dt>
-<dd><p>Helper function for scheduling</p>
 </dd></dl>
 
 </section>
@@ -2324,8 +1715,8 @@ carrying the split index is sliced into the same blocks.  A block that is
 itself a sum, as in the dual evaluation of a direct sum, has its summation
 indices moved to its term when the block is a factor of the term.  They
 come first in the term’s indices, as points come before basis functions.</p>
-<section id="id25">
-<h3>Parameters<a class="headerlink" href="#id25" title="Link to this heading">¶</a></h3>
+<section id="id23">
+<h3>Parameters<a class="headerlink" href="#id23" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>expression</dt><dd><p>A scalar GEM expression.</p>
 </dd>
@@ -2335,8 +1726,8 @@ come first in the term’s indices, as points come before basis functions.</p>
 </dd>
 </dl>
 </section>
-<section id="id26">
-<h3>Returns<a class="headerlink" href="#id26" title="Link to this heading">¶</a></h3>
+<section id="id24">
+<h3>Returns<a class="headerlink" href="#id24" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>list</dt><dd><p>(expression, indices) pairs whose sums add up to the sum of
 <code class="docutils literal notranslate"><span class="pre">expression</span></code> over <code class="docutils literal notranslate"><span class="pre">indices</span></code>.</p>
@@ -2358,8 +1749,8 @@ variable by the slice for that block, reshaped to the block’s shape:</p>
 </div></blockquote>
 <p>The split repeats until no such Concatenate is left.  A computed variable
 is split along its own Concatenate nodes rather than sliced.</p>
-<section id="id27">
-<h3>Parameters<a class="headerlink" href="#id27" title="Link to this heading">¶</a></h3>
+<section id="id25">
+<h3>Parameters<a class="headerlink" href="#id25" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>pairs</dt><dd><p>The (indexed variable, expression) pairs.</p>
 </dd>
@@ -2367,8 +1758,8 @@ is split along its own Concatenate nodes rather than sliced.</p>
 </dd>
 </dl>
 </section>
-<section id="id28">
-<h3>Returns<a class="headerlink" href="#id28" title="Link to this heading">¶</a></h3>
+<section id="id26">
+<h3>Returns<a class="headerlink" href="#id26" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>list</dt><dd><p>The split (indexed variable, expression) pairs.</p>
 </dd>
@@ -2449,15 +1840,15 @@ is split along its own Concatenate nodes rather than sliced.</p>
 <dt class="sig sig-object py">
 <span class="sig-prename descclassname"><span class="pre">gem.utils.</span></span><span class="sig-name descname"><span class="pre">safe_repr</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tuple_</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span></dt>
 <dd><p>Return a ‘safe’ repr for an object, accounting for floating point error.</p>
-<section id="id29">
-<h3>Parameters<a class="headerlink" href="#id29" title="Link to this heading">¶</a></h3>
+<section id="id27">
+<h3>Parameters<a class="headerlink" href="#id27" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>obj :</dt><dd><p>The object to produce a repr for.</p>
 </dd>
 </dl>
 </section>
-<section id="id30">
-<h3>Returns<a class="headerlink" href="#id30" title="Link to this heading">¶</a></h3>
+<section id="id28">
+<h3>Returns<a class="headerlink" href="#id28" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>str :</dt><dd><p>A repr for the object.</p>
 </dd>
@@ -2483,12 +1874,7 @@ is split along its own Concatenate nodes rather than sliced.</p>
     <ul>
 <li><a class="reference internal" href="#">gem package</a><ul>
 <li><a class="reference internal" href="#submodules">Submodules</a></li>
-<li><a class="reference internal" href="#module-gem.coffee">gem.coffee module</a><ul>
-<li><a class="reference internal" href="#gem.coffee.optimise_monomial_sum"><code class="docutils literal notranslate"><span class="pre">optimise_monomial_sum()</span></code></a></li>
-</ul>
-</li>
 <li><a class="reference internal" href="#module-gem.flop_count">gem.flop_count module</a><ul>
-<li><a class="reference internal" href="#gem.flop_count.count_flops"><code class="docutils literal notranslate"><span class="pre">count_flops()</span></code></a></li>
 <li><a class="reference internal" href="#gem.flop_count.expression_flops"><code class="docutils literal notranslate"><span class="pre">expression_flops()</span></code></a></li>
 <li><a class="reference internal" href="#gem.flop_count.flops"><code class="docutils literal notranslate"><span class="pre">flops()</span></code></a></li>
 <li><a class="reference internal" href="#gem.flop_count.flops_componenttensor"><code class="docutils literal notranslate"><span class="pre">flops_componenttensor()</span></code></a></li>
@@ -2503,14 +1889,6 @@ is split along its own Concatenate nodes rather than sliced.</p>
 <li><a class="reference internal" href="#gem.flop_count.flops_solve"><code class="docutils literal notranslate"><span class="pre">flops_solve()</span></code></a></li>
 <li><a class="reference internal" href="#gem.flop_count.flops_zero"><code class="docutils literal notranslate"><span class="pre">flops_zero()</span></code></a></li>
 <li><a class="reference internal" href="#gem.flop_count.flops_zeroplus"><code class="docutils literal notranslate"><span class="pre">flops_zeroplus()</span></code></a></li>
-<li><a class="reference internal" href="#gem.flop_count.statement"><code class="docutils literal notranslate"><span class="pre">statement()</span></code></a></li>
-<li><a class="reference internal" href="#gem.flop_count.statement_accumulate"><code class="docutils literal notranslate"><span class="pre">statement_accumulate()</span></code></a></li>
-<li><a class="reference internal" href="#gem.flop_count.statement_block"><code class="docutils literal notranslate"><span class="pre">statement_block()</span></code></a></li>
-<li><a class="reference internal" href="#gem.flop_count.statement_evaluate"><code class="docutils literal notranslate"><span class="pre">statement_evaluate()</span></code></a></li>
-<li><a class="reference internal" href="#gem.flop_count.statement_for"><code class="docutils literal notranslate"><span class="pre">statement_for()</span></code></a></li>
-<li><a class="reference internal" href="#gem.flop_count.statement_initialise"><code class="docutils literal notranslate"><span class="pre">statement_initialise()</span></code></a></li>
-<li><a class="reference internal" href="#gem.flop_count.statement_return"><code class="docutils literal notranslate"><span class="pre">statement_return()</span></code></a></li>
-<li><a class="reference internal" href="#gem.flop_count.statement_returnaccumulate"><code class="docutils literal notranslate"><span class="pre">statement_returnaccumulate()</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#module-gem.gem">gem.gem module</a><ul>
@@ -2690,76 +2068,6 @@ is split along its own Concatenate nodes rather than sliced.</p>
 <li><a class="reference internal" href="#gem.gem.view"><code class="docutils literal notranslate"><span class="pre">view()</span></code></a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#module-gem.impero">gem.impero module</a><ul>
-<li><a class="reference internal" href="#gem.impero.Accumulate"><code class="docutils literal notranslate"><span class="pre">Accumulate</span></code></a><ul>
-<li><a class="reference internal" href="#gem.impero.Accumulate.indexsum"><code class="docutils literal notranslate"><span class="pre">Accumulate.indexsum</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero.Accumulate.loop_shape"><code class="docutils literal notranslate"><span class="pre">Accumulate.loop_shape()</span></code></a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#gem.impero.Block"><code class="docutils literal notranslate"><span class="pre">Block</span></code></a><ul>
-<li><a class="reference internal" href="#gem.impero.Block.children"><code class="docutils literal notranslate"><span class="pre">Block.children</span></code></a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#gem.impero.Evaluate"><code class="docutils literal notranslate"><span class="pre">Evaluate</span></code></a><ul>
-<li><a class="reference internal" href="#gem.impero.Evaluate.expression"><code class="docutils literal notranslate"><span class="pre">Evaluate.expression</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero.Evaluate.loop_shape"><code class="docutils literal notranslate"><span class="pre">Evaluate.loop_shape()</span></code></a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#gem.impero.For"><code class="docutils literal notranslate"><span class="pre">For</span></code></a><ul>
-<li><a class="reference internal" href="#gem.impero.For.children"><code class="docutils literal notranslate"><span class="pre">For.children</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero.For.index"><code class="docutils literal notranslate"><span class="pre">For.index</span></code></a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#gem.impero.Initialise"><code class="docutils literal notranslate"><span class="pre">Initialise</span></code></a><ul>
-<li><a class="reference internal" href="#gem.impero.Initialise.indexsum"><code class="docutils literal notranslate"><span class="pre">Initialise.indexsum</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero.Initialise.loop_shape"><code class="docutils literal notranslate"><span class="pre">Initialise.loop_shape()</span></code></a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#gem.impero.Node"><code class="docutils literal notranslate"><span class="pre">Node</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero.Noop"><code class="docutils literal notranslate"><span class="pre">Noop</span></code></a><ul>
-<li><a class="reference internal" href="#gem.impero.Noop.expression"><code class="docutils literal notranslate"><span class="pre">Noop.expression</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero.Noop.loop_shape"><code class="docutils literal notranslate"><span class="pre">Noop.loop_shape()</span></code></a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#gem.impero.Return"><code class="docutils literal notranslate"><span class="pre">Return</span></code></a><ul>
-<li><a class="reference internal" href="#gem.impero.Return.expression"><code class="docutils literal notranslate"><span class="pre">Return.expression</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero.Return.loop_shape"><code class="docutils literal notranslate"><span class="pre">Return.loop_shape()</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero.Return.variable"><code class="docutils literal notranslate"><span class="pre">Return.variable</span></code></a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#gem.impero.ReturnAccumulate"><code class="docutils literal notranslate"><span class="pre">ReturnAccumulate</span></code></a><ul>
-<li><a class="reference internal" href="#gem.impero.ReturnAccumulate.indexsum"><code class="docutils literal notranslate"><span class="pre">ReturnAccumulate.indexsum</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero.ReturnAccumulate.loop_shape"><code class="docutils literal notranslate"><span class="pre">ReturnAccumulate.loop_shape()</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero.ReturnAccumulate.variable"><code class="docutils literal notranslate"><span class="pre">ReturnAccumulate.variable</span></code></a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#gem.impero.Terminal"><code class="docutils literal notranslate"><span class="pre">Terminal</span></code></a><ul>
-<li><a class="reference internal" href="#gem.impero.Terminal.children"><code class="docutils literal notranslate"><span class="pre">Terminal.children</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero.Terminal.loop_shape"><code class="docutils literal notranslate"><span class="pre">Terminal.loop_shape()</span></code></a></li>
-</ul>
-</li>
-</ul>
-</li>
-<li><a class="reference internal" href="#module-gem.impero_utils">gem.impero_utils module</a><ul>
-<li><a class="reference internal" href="#gem.impero_utils.ImperoC"><code class="docutils literal notranslate"><span class="pre">ImperoC</span></code></a><ul>
-<li><a class="reference internal" href="#gem.impero_utils.ImperoC.declare"><code class="docutils literal notranslate"><span class="pre">ImperoC.declare</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero_utils.ImperoC.indices"><code class="docutils literal notranslate"><span class="pre">ImperoC.indices</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero_utils.ImperoC.temporaries"><code class="docutils literal notranslate"><span class="pre">ImperoC.temporaries</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero_utils.ImperoC.tree"><code class="docutils literal notranslate"><span class="pre">ImperoC.tree</span></code></a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#gem.impero_utils.NoopError"><code class="docutils literal notranslate"><span class="pre">NoopError</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero_utils.collect_temporaries"><code class="docutils literal notranslate"><span class="pre">collect_temporaries()</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero_utils.compile_gem"><code class="docutils literal notranslate"><span class="pre">compile_gem()</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero_utils.inline_temporaries"><code class="docutils literal notranslate"><span class="pre">inline_temporaries()</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero_utils.make_index_orderer"><code class="docutils literal notranslate"><span class="pre">make_index_orderer()</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero_utils.make_loop_tree"><code class="docutils literal notranslate"><span class="pre">make_loop_tree()</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero_utils.make_prefix_ordering"><code class="docutils literal notranslate"><span class="pre">make_prefix_ordering()</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero_utils.place_declarations"><code class="docutils literal notranslate"><span class="pre">place_declarations()</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero_utils.preprocess_gem"><code class="docutils literal notranslate"><span class="pre">preprocess_gem()</span></code></a></li>
-<li><a class="reference internal" href="#gem.impero_utils.temp_refcount"><code class="docutils literal notranslate"><span class="pre">temp_refcount()</span></code></a></li>
-</ul>
-</li>
 <li><a class="reference internal" href="#module-gem.interpreter">gem.interpreter module</a><ul>
 <li><a class="reference internal" href="#gem.interpreter.evaluate"><code class="docutils literal notranslate"><span class="pre">evaluate()</span></code></a></li>
 </ul>
@@ -2843,22 +2151,6 @@ is split along its own Concatenate nodes rather than sliced.</p>
 </li>
 <li><a class="reference internal" href="#gem.refactorise.OTHER"><code class="docutils literal notranslate"><span class="pre">OTHER</span></code></a></li>
 <li><a class="reference internal" href="#gem.refactorise.collect_monomials"><code class="docutils literal notranslate"><span class="pre">collect_monomials()</span></code></a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#module-gem.scheduling">gem.scheduling module</a><ul>
-<li><a class="reference internal" href="#gem.scheduling.OrderedDefaultDict"><code class="docutils literal notranslate"><span class="pre">OrderedDefaultDict</span></code></a></li>
-<li><a class="reference internal" href="#gem.scheduling.Queue"><code class="docutils literal notranslate"><span class="pre">Queue</span></code></a><ul>
-<li><a class="reference internal" href="#gem.scheduling.Queue.insert"><code class="docutils literal notranslate"><span class="pre">Queue.insert()</span></code></a></li>
-<li><a class="reference internal" href="#gem.scheduling.Queue.process"><code class="docutils literal notranslate"><span class="pre">Queue.process()</span></code></a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#gem.scheduling.ReferenceStager"><code class="docutils literal notranslate"><span class="pre">ReferenceStager</span></code></a><ul>
-<li><a class="reference internal" href="#gem.scheduling.ReferenceStager.decref"><code class="docutils literal notranslate"><span class="pre">ReferenceStager.decref()</span></code></a></li>
-<li><a class="reference internal" href="#gem.scheduling.ReferenceStager.empty"><code class="docutils literal notranslate"><span class="pre">ReferenceStager.empty()</span></code></a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#gem.scheduling.emit_operations"><code class="docutils literal notranslate"><span class="pre">emit_operations()</span></code></a></li>
-<li><a class="reference internal" href="#gem.scheduling.handle"><code class="docutils literal notranslate"><span class="pre">handle()</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#module-gem.unconcatenate">gem.unconcatenate module</a><ul>

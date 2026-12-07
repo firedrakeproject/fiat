@@ -41,84 +41,12 @@
 <span class="sd">total number of floating point operations for a given script.</span>
 <span class="sd">"""</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">gem.gem</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">gem</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">gem.impero</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">imp</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">singledispatch</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span>
 
-<div class="viewcode-block" id="statement">
-<a class="viewcode-back" href="../../gem.html#gem.flop_count.statement">[docs]</a>
-<span class="nd">@singledispatch</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">statement</span><span class="p">(</span><span class="n">tree</span><span class="p">,</span> <span class="n">temporaries</span><span class="p">):</span>
-    <span class="k">raise</span> <span class="ne">NotImplementedError</span></div>
-
-
-
-<div class="viewcode-block" id="statement_block">
-<a class="viewcode-back" href="../../gem.html#gem.flop_count.statement_block">[docs]</a>
-<span class="nd">@statement</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">imp</span><span class="o">.</span><span class="n">Block</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">statement_block</span><span class="p">(</span><span class="n">tree</span><span class="p">,</span> <span class="n">temporaries</span><span class="p">):</span>
-    <span class="n">flops</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">statement</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="n">temporaries</span><span class="p">)</span> <span class="k">for</span> <span class="n">child</span> <span class="ow">in</span> <span class="n">tree</span><span class="o">.</span><span class="n">children</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">flops</span></div>
-
-
-
-<div class="viewcode-block" id="statement_for">
-<a class="viewcode-back" href="../../gem.html#gem.flop_count.statement_for">[docs]</a>
-<span class="nd">@statement</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">imp</span><span class="o">.</span><span class="n">For</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">statement_for</span><span class="p">(</span><span class="n">tree</span><span class="p">,</span> <span class="n">temporaries</span><span class="p">):</span>
-    <span class="n">extent</span> <span class="o">=</span> <span class="n">tree</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">extent</span>
-    <span class="k">assert</span> <span class="n">extent</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
-    <span class="n">child</span><span class="p">,</span> <span class="o">=</span> <span class="n">tree</span><span class="o">.</span><span class="n">children</span>
-    <span class="n">flops</span> <span class="o">=</span> <span class="n">statement</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="n">temporaries</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">flops</span> <span class="o">*</span> <span class="n">extent</span></div>
-
-
-
-<div class="viewcode-block" id="statement_initialise">
-<a class="viewcode-back" href="../../gem.html#gem.flop_count.statement_initialise">[docs]</a>
-<span class="nd">@statement</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">imp</span><span class="o">.</span><span class="n">Initialise</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">statement_initialise</span><span class="p">(</span><span class="n">tree</span><span class="p">,</span> <span class="n">temporaries</span><span class="p">):</span>
-    <span class="k">return</span> <span class="mi">0</span></div>
-
-
-
-<div class="viewcode-block" id="statement_accumulate">
-<a class="viewcode-back" href="../../gem.html#gem.flop_count.statement_accumulate">[docs]</a>
-<span class="nd">@statement</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">imp</span><span class="o">.</span><span class="n">Accumulate</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">statement_accumulate</span><span class="p">(</span><span class="n">tree</span><span class="p">,</span> <span class="n">temporaries</span><span class="p">):</span>
-    <span class="n">flops</span> <span class="o">=</span> <span class="n">expression_flops</span><span class="p">(</span><span class="n">tree</span><span class="o">.</span><span class="n">indexsum</span><span class="o">.</span><span class="n">children</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">temporaries</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">flops</span> <span class="o">+</span> <span class="mi">1</span></div>
-
-
-
-<div class="viewcode-block" id="statement_return">
-<a class="viewcode-back" href="../../gem.html#gem.flop_count.statement_return">[docs]</a>
-<span class="nd">@statement</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">imp</span><span class="o">.</span><span class="n">Return</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">statement_return</span><span class="p">(</span><span class="n">tree</span><span class="p">,</span> <span class="n">temporaries</span><span class="p">):</span>
-    <span class="n">flops</span> <span class="o">=</span> <span class="n">expression_flops</span><span class="p">(</span><span class="n">tree</span><span class="o">.</span><span class="n">expression</span><span class="p">,</span> <span class="n">temporaries</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">flops</span> <span class="o">+</span> <span class="mi">1</span></div>
-
-
-
-<div class="viewcode-block" id="statement_returnaccumulate">
-<a class="viewcode-back" href="../../gem.html#gem.flop_count.statement_returnaccumulate">[docs]</a>
-<span class="nd">@statement</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">imp</span><span class="o">.</span><span class="n">ReturnAccumulate</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">statement_returnaccumulate</span><span class="p">(</span><span class="n">tree</span><span class="p">,</span> <span class="n">temporaries</span><span class="p">):</span>
-    <span class="n">flops</span> <span class="o">=</span> <span class="n">expression_flops</span><span class="p">(</span><span class="n">tree</span><span class="o">.</span><span class="n">indexsum</span><span class="o">.</span><span class="n">children</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">temporaries</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">flops</span> <span class="o">+</span> <span class="mi">1</span></div>
-
-
-
-<div class="viewcode-block" id="statement_evaluate">
-<a class="viewcode-back" href="../../gem.html#gem.flop_count.statement_evaluate">[docs]</a>
-<span class="nd">@statement</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">imp</span><span class="o">.</span><span class="n">Evaluate</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">statement_evaluate</span><span class="p">(</span><span class="n">tree</span><span class="p">,</span> <span class="n">temporaries</span><span class="p">):</span>
-    <span class="n">flops</span> <span class="o">=</span> <span class="n">expression_flops</span><span class="p">(</span><span class="n">tree</span><span class="o">.</span><span class="n">expression</span><span class="p">,</span> <span class="n">temporaries</span><span class="p">,</span> <span class="n">top</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">flops</span></div>
-
+<span class="kn">import</span><span class="w"> </span><span class="nn">gem.gem</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">gem</span>
 
 
 <div class="viewcode-block" id="flops">
@@ -290,21 +218,6 @@
         <span class="k">return</span> <span class="mi">0</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">flops</span><span class="p">(</span><span class="n">expression</span><span class="p">,</span> <span class="n">temporaries</span><span class="p">)</span></div>
-
-
-
-<div class="viewcode-block" id="count_flops">
-<a class="viewcode-back" href="../../gem.html#gem.flop_count.count_flops">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">count_flops</span><span class="p">(</span><span class="n">impero_c</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""An approximation to flops required for a scheduled impero_c tree.</span>
-
-<span class="sd">    :arg impero_c: a :class:`~.Impero_C` object.</span>
-<span class="sd">    :returns: approximate flop count for the tree.</span>
-<span class="sd">    """</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">statement</span><span class="p">(</span><span class="n">impero_c</span><span class="o">.</span><span class="n">tree</span><span class="p">,</span> <span class="nb">set</span><span class="p">(</span><span class="n">impero_c</span><span class="o">.</span><span class="n">temporaries</span><span class="p">))</span>
-    <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">NotImplementedError</span><span class="p">):</span>
-        <span class="k">return</span> <span class="mi">0</span></div>
 
 </pre></div>
 
