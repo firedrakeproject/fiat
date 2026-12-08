@@ -6,7 +6,7 @@ import pytest
 import gem
 from gem.interpreter import evaluate
 from gem.node import traversal
-from gem.refactorise import ATOMIC, COMPOUND, OTHER, Monomial, collect_monomials
+from gem.refactorise import ATOMIC, COMPOUND, OTHER, FactorisationError, Monomial, collect_monomials
 
 
 def classify(atomics_set, expression):
@@ -82,6 +82,18 @@ def test_refactorise_delta_trace():
     expected, actual = evaluate_monomials(expression, {a})
     assert actual.fids == expected.fids
     numpy.testing.assert_array_equal(actual.arr, expected.arr)
+
+
+def test_refactorise_sqrt() -> None:
+    u = gem.Variable('u', ())
+    expr = gem.sqrt(u)
+
+    monomials, = collect_monomials([expr], partial(classify, set()))
+    assert list(monomials) == [Monomial((), (), expr)]
+
+    with pytest.raises(FactorisationError) as error:
+        collect_monomials([expr], partial(classify, {u}))
+    assert error.value.args == (expr,)
 
 
 def test_refactorise_rebound_sum_index():
