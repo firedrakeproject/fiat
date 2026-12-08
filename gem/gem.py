@@ -622,12 +622,12 @@ class Index(IndexBase):
         self.count = Index._count
         self.extent = extent
 
-    def iteration_extent(self, parent_values: dict) -> int:
+    def iteration_extent(self, parent_values):
         """Return the loop extent at fixed parent-index values.
 
         Parameters
         ----------
-        parent_values
+        parent_values : dict
             Values of indices controlling this index.
 
         Returns
@@ -691,14 +691,13 @@ class JaggedIndex(Index):
 
     __slots__ = ('parents',)
 
-    def __init__(self, name: str | None = None, extent: int | None = None,
-                 parents: tuple = ()):
+    def __init__(self, name=None, extent=None, parents=()):
         super().__init__(name=name, extent=extent)
         parents = tuple(parents)
         assert all(isinstance(p, Index) for p in parents)
         self.parents = parents
 
-    def iteration_extent(self, parent_values: dict) -> int:
+    def iteration_extent(self, parent_values):
         return self.extent - sum(
             parent_values[parent] for parent in self.parents)
 
@@ -716,16 +715,11 @@ class VariableIndex(IndexBase):
 
     __slots__ = ('expression',)
 
-    def __new__(cls, expression):
+    def __init__(self, expression):
         assert isinstance(expression, Node)
         assert not expression.shape
         if expression.dtype != uint_type:
             raise ValueError(f"expression.dtype ({expression.dtype}) != uint_type ({uint_type})")
-        if isinstance(expression, Constant):
-            return int(expression.value)
-        return super().__new__(cls)
-
-    def __init__(self, expression):
         self.expression = expression
 
     def __eq__(self, other):
@@ -985,8 +979,7 @@ class FlattenedTensor(Node):
     __slots__ = ('children', 'multiindex', 'shape')
     __back__ = ('multiindex',)
 
-    def __init__(self, expression: Node,
-                 multiindex: tuple[Index, ...]) -> None:
+    def __init__(self, expression, multiindex):
         assert not expression.shape
         multiindex = tuple(multiindex)
         assert set(multiindex) <= set(expression.free_indices)
@@ -995,12 +988,12 @@ class FlattenedTensor(Node):
         self.shape = (len(jagged_lattice(multiindex)),)
         self.free_indices = unique(set(expression.free_indices) - set(multiindex))
 
-    def lattice_points(self) -> numpy.ndarray:
+    def lattice_points(self):
         """Return the in-bounds lattice multi-indices in flat order."""
         return jagged_lattice(self.multiindex)
 
 
-def jagged_layout(multiindex: tuple[Index, ...]) -> tuple:
+def jagged_layout(multiindex):
     """Return a structural description of a jagged iteration domain.
 
     Two multiindices with the same layout enumerate the same lattice, so the
@@ -1016,7 +1009,7 @@ def jagged_layout(multiindex: tuple[Index, ...]) -> tuple:
 
 
 @lru_cache(maxsize=128)
-def lattice_points(layout: tuple) -> numpy.ndarray:
+def lattice_points(layout):
     """Enumerate one structural jagged iteration domain."""
     points = []
     for alpha in numpy.ndindex(*(extent for extent, _ in layout)):
@@ -1029,7 +1022,7 @@ def lattice_points(layout: tuple) -> numpy.ndarray:
     return points
 
 
-def jagged_lattice(multiindex: tuple[Index, ...]) -> numpy.ndarray:
+def jagged_lattice(multiindex):
     """All lattice points of ``multiindex``'s iteration domain, honouring
     `JaggedIndex` bounds, as an integer array of shape (npoint, dim)."""
     return lattice_points(jagged_layout(multiindex))
@@ -1190,28 +1183,6 @@ class Concatenate(Node):
         return (int(sum(numpy.prod(child.shape, dtype=int) for child in self.children)),)
 
 
-@lru_cache(maxsize=128)
-def _permutation_source(index):
-    """Return the source index and table for a tabulated permutation."""
-    if not isinstance(index, VariableIndex):
-        return None
-    expression = index.expression
-    if not isinstance(expression, Indexed) or len(expression.multiindex) != 1:
-        return None
-    source, = expression.multiindex
-    table, = expression.children
-    if (not isinstance(source, Index) or source.extent is None
-            or not isinstance(table, Literal)):
-        return None
-    entries = table.array
-    if (entries.shape != (source.extent,)
-            or not numpy.all(entries < source.extent)
-            or not numpy.all(numpy.bincount(
-                entries, minlength=source.extent) == 1)):
-        return None
-    return source, table
-
-
 class Delta(Scalar, Terminal):
     __slots__ = ('i', 'j')
     __front__ = ('i', 'j')
@@ -1227,13 +1198,6 @@ class Delta(Scalar, Terminal):
         # \delta_{i,i} = 1
         if i == j:
             return one
-
-        # A shared bijection preserves equality: delta(p(i), p(j)) = delta(i, j).
-        source_i = _permutation_source(i)
-        source_j = _permutation_source(j)
-        if (source_i is not None and source_j is not None
-                and source_i[1] == source_j[1]):
-            return Delta(source_i[0], source_j[0], dtype=dtype)
 
         # Fixed indices
         if isinstance(i, Integral) and isinstance(j, Integral):

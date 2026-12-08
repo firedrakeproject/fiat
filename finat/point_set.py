@@ -255,13 +255,16 @@ def _collapsed_coordinates(eta):
         for t in range(len(eta)))
 
 
-class CollapsedTensorProductPointSet(TensorPointSet):
-    r"""A tensor point set mapped to the simplex by collapsed coordinates.
+class CollapsedTensorProductPointSet(AbstractPointSet):
+    r"""A tensor product of points on the interval mapped to the simplex by collapsed coordinates.
 
     The factors are one-dimensional point sets on the ``[0, 1]`` reference
-    interval. Their tensor product is mapped by
+    interval.  Their tensor product is mapped by
 
     .. math:: x_t = \eta_t \prod_{u=t+1}^{d-1}(1 - \eta_u).
+
+    Unlike a :class:`TensorPointSet`, the factors do not give the Cartesian
+    coordinates of the points.
 
     Parameters
     ----------
@@ -269,11 +272,25 @@ class CollapsedTensorProductPointSet(TensorPointSet):
         One-dimensional point sets of collapsed coordinates, one per
         spatial dimension of the simplex.
 
+    Raises
+    ------
+    ValueError
+        If there are no factors, or a factor is not one-dimensional.
     """
 
-    def __init__(self, factors: tuple[AbstractPointSet, ...]) -> None:
-        super().__init__(factors)
-        assert all(ps.dimension == 1 for ps in self.factors)
+    def __init__(self, factors):
+        self.factors = tuple(factors)
+        if not self.factors:
+            raise ValueError("Collapsed point sets need at least one factor")
+        if any(ps.dimension != 1 for ps in self.factors):
+            raise ValueError("Collapsed point sets need one-dimensional factors")
+
+    def __repr__(self):
+        return f"{type(self).__name__}({self.factors!r})"
+
+    @property
+    def dimension(self):
+        return len(self.factors)
 
     @cached_property
     def points(self):
@@ -283,9 +300,20 @@ class CollapsedTensorProductPointSet(TensorPointSet):
                            axis=-1)
 
     @cached_property
+    def indices(self):
+        return tuple(chain(*[ps.indices for ps in self.factors]))
+
+    @cached_property
     def expression(self):
         etas = [gem.Indexed(ps.expression, (0,)) for ps in self.factors]
         return gem.ListTensor(_collapsed_coordinates(etas))
+
+    def almost_equal(self, other, tolerance=None):
+        """Approximate numerical equality of point sets"""
+        return type(self) is type(other) and \
+            len(self.factors) == len(other.factors) and \
+            all(s.almost_equal(o, tolerance=tolerance)
+                for s, o in zip(self.factors, other.factors))
 
 
 class UnionPointSet(PointSet):

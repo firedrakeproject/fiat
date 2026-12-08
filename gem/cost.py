@@ -10,6 +10,8 @@ live here.
 import math
 from functools import singledispatch
 
+import numpy
+
 from gem.gem import (Comparison, ComponentTensor, Division, IndexSum, Inverse, Literal,
                      MathFunction, MaxValue, MinValue, Power, Product,
                      Solve, Sum)
@@ -79,7 +81,7 @@ def iteration_count(indices):
     :arg indices: indices an operation depends on
     :returns: the number of executions of the operation
     """
-    return math.prod(index.extent for index in indices)
+    return int(numpy.prod([index.extent for index in indices], dtype=int))
 
 
 def index_space_literal(indices):

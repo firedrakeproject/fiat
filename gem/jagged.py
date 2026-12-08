@@ -9,13 +9,12 @@ tensor-product factors again.
 """
 
 from collections import OrderedDict, defaultdict
-from collections.abc import Iterable
 from functools import lru_cache, partial
 
 import numpy
 
 from gem.gem import (ComponentTensor, Delta, FlattenedTensor, Index, IndexSum,
-                     Indexed, JaggedIndex, Literal, Node, Sum, VariableIndex,
+                     Indexed, JaggedIndex, Literal, Sum, VariableIndex,
                      jagged_lattice, jagged_layout, lattice_points, uint_type)
 from gem.node import Memoizer, MemoizerArg, reuse_if_untouched, traversal
 from gem.optimise import (_distributed_indexsum_term,
@@ -24,7 +23,7 @@ from gem.optimise import (_distributed_indexsum_term,
 from gem.cost import iteration_count
 
 
-def _index_components(indices: tuple[Index, ...]) -> tuple[tuple, ...]:
+def _index_components(indices):
     """Partition indices into connected parent domains."""
     index_set = frozenset(indices)
     neighbours = {index: set() for index in indices}
@@ -52,7 +51,7 @@ def _index_components(indices: tuple[Index, ...]) -> tuple[tuple, ...]:
     return tuple(components)
 
 
-def _is_simplex_lattice(component: tuple[Index, ...]) -> bool:
+def _is_simplex_lattice(component):
     """Check whether indices describe a nested simplex lattice."""
     return all(
         isinstance(index, JaggedIndex)
@@ -61,20 +60,19 @@ def _is_simplex_lattice(component: tuple[Index, ...]) -> bool:
         for position, index in enumerate(component))
 
 
-def compact_index_layout(
-        indices: tuple[Index, ...]) -> tuple[tuple[int, ...], tuple]:
+def compact_index_layout(indices):
     """Compact a product of independent simplex lattices.
 
     Parameters
     ----------
-    indices
+    indices : tuple of Index
         Indices in loop order.
 
     Returns
     -------
-    shape
+    shape : tuple of int
         Compact storage shape.
-    layout
+    layout : tuple
         Scalar indices and compact simplex components.
 
     Notes
@@ -99,7 +97,7 @@ def compact_index_layout(
     return tuple(shape), tuple(layout)
 
 
-def _compact_extent(component: tuple[Index, ...]) -> int | None:
+def _compact_extent(component):
     """Return the compact extent of a simplex lattice, or None to pad.
 
     A lattice that already fills its box gains nothing from compaction:
@@ -115,7 +113,7 @@ def _compact_extent(component: tuple[Index, ...]) -> int | None:
 
 
 @lru_cache(maxsize=128)
-def _lattice_ranks(layout: tuple) -> numpy.ndarray:
+def _lattice_ranks(layout):
     """Rank of every point of one structural jagged iteration domain."""
     points = lattice_points(layout)
     ranks = numpy.zeros(tuple(extent for extent, _ in layout), dtype=uint_type)
@@ -124,12 +122,12 @@ def _lattice_ranks(layout: tuple) -> numpy.ndarray:
     return ranks
 
 
-def simplex_lattice_ranks(component: tuple[Index, ...]) -> numpy.ndarray:
+def simplex_lattice_ranks(component):
     """Tabulate the compact rank of every point of a simplex lattice.
 
     Parameters
     ----------
-    component
+    component : tuple of JaggedIndex
         Nested simplex lattice indices, in loop order.
 
     Returns
@@ -143,7 +141,7 @@ def simplex_lattice_ranks(component: tuple[Index, ...]) -> numpy.ndarray:
     return _lattice_ranks(jagged_layout(component))
 
 
-def _clone_multiindex(multiindex: Iterable[Index]) -> tuple[Index, ...]:
+def _clone_multiindex(multiindex):
     """Clone an index tuple while preserving its internal jagged parents."""
     clones = {}
     for index in multiindex:
@@ -155,7 +153,7 @@ def _clone_multiindex(multiindex: Iterable[Index]) -> tuple[Index, ...]:
     return tuple(clones[index] for index in multiindex)
 
 
-def _replace_gathers(node: Node, self, subst: tuple) -> Node:
+def _replace_gathers(node, self, subst):
     """Replace selected flat gathers, then apply ordinary index substitution."""
     try:
         return self.replacements[node]
@@ -163,7 +161,7 @@ def _replace_gathers(node: Node, self, subst: tuple) -> Node:
         return filtered_replace_indices(node, self, subst)
 
 
-def _flattened_layout(gather: Indexed) -> tuple:
+def _flattened_layout(gather):
     """Return a structural key for a flattened tensor's iteration lattice."""
     tensor, = gather.children
     positions = {index: position
@@ -173,15 +171,14 @@ def _flattened_layout(gather: Indexed) -> tuple:
                  for index in tensor.multiindex)
 
 
-def _flat_index_bijection(
-        index, extent: int) -> tuple[Index, tuple[int, ...] | None] | None:
+def _flat_index_bijection(index, extent):
     """Identify a direct or compile-time bijective flat index.
 
     Parameters
     ----------
-    index
+    index : Index or VariableIndex
         Index of a flattened tensor.
-    extent
+    extent : int
         Length of the flattened tensor.
 
     Returns
@@ -213,9 +210,7 @@ def _flat_index_bijection(
     return source, permutation
 
 
-def _find_unflattenable_index(
-        nodes: Iterable[Node],
-        indices: Iterable[Index]) -> tuple | None:
+def _find_unflattenable_index(nodes, indices):
     """Find compatible flat gathers at one unconstrained index.
 
     An index occurring in a :class:`Delta` is not a candidate.  Cancelling
@@ -250,9 +245,7 @@ def _find_unflattenable_index(
     return None
 
 
-def _prepare_unflattening(
-        gathers: tuple[Indexed, ...],
-        source: Index) -> tuple[MemoizerArg, tuple, VariableIndex]:
+def _prepare_unflattening(gathers, source):
     """Prepare one joint rewrite of compatible flat gathers.
 
     Each flattened tensor is inlined on the same fresh lattice multiindex.
@@ -291,7 +284,7 @@ def _prepare_unflattening(
     return mapper, multiindex, source_index
 
 
-def _separable_sum(node: Node, indices: frozenset[Index]) -> bool:
+def _separable_sum(node, indices):
     """Whether distributing a sum exposes smaller index dependencies."""
     if not isinstance(node, Sum):
         return False
@@ -302,8 +295,7 @@ def _separable_sum(node: Node, indices: frozenset[Index]) -> bool:
         for summand in traverse_sum(node))
 
 
-def _unflatten_contracted_terms(
-        summand: Node, index: Index) -> tuple[list, list[Node]]:
+def _unflatten_contracted_terms(summand, index):
     """Unflatten additive terms containing a gather at a contracted index."""
     rewritten = []
     leftover = []
@@ -325,7 +317,7 @@ def _unflatten_contracted_terms(
     return rewritten, leftover
 
 
-def _unflatten_contractions(node: Node, self) -> Node:
+def _unflatten_contractions(node, self):
     """Memoizer callback for flat indices bound by an :class:`IndexSum`."""
     node = reuse_if_untouched(node, self)
     if not isinstance(node, IndexSum):
@@ -350,7 +342,7 @@ def _unflatten_contractions(node: Node, self) -> Node:
     return node
 
 
-def unflatten(expression: Node) -> Node:
+def unflatten(expression):
     """Replace flat contractions by loops over their jagged lattices.
 
     A contraction over the flat axis of a :class:`FlattenedTensor` hides its
@@ -364,8 +356,7 @@ def unflatten(expression: Node) -> Node:
     return Memoizer(_unflatten_contractions)(expression)
 
 
-def _has_flat_gather(nodes: Iterable[Node],
-                     indices: Iterable[Index]) -> bool:
+def _has_flat_gather(nodes, indices):
     """Whether ``nodes`` gather a flattened tensor at one of ``indices``."""
     indices = frozenset(indices)
     return any(isinstance(node, Indexed)
@@ -375,9 +366,7 @@ def _has_flat_gather(nodes: Iterable[Node],
                for node in nodes)
 
 
-def unflatten_free_indices(
-        variable: Node, expression: Node, *,
-        split_separable_sums: bool) -> tuple[list[tuple[Node, Node]], bool]:
+def unflatten_free_indices(variable, expression, *, split_separable_sums):
     """Replace flattened gathers at free indices of one assignment.
 
     Compatible gathers are rewritten together.  Distribution is restricted

@@ -6,8 +6,7 @@ from abc import ABCMeta, abstractmethod
 from finat.citations import cite
 from finat.duffy import DuffyElement
 from finat.fiat_elements import ScalarFiatElement, Lagrange, DiscontinuousLagrange
-from finat.point_set import (GaussLobattoLegendrePointSet, GaussLegendrePointSet,
-                             KMVPointSet)
+from finat.point_set import GaussLobattoLegendrePointSet, GaussLegendrePointSet, KMVPointSet
 
 
 class SpectralElement(metaclass=ABCMeta):

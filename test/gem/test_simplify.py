@@ -165,7 +165,7 @@ def test_collect_monomials_preserves_linear_maps():
     expression = left * right
     linear_indices = frozenset((i, j))
 
-    def classifier(node: gem.Node) -> str:
+    def classifier(node):
         support = linear_indices.intersection(node.free_indices)
         if not support:
             return OTHER
@@ -182,11 +182,6 @@ def test_collect_monomials_preserves_linear_maps():
     actual, = evaluate([gem.ComponentTensor(
         gem.IndexSum(gem.Product(*monomial.atomics, monomial.rest), monomial.sum_indices), (i, j))])
     assert numpy.array_equal(actual.arr, expected.arr)
-
-
-def test_constant_variable_index():
-    index = gem.VariableIndex(gem.Literal(1, dtype=gem.uint_type))
-    assert index == 1
 
 
 def test_delta_elimination_preserves_indirect_free_index():
@@ -257,7 +252,7 @@ def test_sum_factorise_jagged_distribution():
     parent = gem.JaggedIndex(extent=3)
     child = gem.JaggedIndex(extent=3, parents=(parent,))
 
-    def unit(index: gem.Index) -> gem.Node:
+    def unit(index):
         """Return a unit vector carrying one free index.
 
         Parameters

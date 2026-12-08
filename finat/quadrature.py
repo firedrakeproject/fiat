@@ -18,30 +18,23 @@ from finat.point_set import (CollapsedTensorProductPointSet,
 
 
 def make_quadrature(ref_el, degree, scheme="default"):
-    """Create a quadrature rule for a reference element.
+    """
+    Generate quadrature rule for given reference element
+    that will integrate an polynomial of order 'degree' exactly.
 
-    Parameters
-    ----------
-    ref_el : FIAT.reference_element.Cell
-        Reference cell.
-    degree : int or tuple of int
-        Exact polynomial degree.
-    scheme : str, optional
-        Quadrature scheme.
+    For low-degree polynomials on triangles (<=50) and tetrahedra (<=15), this
+    uses hard-coded rules, otherwise it falls back to a collapsed
+    Gauss scheme on simplices.  On tensor-product cells, it is a
+    tensor-product quadrature rule of the subcells.
 
-    Returns
-    -------
-    QuadratureRule
-        Quadrature points, weights, and reference cell.
-
-    Notes
-    -----
-    The ``default`` scheme uses tabulated simplex rules at low degree. It
-    uses collapsed Gauss rules at high degree. The ``canonical`` scheme uses
-    collapsed Gauss rules with flat points. The ``KMV`` scheme uses spectral
-    lumped rules. The ``collapsed`` scheme retains the tensor-product Duffy
-    structure for sum factorization on UFC simplices.
-
+    :arg ref_el: The FIAT cell to create the quadrature for.
+    :arg degree: The degree of polynomial that the rule should
+        integrate exactly.
+    :kwarg scheme: The quadrature scheme, can be choosen from ["default", "canonical", "KMV"]
+        "default" -> hard-coded scheme for low degree and collapsed Gauss scheme for high degree,
+        "canonical" -> collapsed Gauss scheme,
+        "KMV" -> spectral lumped scheme for low degree (<=6 on triangles, <=3 on tetrahedra).
+        "collapsed" -> collapsed Gauss-Jacobi scheme with tensor-product structure on UFC simplices.
     """
     if ref_el.get_shape() == TENSORPRODUCT:
         try:
@@ -61,7 +54,10 @@ def make_quadrature(ref_el, degree, scheme="default"):
         raise ValueError("Need positive degree, not %d" % degree)
 
     if scheme.lower() == "collapsed":
-        return collapsed_gauss_jacobi_quadrature(ref_el, degree)
+        if ref_el.get_spatial_dimension() > 0:
+            return collapsed_gauss_jacobi_quadrature(ref_el, degree)
+        # A point has no collapsed coordinates
+        scheme = "default"
 
     if scheme.lower() in {"kmv", "lump"}:
         fiat_rule = fiat_scheme(ref_el, degree, "KMV")
@@ -241,7 +237,7 @@ class TensorProductQuadratureRule(AbstractQuadratureRule):
         return gem.Product(*(q.weight_expression for q in self.factors))
 
 
-class CollapsedTensorProductQuadratureRule(AbstractQuadratureRule):
+class CollapsedTensorProductQuadratureRule(TensorProductQuadratureRule):
     """Simplex quadrature rule with tensor-product structure in collapsed
     coordinates, following Karniadakis & Sherwin.
 
@@ -261,13 +257,6 @@ class CollapsedTensorProductQuadratureRule(AbstractQuadratureRule):
         self.factors = tuple(factors)
         self._intrinsic_orientation_permutation_map_tuple = (None,)
 
-    def __repr__(self):
-        return f"{type(self).__name__}({self.factors!r}, {self.ref_el!r})"
-
     @cached_property
     def point_set(self):
         return CollapsedTensorProductPointSet([q.point_set for q in self.factors])
-
-    @cached_property
-    def weight_expression(self):
-        return gem.Product(*(q.weight_expression for q in self.factors))

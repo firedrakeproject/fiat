@@ -319,8 +319,7 @@ class ScalarFiatElement(FiatElement):
 
 
 class Bernstein(DuffyElement, ScalarFiatElement):
-    def __init__(self, cell: FIAT.reference_element.SimplicialComplex,
-                 degree: int, **kwargs: object) -> None:
+    def __init__(self, cell, degree, **kwargs):
         super().__init__(FIAT.Bernstein(cell, degree, **kwargs))
 
 
