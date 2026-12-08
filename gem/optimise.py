@@ -8,7 +8,7 @@ from numbers import Integral
 
 import numpy
 
-from gem.cost import estimate_cost, index_space_literal, iteration_count
+from gem.cost import domain_size, estimate_cost, index_space_literal, iteration_count
 from gem.utils import groupby
 from gem.node import (Memoizer, MemoizerArg, reuse_if_untouched,
                       reuse_if_untouched_arg, traversal, traversal_children)
@@ -1477,27 +1477,124 @@ def _indirect_gathers(expression):
     return gathers
 
 
-def tabulate_indirect_contractions(expression):
-    """Evaluate a contraction one time for each row of its table.
+def _degree(node, self, targets):
+    """The degree of a node in the occurrences of ``targets``, or None if it
+    is not a polynomial of equal degree in every term."""
+    if node in targets:
+        return 1
+    degrees = [self(child, targets) for child in node.children]
+    if all(degree == 0 for degree in degrees):
+        return 0
+    if None in degrees:
+        return None
+    if isinstance(node, Sum):
+        return degrees[0] if len(set(degrees)) == 1 else None
+    if isinstance(node, Product):
+        return sum(degrees)
+    if isinstance(node, (IndexSum, Indexed, ComponentTensor)):
+        return degrees[0]
+    if isinstance(node, Division) and degrees[1] == 0:
+        return degrees[0]
+    return None
+
+
+def _hoist_map_contractions(node, replacer):
+    r"""Move the contractions over the axes of argument maps to the root.
+
+    An argument read through a sparse map with padded rows, :math:`\sum_k
+    v_{rk} T_{c_{rk}}`, is contracted over the map axis ``k`` once for each
+    term it appears in.  If ``node`` is linear in those contractions and
+    they share the weights ``v``, then
+
+    .. math::
+
+        \sum_q \sum_\alpha \Big(\sum_k v_{rk} T^\alpha_{c_{rk} q}\Big) g^\alpha_q
+        = \sum_k v_{rk} \sum_q \sum_\alpha T^\alpha_{c_{rk} q} g^\alpha_q.
+
+    :arg node: an :class:`IndexSum`
+    :arg replacer: ``MemoizerArg(filtered_replace_indices)``
+    :returns: an equal :class:`IndexSum` with each such map contraction at
+              its root
+    """
+    free = frozenset(node.free_indices)
+    hoisted = True
+    while hoisted:
+        hoisted = False
+        body, = node.children
+        for gather in _indirect_gathers(body):
+            arguments = frozenset(gather.expression.free_indices)
+            axes = arguments - free - frozenset(node.multiindex)
+            if not arguments & free or not axes:
+                continue
+            targets = {}
+            for candidate in traversal((body,)):
+                if (isinstance(candidate, IndexSum) and axes.intersection(candidate.multiindex)
+                        and gather in _indirect_gathers(candidate)):
+                    indices, factors = traverse_product(candidate.children[0], index_replacer=replacer)
+                    weights = [f for f in factors if set(f.free_indices) <= arguments
+                               and gather not in _indirect_gathers(f)]
+                    rest = [f for f in factors if all(f is not w for w in weights)]
+                    targets[candidate] = (candidate.multiindex, make_product(weights),
+                                          IndexSum(make_product(rest), tuple(indices)))
+            if len({(multiindex, weights) for multiindex, weights, _ in targets.values()}) != 1:
+                continue
+            multiindex, weights, _ = next(iter(targets.values()))
+            if set(multiindex) != axes:
+                continue
+            if MemoizerArg(_degree)(body, frozenset(targets)) != 1:
+                continue
+            renamed = tuple(Index(extent=index.extent) for index in multiindex)
+            substitution = tuple(zip(multiindex, renamed))
+
+            def replace(expression, self):
+                if expression in targets:
+                    return replacer(targets[expression][2], substitution)
+                return reuse_if_untouched(expression, self)
+
+            body = Product(replacer(weights, substitution), Memoizer(replace)(body))
+            node = IndexSum(body, node.multiindex + renamed)
+            hoisted = True
+            break
+    return node
+
+
+def tabulate_indirect_contractions(expression, factorise=None):
+    r"""Evaluate a contraction one time for each row of its table.
 
     An expression can read a table through a map.  Each argument of the map
     selects one row, and two arguments can select the same row.  A
     contraction that reads the table through the map thus repeats work.
 
     This function evaluates the contraction for each row, then reads those
-    results through the map.  The rewrite is correct only if the map does not
-    change with the contracted indices, and no other part of the contraction
-    uses the argument.  It is faster only when the gathers that share a
-    tabulation have more arguments between them than the table has rows.
+    results through the map.  The map may have axes of its own that the
+    contraction sums over.  A sparse matrix with padded rows,
+    :math:`C_{ra} = \sum_k v_{rk} \delta_{c_{rk} a}`, applied to a
+    tabulation :math:`T` gives
+
+    .. math::
+
+        \sum_q \sum_k v_{rk} T_{c_{rk} q} g_q
+        = \sum_k v_{rk} S_{c_{rk}}, \quad S_a = \sum_q T_{a q} g_q,
+
+    so the axes ``k`` of the map stay outside the table, with the factors
+    that depend on nothing else.  The maps whose arguments include a free
+    index of the contraction are tabulated jointly, one table axis each.
+    The rewrite is correct only if no other part of the table uses the
+    arguments.  It is faster only when the gathers that share a tabulation
+    have more arguments between them than the table has rows.
 
     :arg expression: the root of a scalar GEM expression
+    :arg factorise: optional factorisation of the monomials of a table that
+        reads flattened tensors, see :func:`gem.jagged.unflatten_tabulation`
     :returns: the expression with each such contraction evaluated one time
               for each row
     """
-    gathers = _indirect_gathers(expression)
-    if not gathers:
+    if not _indirect_gathers(expression):
         return expression
+    # Import locally because the jagged rewrites use the contraction primitives.
+    from gem.jagged import unflatten_tabulation
 
+    replacer = MemoizerArg(filtered_replace_indices)
     row_indices = {}
     candidates = OrderedDict()
 
@@ -1513,20 +1610,50 @@ def tabulate_indirect_contractions(expression):
     for node in traversal((expression,)):
         if not isinstance(node, IndexSum):
             continue
-        body, = node.children
-        free = frozenset(body.free_indices)
-        contracted = frozenset(node.multiindex)
-        for gather, nrows in gathers.items():
-            arguments = frozenset(gather.expression.free_indices)
-            if not (arguments <= free and arguments.isdisjoint(contracted)):
-                continue
-            row = row_indices.setdefault(nrows, Index(extent=nrows))
-            per_row = MemoizerArg(rename)(body, (gather, row))
-            if arguments.isdisjoint(per_row.free_indices):
-                table = ComponentTensor(IndexSum(per_row, node.multiindex), (row,))
-                candidates.setdefault(table, {})[node] = Indexed(table, (gather,))
+        free = frozenset(node.free_indices)
+        sum_indices, factors = traverse_product(_hoist_map_contractions(node, replacer),
+                                                index_replacer=replacer)
+        bound = frozenset(sum_indices)
+        gathers = _indirect_gathers(make_product(factors))
+        arguments = {gather: frozenset(gather.expression.free_indices) for gather in gathers}
+        selected = tuple(gather for gather in gathers
+                         if arguments[gather] & free and arguments[gather] <= free | bound)
+        if not selected:
+            continue
+        # The axes of the maps that the contraction sums over
+        mapped = bound & frozenset().union(*(arguments[gather] for gather in selected))
+        outer, inner = [], []
+        for factor in factors:
+            if (set(factor.free_indices) <= free | mapped
+                    and not set(_indirect_gathers(factor)).intersection(selected)):
+                outer.append(factor)
+            else:
+                inner.append(factor)
 
-    for replacements in candidates.values():
+        rows = tuple(row_indices.setdefault((position, gathers[gather]),
+                                            Index(extent=gathers[gather]))
+                     for position, gather in enumerate(selected))
+        renamer = MemoizerArg(rename)
+        for gather, row in zip(selected, rows):
+            inner = [renamer(factor, (gather, row)) for factor in inner]
+        if any(arguments[gather].intersection(factor.free_indices)
+               for gather in selected for factor in inner):
+            continue
+        contracted = tuple(index for index in sum_indices if index not in mapped)
+        table = ComponentTensor(sum_factorise(contracted, inner), rows)
+        table, multiindex = unflatten_tabulation(table, selected, factorise=factorise)
+        own = tuple(index for index in sum_indices if index in mapped)
+        scatter = IndexSum(make_product([*outer, Indexed(table, multiindex)]), own)
+        candidates.setdefault(table, (iteration_count(rows), {}, []))
+        _, replacements, reads = candidates[table]
+        replacements[node] = scatter
+        reads.append(domain_size(frozenset().union(*(arguments[g] for g in selected))))
+
+    for nrows, replacements, reads in candidates.values():
+        # Tabulating saves work only if the gathers read some row twice.
+        if sum(reads) <= nrows:
+            continue
+
         def replace(node, self):
             if node in replacements:
                 return replacements[node]

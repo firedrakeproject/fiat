@@ -462,3 +462,122 @@ def test_cancel_indirect_delta_through_componenttensor():
     assert not any(isinstance(node, gem.Delta) for node in traversal((result,)))
     actual, expected = evaluate([result, expression])
     assert numpy.array_equal(actual.arr, expected.arr)
+
+
+def padded_map(nargs, width, nrows, seed):
+    """A sparse matrix with padded rows, as a basis transformation stores it.
+
+    Row ``r`` of the matrix is :math:`\\sum_k v_{rk} e_{c_{rk}}`.  Returns the
+    dense matrix, the row and padding indices, and the gather and weight
+    that read it.
+    """
+    rng = numpy.random.default_rng(seed)
+    columns = rng.integers(nrows, size=(nargs, width))
+    values = rng.random((nargs, width))
+    matrix = numpy.zeros((nargs, nrows))
+    numpy.add.at(matrix, (numpy.arange(nargs)[:, None], columns), values)
+    r, k = gem.Index(extent=nargs), gem.Index(extent=width)
+    gather = gem.VariableIndex(gem.Indexed(gem.Literal(columns, dtype=gem.uint_type), (r, k)))
+    weight = gem.Indexed(gem.Literal(values), (r, k))
+    return matrix, r, k, gather, weight
+
+
+def tabulated_tensors(expression):
+    return [node for node in traversal((expression,))
+            if isinstance(node, gem.ComponentTensor)]
+
+
+def test_padded_map_tabulates_each_row_once():
+    """A sparse map with padded rows reads each row of a contraction once.
+
+    The map contracts its padding axis inside every derivative term, so the
+    contraction over the points repeats for every padded entry unless the
+    map is hoisted out of the sum over terms.
+    """
+    nrows, npoints = 5, 7
+    matrix, r, k, gather, weight = padded_map(12, 3, nrows, seed=0)
+    q = gem.Index(extent=npoints)
+    rng = numpy.random.default_rng(1)
+    tables = [rng.random((nrows, npoints)) for _ in range(2)]
+    weights = [rng.random(npoints) for _ in range(2)]
+    terms = [gem.Product(
+        gem.IndexSum(gem.Product(weight, gem.Indexed(gem.Literal(table), (gather, q))), (k,)),
+        gem.Indexed(gem.Literal(w), (q,)))
+        for table, w in zip(tables, weights)]
+    expression = gem.IndexSum(optimise.make_sum(terms), (q,))
+
+    tabulated = optimise.tabulate_indirect_contractions(expression)
+
+    table, = tabulated_tensors(tabulated)
+    assert table.shape == (nrows,)
+    assert cost.estimate_cost((tabulated,)) < cost.estimate_cost((expression,))
+    expected = sum(matrix @ table @ w for table, w in zip(tables, weights))
+    result, = evaluate([gem.ComponentTensor(tabulated, (r,))])
+    assert numpy.allclose(result.arr, expected)
+
+
+def test_padded_maps_of_two_arguments_share_one_table():
+    """Both arguments of a bilinear form are tabulated by one joint table."""
+    nrows, npoints = 4, 6
+    matrix, r, k, gather_r, weight_r = padded_map(9, 2, nrows, seed=2)
+    _, s, l, gather_s, weight_s = padded_map(9, 2, nrows, seed=2)
+    q = gem.Index(extent=npoints)
+    rng = numpy.random.default_rng(3)
+    table = gem.Literal(rng.random((nrows, npoints)))
+    w = rng.random(npoints)
+
+    def argument(gather, weight, axis):
+        return gem.IndexSum(gem.Product(weight, gem.Indexed(table, (gather, q))), (axis,))
+
+    expression = gem.IndexSum(gem.Product(
+        gem.Product(argument(gather_r, weight_r, k), argument(gather_s, weight_s, l)),
+        gem.Indexed(gem.Literal(w), (q,))), (q,))
+
+    tabulated = optimise.tabulate_indirect_contractions(expression)
+
+    joint, = tabulated_tensors(tabulated)
+    assert joint.shape == (nrows, nrows)
+    expected = matrix @ (table.array * w) @ table.array.T @ matrix.T
+    result, = evaluate([gem.ComponentTensor(tabulated, (r, s))])
+    assert numpy.allclose(result.arr, expected)
+
+
+def test_padded_map_tabulates_flattened_tensor_on_its_lattice():
+    """A table that reads a flattened tensor runs over its jagged lattice."""
+    degree, npoints = 3, 4
+    a = gem.JaggedIndex(extent=degree + 1)
+    b = gem.JaggedIndex(extent=degree + 1, parents=(a,))
+    q = gem.Index(extent=npoints)
+    rng = numpy.random.default_rng(4)
+    first = gem.Literal(rng.random((degree + 1, npoints)))
+    second = gem.Literal(rng.random((degree + 1, degree + 1, npoints)))
+    flat = gem.FlattenedTensor(gem.Product(gem.Indexed(first, (a, q)), gem.Indexed(second, (a, b, q))), (a, b))
+    nrows, = flat.shape
+    matrix, r, k, gather, weight = padded_map(15, 3, nrows, seed=5)
+    w = rng.random(npoints)
+    expression = gem.IndexSum(gem.Product(
+        gem.Product(weight, gem.Indexed(flat, (gather,))),
+        gem.Indexed(gem.Literal(w), (q,))), (k, q))
+
+    tabulated = optimise.tabulate_indirect_contractions(expression)
+
+    table, = tabulated_tensors(tabulated)
+    assert all(isinstance(index, gem.JaggedIndex) for index in table.multiindex)
+    assert not any(isinstance(node, gem.FlattenedTensor) for node in traversal((tabulated,)))
+    points = gem.gem.jagged_lattice((a, b))
+    rows = first.array[points[:, 0]] * second.array[points[:, 0], points[:, 1]]
+    result, = evaluate([gem.ComponentTensor(tabulated, (r,))])
+    assert numpy.allclose(result.arr, matrix @ rows @ w)
+
+
+def test_domain_size_counts_lattice_points():
+    i = gem.JaggedIndex(extent=4)
+    j = gem.JaggedIndex(extent=4, parents=(i,))
+    m = gem.JaggedIndex(extent=4)
+    n = gem.JaggedIndex(extent=4, parents=(m,))
+    q = gem.Index(extent=3)
+    assert cost.domain_size((i, j)) == 10
+    assert cost.domain_size((j, i, q)) == 30
+    assert cost.domain_size((i, j, m, n)) == 100
+    # Without its parent, an index runs to its rectangular bound.
+    assert cost.domain_size((j,)) == 4

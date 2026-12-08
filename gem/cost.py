@@ -14,7 +14,7 @@ import numpy
 
 from gem.gem import (Comparison, ComponentTensor, Division, IndexSum, Inverse, Literal,
                      MathFunction, MaxValue, MinValue, Power, Product,
-                     Solve, Sum)
+                     Solve, Sum, lattice_points)
 from gem.node import traversal
 
 
@@ -84,6 +84,40 @@ def iteration_count(indices):
     return int(numpy.prod([index.extent for index in indices], dtype=int))
 
 
+def domain_size(indices):
+    """Count the points of an iteration space, honouring jagged bounds.
+
+    A :class:`~gem.gem.JaggedIndex` whose parents are among ``indices``
+    runs over a simplex lattice rather than its rectangular box.
+
+    :arg indices: indices an operation depends on
+    :returns: the number of executions of the operation
+    """
+    indices = tuple(dict.fromkeys(indices))
+    present = frozenset(indices)
+
+    def root(index):
+        """The outermost present index bounding ``index``."""
+        parents = [parent for parent in index.parents if parent in present]
+        return root(parents[0]) if parents else index
+
+    lattices = {}
+    for index in indices:
+        lattices.setdefault(root(index), set()).add(index)
+    count = 1
+    for members in lattices.values():
+        lattice = [index for index in indices if index in members]
+        if len(lattice) == 1:
+            count *= lattice[0].extent
+            continue
+        positions = {index: position for position, index in enumerate(lattice)}
+        layout = tuple((index.extent, tuple(positions[parent] for parent in index.parents
+                                            if parent in positions))
+                       for index in lattice)
+        count *= len(lattice_points(layout))
+    return int(count)
+
+
 def index_space_literal(indices):
     """The cardinality of a rectangular index space, as a scalar.
 
@@ -105,11 +139,11 @@ def operation_count(node):
     if isinstance(node, IndexSum):
         # One accumulation per point of the body's domain.
         body, = node.children
-        return iteration_count(body.free_indices)
+        return domain_size(body.free_indices)
     if isinstance(node, (Inverse, Solve)):
         # A shaped node carries its own domain in its shape.
         return node_cost(node)
-    return node_cost(node) * iteration_count(node.free_indices)
+    return node_cost(node) * domain_size(node.free_indices)
 
 
 def has_arithmetic(expressions):
@@ -122,6 +156,13 @@ def has_arithmetic(expressions):
     :returns: whether any node costs arithmetic to evaluate
     """
     return any(map(operation_count, traversal(tuple(expressions))))
+
+
+def _storage(node):
+    """The number of entries a node's shape holds."""
+    if isinstance(node, ComponentTensor):
+        return domain_size(node.multiindex)
+    return math.prod(node.shape)
 
 
 def estimate_cost(expressions):
@@ -139,7 +180,7 @@ def estimate_cost(expressions):
               storage.
     """
     nodes = tuple(traversal(tuple(expressions)))
-    sizes = [iteration_count(node.free_indices) * math.prod(node.shape)
+    sizes = [domain_size(node.free_indices) * _storage(node)
              for node in nodes if isinstance(node, (IndexSum, ComponentTensor))]
     return (sum(map(operation_count, nodes)),
             sum(sizes),
