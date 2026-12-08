@@ -17,8 +17,8 @@ from gem.gem import (ComponentTensor, Delta, FlattenedTensor, Index, IndexSum,
                      Indexed, JaggedIndex, Literal, Sum, VariableIndex,
                      jagged_lattice, jagged_layout, lattice_points, uint_type)
 from gem.node import Memoizer, MemoizerArg, reuse_if_untouched, traversal
-from gem.optimise import (_constant_map, _distributed_indexsum_term,
-                          contraction, delta_elimination, distribute_sum, filtered_replace_indices,
+from gem.optimise import (_distributed_indexsum_term,
+                          delta_elimination, distribute_sum, filtered_replace_indices,
                           make_sum, sum_factorise, traverse_product, traverse_sum)
 from gem.cost import iteration_count
 
@@ -141,8 +141,19 @@ def simplex_lattice_ranks(component):
     return _lattice_ranks(jagged_layout(component))
 
 
-def _clone_multiindex(multiindex):
-    """Clone an index tuple while preserving its internal jagged parents."""
+def clone_multiindex(multiindex: tuple[Index, ...]) -> tuple[Index, ...]:
+    """Clone an index tuple while preserving its internal jagged parents.
+
+    Parameters
+    ----------
+    multiindex : tuple of Index
+        The indices in parent-first order.
+
+    Returns
+    -------
+    tuple of Index
+        Fresh indices with the same domain.
+    """
     clones = {}
     for index in multiindex:
         if isinstance(index, JaggedIndex):
@@ -264,7 +275,7 @@ def _prepare_unflattening(gathers, source):
     assert all(_flat_index_bijection(
         other.multiindex[0], other.children[0].shape[0]) == bijection
         for other in gathers)
-    multiindex = _clone_multiindex(tensor.multiindex)
+    multiindex = clone_multiindex(tensor.multiindex)
     replacer = MemoizerArg(filtered_replace_indices)
     mapper = MemoizerArg(_replace_gathers)
     mapper.replacements = {}
@@ -354,120 +365,6 @@ def unflatten(expression):
                for node in traversal((expression,))):
         return expression
     return Memoizer(_unflatten_contractions)(expression)
-
-
-def _lattice_coordinate(gather, coordinates):
-    """Compose a gather of flat positions with a table of lattice coordinates."""
-    lookup = _constant_map(gather)
-    if lookup is None:
-        return VariableIndex(Indexed(Literal(coordinates, dtype=uint_type), (gather,)))
-    positions, multiindex = lookup
-    return VariableIndex(Indexed(
-        Literal(coordinates[positions], dtype=uint_type), multiindex))
-
-
-def unflatten_tabulation(table, gathers, factorise=None):
-    """Tabulate a table over the lattices of the flattened tensors it reads.
-
-    A row of ``table`` that reads flattened tensors at their flat positions
-    is replaced by their (possibly jagged) lattice multiindex, so that the
-    contraction optimiser can sum-factorise the table.  The gather of that
-    row is composed with the lattice coordinates of each flat position.
-
-    Parameters
-    ----------
-    table : ComponentTensor
-        The table, with one row axis for each gather.
-    gathers : tuple of VariableIndex
-        The indices ``table`` is read at.
-    factorise : callable, optional
-        Factorises a :class:`~gem.refactorise.MonomialSum` of the table in
-        its lattice axes, given as the second argument.  By default each
-        monomial is sum-factorised on its own.
-
-    Returns
-    -------
-    tuple
-        The tabulated tensor and the multiindex to read it at.
-
-    """
-    body, = table.children
-    axes = []
-    multiindex = []
-    for row, gather in zip(table.multiindex, gathers):
-        candidate = _find_unflattenable_index(traversal((body,)), (row,))
-        if candidate is None or candidate[1][1] is not None:
-            axes.append(row)
-            multiindex.append(gather)
-            continue
-        mapper, lattice, source = _prepare_unflattening(candidate[2], row)
-        body = mapper(body, ((row, source),))
-        points = jagged_lattice(lattice)
-        axes.extend(lattice)
-        multiindex.extend(_lattice_coordinate(gather, points[:, position])
-                          for position in range(len(lattice)))
-    if len(axes) == len(table.multiindex):
-        return table, tuple(gathers)
-    body = _factorise_lattice_table(body, tuple(axes), factorise)
-    return ComponentTensor(body, tuple(axes)), tuple(multiindex)
-
-
-def _factorise_lattice_table(body, axes, factorise):
-    """Sum-factorise each monomial of a table in its lattice axes.
-
-    The table is a sum of products of tabulations, one for each argument
-    lattice, contracted over the points.  As for an assignment to a
-    return variable, collecting the monomials in the lattice axes exposes
-    the one-dimensional factors of each tabulation to sum factorisation.
-    """
-    # Import locally because refactorise uses the contraction primitives.
-    from gem.refactorise import ATOMIC, COMPOUND, OTHER, FactorisationError, collect_monomials
-
-    lattice = frozenset(axes)
-    contracted = frozenset(index for node in traversal((body,)) if isinstance(node, IndexSum)
-                           for index in node.multiindex)
-
-    def classify(node):
-        if not lattice.intersection(node.free_indices):
-            return OTHER
-        if isinstance(node, Indexed):
-            return ATOMIC if contracted.intersection(node.free_indices) else OTHER
-        return COMPOUND
-
-    try:
-        monomials, = collect_monomials([body], classify)
-    except FactorisationError:
-        return contraction(body)
-    if factorise is None:
-        terms = [sum_factorise(m.sum_indices, (*m.atomics, m.rest)) for m in monomials]
-    else:
-        terms = traverse_sum(factorise(monomials, axes))
-    return _fuse_contractions(terms)
-
-
-def _fuse_contractions(terms):
-    r"""Sum contractions over equal index spaces in one contraction.
-
-    :math:`\sum_m \sum_j f_m(j) = \sum_j \sum_m f_m(j)`, so the terms
-    accumulate into the storage of a single contraction instead of each
-    keeping their own.
-    """
-    replacer = MemoizerArg(filtered_replace_indices)
-    groups = OrderedDict()
-    rest = []
-    for term in terms:
-        if isinstance(term, IndexSum) and not any(index.parents for index in term.multiindex):
-            key = tuple(index.extent for index in term.multiindex)
-            groups.setdefault(key, []).append(term)
-        else:
-            rest.append(term)
-    fused = []
-    for extents, group in groups.items():
-        multiindex = tuple(Index(extent=extent) for extent in extents)
-        bodies = [replacer(term.children[0], tuple(zip(term.multiindex, multiindex)))
-                  for term in group]
-        fused.append(IndexSum(make_sum(bodies), multiindex))
-    return make_sum(fused + rest)
 
 
 def _has_flat_gather(nodes, indices):

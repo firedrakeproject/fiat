@@ -804,7 +804,7 @@ class DuffyExpansionSet(ExpansionSet):
         M = scipy.sparse.csr_array((numpy.ones(len(rows)), (rows, range(len(rows)))))
         if self.continuity == "C0":
             # C0_basis returns the members as rows of combinations of the hierarchical basis
-            R, = C0_basis(sd, n, [numpy.eye(len(rows))])
+            R, = C0_basis(sd, n, [scipy.sparse.eye(len(rows), format="lil")])
             M = scipy.sparse.csr_array(R) @ M
         return M
 
