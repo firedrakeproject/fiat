@@ -203,18 +203,21 @@ class For(Node):
 
 
 class ItemBatch(Node):
-    """Node for the parallel execution of a loop on a GPU, one thread per item
+    """Node for the parallel execution of loop on a GPU 
 
     Additional arguments:
-    batch_size: int - number of items (and threads) in each block
+    batch_size: int - number of cells assigned to an iteration step
+    block_size: int - number of threads assigned to each batch 
     """
 
-    __slots__ = ('index', 'batch_size', 'children')
-    __front__ = ('index', 'batch_size')
+    __slots__ = ('index', 'local_index', 'batch_size', 'block_size', 'children')
+    __front__ = ('index', 'local_index', 'batch_size', 'block_size')
 
-    def __init__(self, index: Index, batch_size: int, statement: Block) -> None:
+    def __init__(self, index: Index, local_index: Index, batch_size: int, block_size: int, statement: Block) -> None:
         self.index = index
+        self.local_index = local_index
         self.batch_size = batch_size
+        self.block_size = block_size
         self.children = (statement,)
 
     @property
@@ -222,8 +225,39 @@ class ItemBatch(Node):
         return self.children[0]
 
     def _pretty_string(self, *, indent: int) -> str:
-        body = self.statement._pretty_string(indent=indent+2)
-        return f"{' '*indent}item_batch ({self.index}, batch_size={self.batch_size}) {{\n{body}\n{' '*indent}}}"
+        header = (f"item_batch ({self.index}, local={self.local_index}, "
+                  f"batch_size={self.batch_size}, block_size={self.block_size})")
+        return _pretty_scope(header, self.statement, indent)
+
+
+class ThreadLoop(Node):
+    """ Thread-based loop within an ItemBatch
+
+    Separate from `For` because the loop is executed in parallel per-thread
+    as opposed to iteratively updating index.
+
+    Assumes static extents, and assumed to only exist within an ItemBatch
+    """
+
+
+    __slots__ = ('domain', 'children')
+    __front__ = ('domain',)
+
+    def __init__(self, domain: tuple[Index, ...], statement: Block) -> None:
+        self.domain = tuple(domain)
+        self.children = (statement,)
+
+    @property
+    def statement(self) -> Block:
+        return self.children[0]
+
+    def _pretty_string(self, *, indent: int) -> str:
+        return _pretty_scope(f"thread_loop ({', '.join(map(str, self.domain))})", self.statement, indent)
+
+
+def _pretty_scope(header: str, statement: Block, indent: int) -> str:
+    body = statement._pretty_string(indent=indent+2)
+    return f"{' '*indent}{header} {{\n{body}\n{' '*indent}}}"
 
 
 class Assignment(Terminal):
