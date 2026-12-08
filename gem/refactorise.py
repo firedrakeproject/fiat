@@ -10,7 +10,7 @@ import numpy
 
 from gem.node import Memoizer, MemoizerArg, traversal
 from gem.gem import (Node, Conditional, Delta, IndexSum, Zero, Product, Sum,
-                     Indexed, ListTensor, one, MathFunction)
+                     Indexed, ListTensor, VariableIndex, one, MathFunction)
 from gem.optimise import (delta_elimination, filtered_replace_indices, replace_unit_vectors,
                           remove_componenttensors, sum_factorise,
                           traverse_product, traverse_sum, unroll_indexsum,
@@ -233,7 +233,11 @@ def _collect_monomials(expression, self):
     # Phase 2: Attempt to break up compound terms into summands
     sums = []
     for expr in compounds:
-        if isinstance(expr, Indexed) and isinstance(expr.children[0], ListTensor):
+        # Split only the ListTensors indexed by free indices, because
+        # IndexSum-Delta cancellation cannot eliminate the Delta of a
+        # VariableIndex, such as the facet number.
+        if (isinstance(expr, Indexed) and isinstance(expr.children[0], ListTensor)
+                and not any(isinstance(i, VariableIndex) for i in expr.multiindex)):
             summands = select_entries(expr)
         else:
             summands = traverse_sum(expr, stop_at=stop_at)
