@@ -65,20 +65,6 @@
 <span class="n">Pullback</span> <span class="o">=</span> <span class="n">namedtuple</span><span class="p">(</span><span class="s2">"Pullback"</span><span class="p">,</span> <span class="p">[</span><span class="s2">"forward"</span><span class="p">,</span> <span class="s2">"inverse"</span><span class="p">])</span>
 
 
-<div class="viewcode-block" id="NeedsCoordinateMappingElement">
-<a class="viewcode-back" href="../../finat.html#finat.physically_mapped.NeedsCoordinateMappingElement">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">NeedsCoordinateMappingElement</span><span class="p">(</span><span class="n">metaclass</span><span class="o">=</span><span class="n">ABCMeta</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Abstract class for elements that require physical information</span>
-<span class="sd">    either to map or construct their basis functions."""</span>
-
-<div class="viewcode-block" id="NeedsCoordinateMappingElement.dual_transformation">
-<a class="viewcode-back" href="../../finat.html#finat.physically_mapped.NeedsCoordinateMappingElement.dual_transformation">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">dual_transformation</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">Q</span><span class="p">,</span> <span class="n">coordinate_mapping</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
-        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Dual evaluation for </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> is not implemented."</span><span class="p">)</span></div>
-</div>
-
-
-
 <div class="viewcode-block" id="MappedTabulation">
 <a class="viewcode-back" href="../../finat.html#finat.physically_mapped.MappedTabulation">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">MappedTabulation</span><span class="p">(</span><span class="n">Mapping</span><span class="p">):</span>
@@ -317,7 +303,7 @@
 
 <div class="viewcode-block" id="PhysicallyMappedElement">
 <a class="viewcode-back" href="../../finat.html#finat.physically_mapped.PhysicallyMappedElement">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">PhysicallyMappedElement</span><span class="p">(</span><span class="n">NeedsCoordinateMappingElement</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">PhysicallyMappedElement</span><span class="p">(</span><span class="n">metaclass</span><span class="o">=</span><span class="n">ABCMeta</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A mixin that applies a "physical" transformation to tabulated</span>
 <span class="sd">    basis functions."""</span>
 
@@ -333,6 +319,11 @@
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
         <span class="n">cite</span><span class="p">(</span><span class="s2">"Kirby2018zany"</span><span class="p">)</span>
         <span class="n">cite</span><span class="p">(</span><span class="s2">"Kirby2019zany"</span><span class="p">)</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">needs_coordinate_mapping</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Whether element evaluation requires a coordinate mapping."""</span>
+        <span class="k">return</span> <span class="kc">True</span>
 
 <div class="viewcode-block" id="PhysicallyMappedElement.basis_transformation">
 <a class="viewcode-back" href="../../finat.html#finat.physically_mapped.PhysicallyMappedElement.basis_transformation">[docs]</a>
@@ -756,10 +747,21 @@
 
 <div class="viewcode-block" id="DirectlyDefinedElement">
 <a class="viewcode-back" href="../../finat.html#finat.physically_mapped.DirectlyDefinedElement">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">DirectlyDefinedElement</span><span class="p">(</span><span class="n">NeedsCoordinateMappingElement</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Base class for directly defined elements such as direct</span>
-<span class="sd">    serendipity that bypass a coordinate mapping."""</span>
-    <span class="k">pass</span></div>
+<span class="k">class</span><span class="w"> </span><span class="nc">DirectlyDefinedElement</span><span class="p">(</span><span class="n">metaclass</span><span class="o">=</span><span class="n">ABCMeta</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""A mixin for elements such as direct serendipity whose basis</span>
+<span class="sd">    functions are constructed directly on the physical cell rather than</span>
+<span class="sd">    pulled back from a reference element."""</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">needs_coordinate_mapping</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Whether element evaluation requires a coordinate mapping."""</span>
+        <span class="k">return</span> <span class="kc">True</span>
+
+<div class="viewcode-block" id="DirectlyDefinedElement.dual_transformation">
+<a class="viewcode-back" href="../../finat.html#finat.physically_mapped.DirectlyDefinedElement.dual_transformation">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">dual_transformation</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">Q</span><span class="p">,</span> <span class="n">coordinate_mapping</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Dual evaluation for </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> is not implemented."</span><span class="p">)</span></div>
+</div>
 
 
 

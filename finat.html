@@ -738,6 +738,12 @@ would return (6, 2)</p>
 all basis functions of the finite element.</p>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="finat.cube.FlattenedDimensions.needs_coordinate_mapping">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">needs_coordinate_mapping</span></span><a class="headerlink" href="#finat.cube.FlattenedDimensions.needs_coordinate_mapping" title="Link to this definition">¶</a></dt>
+<dd><p>Whether element evaluation requires a coordinate mapping.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="finat.cube.FlattenedDimensions.point_evaluation">
 <span class="sig-name descname"><span class="pre">point_evaluation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">order</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">point</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">coordinate_mapping</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/cube.html#FlattenedDimensions.point_evaluation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.cube.FlattenedDimensions.point_evaluation" title="Link to this definition">¶</a></dt>
@@ -1139,6 +1145,12 @@ would return (6, 2)</p>
 all basis functions of the finite element.</p>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="finat.discontinuous.DiscontinuousElement.needs_coordinate_mapping">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">needs_coordinate_mapping</span></span><a class="headerlink" href="#finat.discontinuous.DiscontinuousElement.needs_coordinate_mapping" title="Link to this definition">¶</a></dt>
+<dd><p>Whether element evaluation requires a coordinate mapping.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="finat.discontinuous.DiscontinuousElement.point_evaluation">
 <span class="sig-name descname"><span class="pre">point_evaluation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">order</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">refcoords</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">coordinate_mapping</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/discontinuous.html#DiscontinuousElement.point_evaluation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.discontinuous.DiscontinuousElement.point_evaluation" title="Link to this definition">¶</a></dt>
@@ -1338,6 +1350,12 @@ would return (6, 2)</p>
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">mapping</span></span><a class="headerlink" href="#finat.enriched.EnrichedElement.mapping" title="Link to this definition">¶</a></dt>
 <dd><p>Appropriate mapping from the reference cell to a physical cell for
 all basis functions of the finite element.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="finat.enriched.EnrichedElement.needs_coordinate_mapping">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">needs_coordinate_mapping</span></span><a class="headerlink" href="#finat.enriched.EnrichedElement.needs_coordinate_mapping" title="Link to this definition">¶</a></dt>
+<dd><p>Whether element evaluation requires a coordinate mapping.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -2277,6 +2295,12 @@ would return (6, 2)</p>
 all basis functions of the finite element.</p>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="finat.finiteelementbase.FiniteElementBase.needs_coordinate_mapping">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">needs_coordinate_mapping</span></span><a class="headerlink" href="#finat.finiteelementbase.FiniteElementBase.needs_coordinate_mapping" title="Link to this definition">¶</a></dt>
+<dd><p>Whether element evaluation requires a coordinate mapping.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="finat.finiteelementbase.FiniteElementBase.point_evaluation">
 <span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">point_evaluation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">order</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">refcoords</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">coordinate_mapping</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/finiteelementbase.html#FiniteElementBase.point_evaluation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.finiteelementbase.FiniteElementBase.point_evaluation" title="Link to this definition">¶</a></dt>
@@ -2619,6 +2643,12 @@ would return (6,) while a vector valued version of the same element
 would return (6, 2)</p>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="finat.hdivcurl.WrapperElementBase.needs_coordinate_mapping">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">needs_coordinate_mapping</span></span><a class="headerlink" href="#finat.hdivcurl.WrapperElementBase.needs_coordinate_mapping" title="Link to this definition">¶</a></dt>
+<dd><p>Whether element evaluation requires a coordinate mapping.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="finat.hdivcurl.WrapperElementBase.point_evaluation">
 <span class="sig-name descname"><span class="pre">point_evaluation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">order</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">refcoords</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">coordinate_mapping</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/hdivcurl.html#WrapperElementBase.point_evaluation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.hdivcurl.WrapperElementBase.point_evaluation" title="Link to this definition">¶</a></dt>
@@ -2853,6 +2883,12 @@ would return (6, 2)</p>
 all basis functions of the finite element.</p>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="finat.mixed.MixedSubElement.needs_coordinate_mapping">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">needs_coordinate_mapping</span></span><a class="headerlink" href="#finat.mixed.MixedSubElement.needs_coordinate_mapping" title="Link to this definition">¶</a></dt>
+<dd><p>Whether element evaluation requires a coordinate mapping.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="finat.mixed.MixedSubElement.point_evaluation">
 <span class="sig-name descname"><span class="pre">point_evaluation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">order</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">refcoords</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">coordinate_mapping</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/mixed.html#MixedSubElement.point_evaluation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.mixed.MixedSubElement.point_evaluation" title="Link to this definition">¶</a></dt>
@@ -2962,9 +2998,21 @@ array of GEM scalars, and the scaling of each row of <span class="math notransla
 <dl class="py class">
 <dt class="sig sig-object py" id="finat.physically_mapped.DirectlyDefinedElement">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">finat.physically_mapped.</span></span><span class="sig-name descname"><span class="pre">DirectlyDefinedElement</span></span><a class="reference internal" href="_modules/finat/physically_mapped.html#DirectlyDefinedElement"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.physically_mapped.DirectlyDefinedElement" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference internal" href="#finat.physically_mapped.NeedsCoordinateMappingElement" title="finat.physically_mapped.NeedsCoordinateMappingElement"><code class="xref py py-class docutils literal notranslate"><span class="pre">NeedsCoordinateMappingElement</span></code></a></p>
-<p>Base class for directly defined elements such as direct
-serendipity that bypass a coordinate mapping.</p>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
+<p>A mixin for elements such as direct serendipity whose basis
+functions are constructed directly on the physical cell rather than
+pulled back from a reference element.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="finat.physically_mapped.DirectlyDefinedElement.dual_transformation">
+<span class="sig-name descname"><span class="pre">dual_transformation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">Q</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">coordinate_mapping</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/physically_mapped.html#DirectlyDefinedElement.dual_transformation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.physically_mapped.DirectlyDefinedElement.dual_transformation" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="finat.physically_mapped.DirectlyDefinedElement.needs_coordinate_mapping">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">needs_coordinate_mapping</span></span><a class="headerlink" href="#finat.physically_mapped.DirectlyDefinedElement.needs_coordinate_mapping" title="Link to this definition">¶</a></dt>
+<dd><p>Whether element evaluation requires a coordinate mapping.</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py class">
@@ -3063,19 +3111,6 @@ reference tabulation, with the basis functions as the first axis.</p></li>
 </ul>
 </dd>
 </dl>
-</dd></dl>
-
-<dl class="py class">
-<dt class="sig sig-object py" id="finat.physically_mapped.NeedsCoordinateMappingElement">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">finat.physically_mapped.</span></span><span class="sig-name descname"><span class="pre">NeedsCoordinateMappingElement</span></span><a class="reference internal" href="_modules/finat/physically_mapped.html#NeedsCoordinateMappingElement"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.physically_mapped.NeedsCoordinateMappingElement" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
-<p>Abstract class for elements that require physical information
-either to map or construct their basis functions.</p>
-<dl class="py method">
-<dt class="sig sig-object py" id="finat.physically_mapped.NeedsCoordinateMappingElement.dual_transformation">
-<span class="sig-name descname"><span class="pre">dual_transformation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">Q</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">coordinate_mapping</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/physically_mapped.html#NeedsCoordinateMappingElement.dual_transformation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.physically_mapped.NeedsCoordinateMappingElement.dual_transformation" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
 </dd></dl>
 
 <dl class="py class">
@@ -3281,7 +3316,7 @@ the nodes and the basis functions.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="finat.physically_mapped.PhysicallyMappedElement">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">finat.physically_mapped.</span></span><span class="sig-name descname"><span class="pre">PhysicallyMappedElement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/physically_mapped.html#PhysicallyMappedElement"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.physically_mapped.PhysicallyMappedElement" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference internal" href="#finat.physically_mapped.NeedsCoordinateMappingElement" title="finat.physically_mapped.NeedsCoordinateMappingElement"><code class="xref py py-class docutils literal notranslate"><span class="pre">NeedsCoordinateMappingElement</span></code></a></p>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>A mixin that applies a “physical” transformation to tabulated
 basis functions.</p>
 <dl class="py method">
@@ -3370,6 +3405,12 @@ as GEM expressions.</p></li>
 <dd class="field-even"><p>The physical dual evaluation gem weight tensor.</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="finat.physically_mapped.PhysicallyMappedElement.needs_coordinate_mapping">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">needs_coordinate_mapping</span></span><a class="headerlink" href="#finat.physically_mapped.PhysicallyMappedElement.needs_coordinate_mapping" title="Link to this definition">¶</a></dt>
+<dd><p>Whether element evaluation requires a coordinate mapping.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -5440,6 +5481,12 @@ would return (6, 2)</p>
 all basis functions of the finite element.</p>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="finat.tensorfiniteelement.TensorFiniteElement.needs_coordinate_mapping">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">needs_coordinate_mapping</span></span><a class="headerlink" href="#finat.tensorfiniteelement.TensorFiniteElement.needs_coordinate_mapping" title="Link to this definition">¶</a></dt>
+<dd><p>Whether element evaluation requires a coordinate mapping.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="finat.tensorfiniteelement.TensorFiniteElement.point_evaluation">
 <span class="sig-name descname"><span class="pre">point_evaluation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">order</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">point</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">coordinate_mapping</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/tensorfiniteelement.html#TensorFiniteElement.point_evaluation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.tensorfiniteelement.TensorFiniteElement.point_evaluation" title="Link to this definition">¶</a></dt>
@@ -5602,6 +5649,7 @@ provides physical geometry callbacks (may be None).</p></li>
 <li><a class="reference internal" href="#finat.cube.FlattenedDimensions.formdegree"><code class="docutils literal notranslate"><span class="pre">FlattenedDimensions.formdegree</span></code></a></li>
 <li><a class="reference internal" href="#finat.cube.FlattenedDimensions.index_shape"><code class="docutils literal notranslate"><span class="pre">FlattenedDimensions.index_shape</span></code></a></li>
 <li><a class="reference internal" href="#finat.cube.FlattenedDimensions.mapping"><code class="docutils literal notranslate"><span class="pre">FlattenedDimensions.mapping</span></code></a></li>
+<li><a class="reference internal" href="#finat.cube.FlattenedDimensions.needs_coordinate_mapping"><code class="docutils literal notranslate"><span class="pre">FlattenedDimensions.needs_coordinate_mapping</span></code></a></li>
 <li><a class="reference internal" href="#finat.cube.FlattenedDimensions.point_evaluation"><code class="docutils literal notranslate"><span class="pre">FlattenedDimensions.point_evaluation()</span></code></a></li>
 <li><a class="reference internal" href="#finat.cube.FlattenedDimensions.space_dimension"><code class="docutils literal notranslate"><span class="pre">FlattenedDimensions.space_dimension()</span></code></a></li>
 <li><a class="reference internal" href="#finat.cube.FlattenedDimensions.value_shape"><code class="docutils literal notranslate"><span class="pre">FlattenedDimensions.value_shape</span></code></a></li>
@@ -5646,6 +5694,7 @@ provides physical geometry callbacks (may be None).</p></li>
 <li><a class="reference internal" href="#finat.discontinuous.DiscontinuousElement.formdegree"><code class="docutils literal notranslate"><span class="pre">DiscontinuousElement.formdegree</span></code></a></li>
 <li><a class="reference internal" href="#finat.discontinuous.DiscontinuousElement.index_shape"><code class="docutils literal notranslate"><span class="pre">DiscontinuousElement.index_shape</span></code></a></li>
 <li><a class="reference internal" href="#finat.discontinuous.DiscontinuousElement.mapping"><code class="docutils literal notranslate"><span class="pre">DiscontinuousElement.mapping</span></code></a></li>
+<li><a class="reference internal" href="#finat.discontinuous.DiscontinuousElement.needs_coordinate_mapping"><code class="docutils literal notranslate"><span class="pre">DiscontinuousElement.needs_coordinate_mapping</span></code></a></li>
 <li><a class="reference internal" href="#finat.discontinuous.DiscontinuousElement.point_evaluation"><code class="docutils literal notranslate"><span class="pre">DiscontinuousElement.point_evaluation()</span></code></a></li>
 <li><a class="reference internal" href="#finat.discontinuous.DiscontinuousElement.space_dimension"><code class="docutils literal notranslate"><span class="pre">DiscontinuousElement.space_dimension()</span></code></a></li>
 <li><a class="reference internal" href="#finat.discontinuous.DiscontinuousElement.value_shape"><code class="docutils literal notranslate"><span class="pre">DiscontinuousElement.value_shape</span></code></a></li>
@@ -5675,6 +5724,7 @@ provides physical geometry callbacks (may be None).</p></li>
 <li><a class="reference internal" href="#finat.enriched.EnrichedElement.index_shape"><code class="docutils literal notranslate"><span class="pre">EnrichedElement.index_shape</span></code></a></li>
 <li><a class="reference internal" href="#finat.enriched.EnrichedElement.is_mixed"><code class="docutils literal notranslate"><span class="pre">EnrichedElement.is_mixed</span></code></a></li>
 <li><a class="reference internal" href="#finat.enriched.EnrichedElement.mapping"><code class="docutils literal notranslate"><span class="pre">EnrichedElement.mapping</span></code></a></li>
+<li><a class="reference internal" href="#finat.enriched.EnrichedElement.needs_coordinate_mapping"><code class="docutils literal notranslate"><span class="pre">EnrichedElement.needs_coordinate_mapping</span></code></a></li>
 <li><a class="reference internal" href="#finat.enriched.EnrichedElement.point_evaluation"><code class="docutils literal notranslate"><span class="pre">EnrichedElement.point_evaluation()</span></code></a></li>
 <li><a class="reference internal" href="#finat.enriched.EnrichedElement.space_dimension"><code class="docutils literal notranslate"><span class="pre">EnrichedElement.space_dimension()</span></code></a></li>
 <li><a class="reference internal" href="#finat.enriched.EnrichedElement.summands"><code class="docutils literal notranslate"><span class="pre">EnrichedElement.summands</span></code></a></li>
@@ -5789,6 +5839,7 @@ provides physical geometry callbacks (may be None).</p></li>
 <li><a class="reference internal" href="#finat.finiteelementbase.FiniteElementBase.index_shape"><code class="docutils literal notranslate"><span class="pre">FiniteElementBase.index_shape</span></code></a></li>
 <li><a class="reference internal" href="#finat.finiteelementbase.FiniteElementBase.is_dg"><code class="docutils literal notranslate"><span class="pre">FiniteElementBase.is_dg()</span></code></a></li>
 <li><a class="reference internal" href="#finat.finiteelementbase.FiniteElementBase.mapping"><code class="docutils literal notranslate"><span class="pre">FiniteElementBase.mapping</span></code></a></li>
+<li><a class="reference internal" href="#finat.finiteelementbase.FiniteElementBase.needs_coordinate_mapping"><code class="docutils literal notranslate"><span class="pre">FiniteElementBase.needs_coordinate_mapping</span></code></a></li>
 <li><a class="reference internal" href="#finat.finiteelementbase.FiniteElementBase.point_evaluation"><code class="docutils literal notranslate"><span class="pre">FiniteElementBase.point_evaluation()</span></code></a></li>
 <li><a class="reference internal" href="#finat.finiteelementbase.FiniteElementBase.space_dimension"><code class="docutils literal notranslate"><span class="pre">FiniteElementBase.space_dimension()</span></code></a></li>
 <li><a class="reference internal" href="#finat.finiteelementbase.FiniteElementBase.summands"><code class="docutils literal notranslate"><span class="pre">FiniteElementBase.summands</span></code></a></li>
@@ -5838,6 +5889,7 @@ provides physical geometry callbacks (may be None).</p></li>
 <li><a class="reference internal" href="#finat.hdivcurl.WrapperElementBase.entity_permutations"><code class="docutils literal notranslate"><span class="pre">WrapperElementBase.entity_permutations</span></code></a></li>
 <li><a class="reference internal" href="#finat.hdivcurl.WrapperElementBase.entity_support_dofs"><code class="docutils literal notranslate"><span class="pre">WrapperElementBase.entity_support_dofs()</span></code></a></li>
 <li><a class="reference internal" href="#finat.hdivcurl.WrapperElementBase.index_shape"><code class="docutils literal notranslate"><span class="pre">WrapperElementBase.index_shape</span></code></a></li>
+<li><a class="reference internal" href="#finat.hdivcurl.WrapperElementBase.needs_coordinate_mapping"><code class="docutils literal notranslate"><span class="pre">WrapperElementBase.needs_coordinate_mapping</span></code></a></li>
 <li><a class="reference internal" href="#finat.hdivcurl.WrapperElementBase.point_evaluation"><code class="docutils literal notranslate"><span class="pre">WrapperElementBase.point_evaluation()</span></code></a></li>
 <li><a class="reference internal" href="#finat.hdivcurl.WrapperElementBase.space_dimension"><code class="docutils literal notranslate"><span class="pre">WrapperElementBase.space_dimension()</span></code></a></li>
 <li><a class="reference internal" href="#finat.hdivcurl.WrapperElementBase.transform"><code class="docutils literal notranslate"><span class="pre">WrapperElementBase.transform</span></code></a></li>
@@ -5877,6 +5929,7 @@ provides physical geometry callbacks (may be None).</p></li>
 <li><a class="reference internal" href="#finat.mixed.MixedSubElement.formdegree"><code class="docutils literal notranslate"><span class="pre">MixedSubElement.formdegree</span></code></a></li>
 <li><a class="reference internal" href="#finat.mixed.MixedSubElement.index_shape"><code class="docutils literal notranslate"><span class="pre">MixedSubElement.index_shape</span></code></a></li>
 <li><a class="reference internal" href="#finat.mixed.MixedSubElement.mapping"><code class="docutils literal notranslate"><span class="pre">MixedSubElement.mapping</span></code></a></li>
+<li><a class="reference internal" href="#finat.mixed.MixedSubElement.needs_coordinate_mapping"><code class="docutils literal notranslate"><span class="pre">MixedSubElement.needs_coordinate_mapping</span></code></a></li>
 <li><a class="reference internal" href="#finat.mixed.MixedSubElement.point_evaluation"><code class="docutils literal notranslate"><span class="pre">MixedSubElement.point_evaluation()</span></code></a></li>
 <li><a class="reference internal" href="#finat.mixed.MixedSubElement.space_dimension"><code class="docutils literal notranslate"><span class="pre">MixedSubElement.space_dimension()</span></code></a></li>
 <li><a class="reference internal" href="#finat.mixed.MixedSubElement.value_shape"><code class="docutils literal notranslate"><span class="pre">MixedSubElement.value_shape</span></code></a></li>
@@ -5904,7 +5957,11 @@ provides physical geometry callbacks (may be None).</p></li>
 <li><a class="reference internal" href="#finat.physically_mapped.BlockRow.scales"><code class="docutils literal notranslate"><span class="pre">BlockRow.scales</span></code></a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#finat.physically_mapped.DirectlyDefinedElement"><code class="docutils literal notranslate"><span class="pre">DirectlyDefinedElement</span></code></a></li>
+<li><a class="reference internal" href="#finat.physically_mapped.DirectlyDefinedElement"><code class="docutils literal notranslate"><span class="pre">DirectlyDefinedElement</span></code></a><ul>
+<li><a class="reference internal" href="#finat.physically_mapped.DirectlyDefinedElement.dual_transformation"><code class="docutils literal notranslate"><span class="pre">DirectlyDefinedElement.dual_transformation()</span></code></a></li>
+<li><a class="reference internal" href="#finat.physically_mapped.DirectlyDefinedElement.needs_coordinate_mapping"><code class="docutils literal notranslate"><span class="pre">DirectlyDefinedElement.needs_coordinate_mapping</span></code></a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#finat.physically_mapped.LinearCombination"><code class="docutils literal notranslate"><span class="pre">LinearCombination</span></code></a><ul>
 <li><a class="reference internal" href="#finat.physically_mapped.LinearCombination.T"><code class="docutils literal notranslate"><span class="pre">LinearCombination.T</span></code></a></li>
 <li><a class="reference internal" href="#finat.physically_mapped.LinearCombination.collect_terms"><code class="docutils literal notranslate"><span class="pre">LinearCombination.collect_terms()</span></code></a></li>
@@ -5917,10 +5974,6 @@ provides physical geometry callbacks (may be None).</p></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#finat.physically_mapped.MappedTabulation"><code class="docutils literal notranslate"><span class="pre">MappedTabulation</span></code></a></li>
-<li><a class="reference internal" href="#finat.physically_mapped.NeedsCoordinateMappingElement"><code class="docutils literal notranslate"><span class="pre">NeedsCoordinateMappingElement</span></code></a><ul>
-<li><a class="reference internal" href="#finat.physically_mapped.NeedsCoordinateMappingElement.dual_transformation"><code class="docutils literal notranslate"><span class="pre">NeedsCoordinateMappingElement.dual_transformation()</span></code></a></li>
-</ul>
-</li>
 <li><a class="reference internal" href="#finat.physically_mapped.PhysicalGeometry"><code class="docutils literal notranslate"><span class="pre">PhysicalGeometry</span></code></a><ul>
 <li><a class="reference internal" href="#finat.physically_mapped.PhysicalGeometry.cell_size"><code class="docutils literal notranslate"><span class="pre">PhysicalGeometry.cell_size()</span></code></a></li>
 <li><a class="reference internal" href="#finat.physically_mapped.PhysicalGeometry.detJ_at"><code class="docutils literal notranslate"><span class="pre">PhysicalGeometry.detJ_at()</span></code></a></li>
@@ -5945,6 +5998,7 @@ provides physical geometry callbacks (may be None).</p></li>
 <li><a class="reference internal" href="#finat.physically_mapped.PhysicallyMappedElement.basis_evaluation"><code class="docutils literal notranslate"><span class="pre">PhysicallyMappedElement.basis_evaluation()</span></code></a></li>
 <li><a class="reference internal" href="#finat.physically_mapped.PhysicallyMappedElement.basis_transformation"><code class="docutils literal notranslate"><span class="pre">PhysicallyMappedElement.basis_transformation()</span></code></a></li>
 <li><a class="reference internal" href="#finat.physically_mapped.PhysicallyMappedElement.dual_transformation"><code class="docutils literal notranslate"><span class="pre">PhysicallyMappedElement.dual_transformation()</span></code></a></li>
+<li><a class="reference internal" href="#finat.physically_mapped.PhysicallyMappedElement.needs_coordinate_mapping"><code class="docutils literal notranslate"><span class="pre">PhysicallyMappedElement.needs_coordinate_mapping</span></code></a></li>
 <li><a class="reference internal" href="#finat.physically_mapped.PhysicallyMappedElement.tol"><code class="docutils literal notranslate"><span class="pre">PhysicallyMappedElement.tol</span></code></a></li>
 </ul>
 </li>
@@ -6222,6 +6276,7 @@ provides physical geometry callbacks (may be None).</p></li>
 <li><a class="reference internal" href="#finat.tensorfiniteelement.TensorFiniteElement.formdegree"><code class="docutils literal notranslate"><span class="pre">TensorFiniteElement.formdegree</span></code></a></li>
 <li><a class="reference internal" href="#finat.tensorfiniteelement.TensorFiniteElement.index_shape"><code class="docutils literal notranslate"><span class="pre">TensorFiniteElement.index_shape</span></code></a></li>
 <li><a class="reference internal" href="#finat.tensorfiniteelement.TensorFiniteElement.mapping"><code class="docutils literal notranslate"><span class="pre">TensorFiniteElement.mapping</span></code></a></li>
+<li><a class="reference internal" href="#finat.tensorfiniteelement.TensorFiniteElement.needs_coordinate_mapping"><code class="docutils literal notranslate"><span class="pre">TensorFiniteElement.needs_coordinate_mapping</span></code></a></li>
 <li><a class="reference internal" href="#finat.tensorfiniteelement.TensorFiniteElement.point_evaluation"><code class="docutils literal notranslate"><span class="pre">TensorFiniteElement.point_evaluation()</span></code></a></li>
 <li><a class="reference internal" href="#finat.tensorfiniteelement.TensorFiniteElement.space_dimension"><code class="docutils literal notranslate"><span class="pre">TensorFiniteElement.space_dimension()</span></code></a></li>
 <li><a class="reference internal" href="#finat.tensorfiniteelement.TensorFiniteElement.value_shape"><code class="docutils literal notranslate"><span class="pre">TensorFiniteElement.value_shape</span></code></a></li>
