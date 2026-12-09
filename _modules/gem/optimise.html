@@ -42,6 +42,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">OrderedDict</span><span class="p">,</span> <span class="n">defaultdict</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">singledispatch</span><span class="p">,</span> <span class="n">partial</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">itertools</span><span class="w"> </span><span class="kn">import</span> <span class="n">combinations</span><span class="p">,</span> <span class="n">permutations</span><span class="p">,</span> <span class="n">zip_longest</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">math</span><span class="w"> </span><span class="kn">import</span> <span class="n">prod</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">numbers</span><span class="w"> </span><span class="kn">import</span> <span class="n">Integral</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span>
@@ -228,6 +229,35 @@
         <span class="k">return</span> <span class="n">node</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">FlexiblyIndexed</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="n">dim2idxs</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="replace_indices_indexsum">
+<a class="viewcode-back" href="../../gem.html#gem.optimise.replace_indices_indexsum">[docs]</a>
+<span class="nd">@replace_indices</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">IndexSum</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">replace_indices_indexsum</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="bp">self</span><span class="p">,</span> <span class="n">subst</span><span class="p">):</span>
+    <span class="n">targets</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">replacement</span> <span class="ow">in</span> <span class="n">subst</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">replacement</span><span class="p">,</span> <span class="n">Index</span><span class="p">):</span>
+            <span class="n">targets</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">replacement</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">replacement</span><span class="p">,</span> <span class="n">VariableIndex</span><span class="p">):</span>
+            <span class="n">targets</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">replacement</span><span class="o">.</span><span class="n">expression</span><span class="o">.</span><span class="n">free_indices</span><span class="p">)</span>
+
+    <span class="c1"># Rename each summed index that a replacement brings in as a free index,</span>
+    <span class="c1"># so that the sum does not capture it.</span>
+    <span class="n">renames</span> <span class="o">=</span> <span class="p">{</span><span class="n">i</span><span class="p">:</span> <span class="n">Index</span><span class="p">(</span><span class="n">extent</span><span class="o">=</span><span class="n">i</span><span class="o">.</span><span class="n">extent</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">node</span><span class="o">.</span><span class="n">multiindex</span> <span class="k">if</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">targets</span><span class="p">}</span>
+    <span class="n">indices</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">renames</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">node</span><span class="o">.</span><span class="n">multiindex</span><span class="p">)</span>
+    <span class="n">child</span><span class="p">,</span> <span class="o">=</span> <span class="n">node</span><span class="o">.</span><span class="n">children</span>
+    <span class="n">summand</span> <span class="o">=</span> <span class="bp">self</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">sorted</span><span class="p">((</span><span class="o">*</span><span class="n">subst</span><span class="p">,</span> <span class="o">*</span><span class="n">renames</span><span class="o">.</span><span class="n">items</span><span class="p">()))))</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">renames</span> <span class="ow">and</span> <span class="n">summand</span> <span class="o">==</span> <span class="n">child</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">node</span>
+
+    <span class="c1"># The replacement can remove a summed index from the summand, for</span>
+    <span class="c1"># example when it selects an entry of a ListTensor.  Each such index</span>
+    <span class="c1"># multiplies the sum by its extent.</span>
+    <span class="n">active</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">indices</span> <span class="k">if</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">summand</span><span class="o">.</span><span class="n">free_indices</span><span class="p">)</span>
+    <span class="n">extent</span> <span class="o">=</span> <span class="n">prod</span><span class="p">(</span><span class="n">i</span><span class="o">.</span><span class="n">extent</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">indices</span> <span class="k">if</span> <span class="n">i</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">summand</span><span class="o">.</span><span class="n">free_indices</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">Product</span><span class="p">(</span><span class="n">Literal</span><span class="p">(</span><span class="n">extent</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">summand</span><span class="o">.</span><span class="n">dtype</span><span class="p">),</span> <span class="n">IndexSum</span><span class="p">(</span><span class="n">summand</span><span class="p">,</span> <span class="n">active</span><span class="p">))</span></div>
 
 
 
@@ -560,9 +590,13 @@
     <span class="n">deferred</span> <span class="o">=</span> <span class="p">[</span><span class="n">t</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">terms</span> <span class="k">if</span> <span class="n">sum_index</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">t</span><span class="o">.</span><span class="n">free_indices</span><span class="p">]</span>
 
     <span class="c1"># Optimise associativity</span>
-    <span class="n">product</span><span class="p">,</span> <span class="n">flops</span> <span class="o">=</span> <span class="n">associate</span><span class="p">(</span><span class="n">Product</span><span class="p">,</span> <span class="n">contract</span><span class="p">)</span>
-    <span class="n">term</span> <span class="o">=</span> <span class="n">IndexSum</span><span class="p">(</span><span class="n">product</span><span class="p">,</span> <span class="p">(</span><span class="n">sum_index</span><span class="p">,))</span>
-    <span class="n">flops</span> <span class="o">+=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">prod</span><span class="p">([</span><span class="n">i</span><span class="o">.</span><span class="n">extent</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">product</span><span class="o">.</span><span class="n">free_indices</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">int</span><span class="p">)</span>
+    <span class="c1"># If no term depends on sum_index, the sum multiplies the terms by its extent.</span>
+    <span class="k">if</span> <span class="n">contract</span><span class="p">:</span>
+        <span class="n">product</span><span class="p">,</span> <span class="n">flops</span> <span class="o">=</span> <span class="n">associate</span><span class="p">(</span><span class="n">Product</span><span class="p">,</span> <span class="n">contract</span><span class="p">)</span>
+        <span class="n">term</span> <span class="o">=</span> <span class="n">IndexSum</span><span class="p">(</span><span class="n">product</span><span class="p">,</span> <span class="p">(</span><span class="n">sum_index</span><span class="p">,))</span>
+        <span class="n">flops</span> <span class="o">+=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">prod</span><span class="p">([</span><span class="n">i</span><span class="o">.</span><span class="n">extent</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">product</span><span class="o">.</span><span class="n">free_indices</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">int</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">term</span><span class="p">,</span> <span class="n">flops</span> <span class="o">=</span> <span class="n">Literal</span><span class="p">(</span><span class="n">sum_index</span><span class="o">.</span><span class="n">extent</span><span class="p">),</span> <span class="mi">0</span>
 
     <span class="c1"># Replace the contracted terms with the result of the contraction.</span>
     <span class="k">return</span> <span class="n">deferred</span> <span class="o">+</span> <span class="p">[</span><span class="n">term</span><span class="p">],</span> <span class="n">flops</span>
@@ -755,6 +789,8 @@
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">renamer</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">renamer</span> <span class="o">=</span> <span class="n">make_renamer</span><span class="p">(</span><span class="n">make_rename_map</span><span class="p">())</span>
+        <span class="c1"># Reserve the free indices, so that the renamed sum indices differ from them.</span>
+        <span class="n">renamer</span><span class="p">(</span><span class="n">expression</span><span class="o">.</span><span class="n">free_indices</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">index_replacer</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">index_replacer</span> <span class="o">=</span> <span class="n">MemoizerArg</span><span class="p">(</span><span class="n">filtered_replace_indices</span><span class="p">)</span>
 

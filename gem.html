@@ -1318,6 +1318,8 @@ expressions from the old to the new indices.</p>
 <span class="sig-prename descclassname"><span class="pre">gem.optimise.</span></span><span class="sig-name descname"><span class="pre">replace_indices</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#gem.gem.Indexed" title="gem.gem.Indexed"><span class="pre">Indexed</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">subst</span></span></em><span class="sig-paren">)</span></dt>
 <dt class="sig sig-object py">
 <span class="sig-prename descclassname"><span class="pre">gem.optimise.</span></span><span class="sig-name descname"><span class="pre">replace_indices</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#gem.gem.FlexiblyIndexed" title="gem.gem.FlexiblyIndexed"><span class="pre">FlexiblyIndexed</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">subst</span></span></em><span class="sig-paren">)</span></dt>
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">gem.optimise.</span></span><span class="sig-name descname"><span class="pre">replace_indices</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#gem.gem.IndexSum" title="gem.gem.IndexSum"><span class="pre">IndexSum</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">subst</span></span></em><span class="sig-paren">)</span></dt>
 <dd><p>Replace free indices in a GEM expression.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -1345,6 +1347,11 @@ replace with.</p></li>
 <dl class="py function">
 <dt class="sig sig-object py" id="gem.optimise.replace_indices_indexed">
 <span class="sig-prename descclassname"><span class="pre">gem.optimise.</span></span><span class="sig-name descname"><span class="pre">replace_indices_indexed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">subst</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/optimise.html#replace_indices_indexed"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.optimise.replace_indices_indexed" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="gem.optimise.replace_indices_indexsum">
+<span class="sig-prename descclassname"><span class="pre">gem.optimise.</span></span><span class="sig-name descname"><span class="pre">replace_indices_indexsum</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">subst</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/optimise.html#replace_indices_indexsum"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.optimise.replace_indices_indexsum" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
 
 <dl class="py function">
@@ -2113,6 +2120,7 @@ is split along its own Concatenate nodes rather than sliced.</p>
 <li><a class="reference internal" href="#gem.optimise.replace_indices_delta"><code class="docutils literal notranslate"><span class="pre">replace_indices_delta()</span></code></a></li>
 <li><a class="reference internal" href="#gem.optimise.replace_indices_flexiblyindexed"><code class="docutils literal notranslate"><span class="pre">replace_indices_flexiblyindexed()</span></code></a></li>
 <li><a class="reference internal" href="#gem.optimise.replace_indices_indexed"><code class="docutils literal notranslate"><span class="pre">replace_indices_indexed()</span></code></a></li>
+<li><a class="reference internal" href="#gem.optimise.replace_indices_indexsum"><code class="docutils literal notranslate"><span class="pre">replace_indices_indexsum()</span></code></a></li>
 <li><a class="reference internal" href="#gem.optimise.replace_unit_vectors"><code class="docutils literal notranslate"><span class="pre">replace_unit_vectors()</span></code></a></li>
 <li><a class="reference internal" href="#gem.optimise.select_expression"><code class="docutils literal notranslate"><span class="pre">select_expression()</span></code></a></li>
 <li><a class="reference internal" href="#gem.optimise.sum_factorise"><code class="docutils literal notranslate"><span class="pre">sum_factorise()</span></code></a></li>

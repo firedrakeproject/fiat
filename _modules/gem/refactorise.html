@@ -161,6 +161,11 @@
         <span class="n">result</span> <span class="o">=</span> <span class="n">MonomialSum</span><span class="p">()</span>
         <span class="k">for</span> <span class="n">monomials</span> <span class="ow">in</span> <span class="n">product</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">):</span>
             <span class="n">renamer</span> <span class="o">=</span> <span class="n">make_renamer</span><span class="p">(</span><span class="n">rename_map</span><span class="p">)</span>
+            <span class="c1"># Reserve the free indices of each monomial, so that the</span>
+            <span class="c1"># renamed sum indices of the other monomials differ from them.</span>
+            <span class="n">free</span> <span class="o">=</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">i</span> <span class="k">for</span> <span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">monomials</span> <span class="k">for</span> <span class="n">factor</span> <span class="ow">in</span> <span class="p">(</span><span class="o">*</span><span class="n">a</span><span class="p">,</span> <span class="n">r</span><span class="p">)</span>
+                                 <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">factor</span><span class="o">.</span><span class="n">free_indices</span> <span class="k">if</span> <span class="n">i</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">s</span><span class="p">)</span>
+            <span class="n">renamer</span><span class="p">(</span><span class="n">free</span><span class="p">)</span>
             <span class="n">sum_indices</span> <span class="o">=</span> <span class="p">[]</span>
             <span class="n">atomics</span> <span class="o">=</span> <span class="p">[]</span>
             <span class="n">rest</span> <span class="o">=</span> <span class="n">one</span>
@@ -267,7 +272,8 @@
     <span class="n">result</span> <span class="o">=</span> <span class="n">MonomialSum</span><span class="p">()</span>
     <span class="k">for</span> <span class="n">s</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">MonomialSum</span><span class="o">.</span><span class="n">product</span><span class="p">(</span><span class="o">*</span><span class="n">sums</span><span class="p">,</span> <span class="n">rename_map</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">rename_map</span><span class="p">):</span>
         <span class="n">renamer</span> <span class="o">=</span> <span class="n">make_renamer</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">rename_map</span><span class="p">)</span>
-        <span class="n">renamer</span><span class="p">(</span><span class="n">common_indices</span><span class="p">)</span>  <span class="c1"># update current_set</span>
+        <span class="c1"># Reserve the free indices too, so that the renamed sum indices differ from them.</span>
+        <span class="n">renamer</span><span class="p">((</span><span class="o">*</span><span class="n">expression</span><span class="o">.</span><span class="n">free_indices</span><span class="p">,</span> <span class="o">*</span><span class="n">common_indices</span><span class="p">))</span>
         <span class="n">s_</span><span class="p">,</span> <span class="n">applier</span> <span class="o">=</span> <span class="n">renamer</span><span class="p">(</span><span class="n">s</span><span class="p">)</span>
 
         <span class="n">all_indices</span> <span class="o">=</span> <span class="n">common_indices</span> <span class="o">+</span> <span class="n">s_</span>
@@ -281,19 +287,15 @@
         <span class="n">atomic_indices</span> <span class="o">=</span> <span class="p">{</span><span class="n">index</span> <span class="k">for</span> <span class="n">atomic</span> <span class="ow">in</span> <span class="n">atomics</span>
                           <span class="k">for</span> <span class="n">index</span> <span class="ow">in</span> <span class="n">atomic</span><span class="o">.</span><span class="n">free_indices</span><span class="p">}</span>
 
-        <span class="c1"># All free indices that appear in the other terms</span>
-        <span class="n">other_indices</span> <span class="o">=</span> <span class="p">{</span><span class="n">index</span> <span class="k">for</span> <span class="n">factor</span> <span class="ow">in</span> <span class="n">rest_factors</span>
-                         <span class="k">for</span> <span class="n">index</span> <span class="ow">in</span> <span class="n">factor</span><span class="o">.</span><span class="n">free_indices</span><span class="p">}</span>
-
         <span class="c1"># Sum indices that appear in atomic terms</span>
         <span class="c1"># (will go to the result :py:class:`Monomial`)</span>
         <span class="n">sum_indices</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">index</span> <span class="k">for</span> <span class="n">index</span> <span class="ow">in</span> <span class="n">all_indices</span>
                             <span class="k">if</span> <span class="n">index</span> <span class="ow">in</span> <span class="n">atomic_indices</span><span class="p">)</span>
 
-        <span class="c1"># Sum indices that appear in the other terms alone</span>
-        <span class="c1"># (can factorise them over atomic terms immediately)</span>
+        <span class="c1"># Sum out the other indices immediately.  This includes the indices</span>
+        <span class="c1"># on which no factor depends after Delta cancellation.</span>
         <span class="n">rest_indices</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">index</span> <span class="k">for</span> <span class="n">index</span> <span class="ow">in</span> <span class="n">all_indices</span>
-                             <span class="k">if</span> <span class="n">index</span> <span class="ow">in</span> <span class="n">other_indices</span> <span class="o">-</span> <span class="n">atomic_indices</span><span class="p">)</span>
+                             <span class="k">if</span> <span class="n">index</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">atomic_indices</span><span class="p">)</span>
 
         <span class="c1"># Not really sum factorisation, but rather just an optimised</span>
         <span class="c1"># way of building a product.</span>
