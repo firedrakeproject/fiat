@@ -19,46 +19,6 @@ from FIAT.polynomial_set import PolynomialSet, mis
 from FIAT.reference_element import multiindex_equal
 
 
-def bernstein_factors(n, eta, num_m, order=0):
-    r"""Tabulate the factors of the Bernstein basis along one collapsed axis.
-
-    Parameters
-    ----------
-    n : int
-        The polynomial degree.
-    eta : numpy.ndarray
-        The collapsed coordinates on ``[0, 1]``.
-    num_m : int
-        The number of preceding degrees ``m``.
-    order : int, optional
-        0 for the values only, 1 to include the factors of degree ``n - 1``.
-
-    Returns
-    -------
-    tuple[numpy.ndarray, ...]
-        The arrays ``V`` and, if ``order`` is 1, ``L`` and ``S`` of shape
-        ``(m, i, point)``, with the univariate Bernstein polynomials
-        :math:`B^k_i(\eta) = \binom{k}{i} \eta^i (1 - \eta)^{k-i}`:
-
-        - ``V[m, i] = B^(n-m)_i``,
-        - ``L[m, i] = B^(n-1-m)_i``,
-        - ``S[m, i] = B^(n-1-m)_(i-1)``.
-
-        Entries with ``i`` outside ``[0, k]`` are zero.
-    """
-    eta = numpy.asarray(eta)
-    V, L, S = (numpy.zeros((num_m, n + 1, *eta.shape), dtype=eta.dtype)
-               for _ in range(3))
-    for m in range(num_m):
-        for i in range(n + 1 - m):
-            V[m, i] = math.comb(n - m, i) * eta**i * (1.0 - eta)**(n - m - i)
-        if order:
-            for i in range(n - m):
-                L[m, i] = math.comb(n - 1 - m, i) * eta**i * (1.0 - eta)**(n - 1 - m - i)
-                S[m, i+1] = L[m, i]
-    return (V, L, S) if order else (V,)
-
-
 class BernsteinExpansionSet(DuffyExpansionSet):
     r"""Bernstein polynomial expansion set on a simplex.
 
@@ -81,31 +41,6 @@ class BernsteinExpansionSet(DuffyExpansionSet):
     def get_duffy_map(self, n):
         sd = self.ref_el.get_spatial_dimension()
         return scipy.sparse.eye_array(math.comb(n + sd, sd), format="csr")
-
-    def _duffy_factors(self, n, eta, order):
-        r"""Return the point axes, the factors, the terms of the values, and
-        the terms of the gradient on the unit simplex.
-
-        On the unit simplex, :math:`\lambda_{k+1} = x_k` and
-
-        .. math::
-
-            \partial_{x_k} B^n_\alpha = n (B^{n-1}_{\alpha - e_{k+1}} - B^{n-1}_{\alpha - e_0}).
-
-        Lowering the degree turns ``V`` into ``L``.  The exponent
-        :math:`\alpha_{k+1}` is the lattice index on axis ``s = d - 1 - k``;
-        lowering it turns ``L`` into ``S`` on that axis, and leaves ``V`` on
-        the later axes, whose preceding degree drops with the degree.
-        """
-        sd = self.ref_el.get_spatial_dimension()
-        axes = tuple(reversed(range(sd)))
-        factors = tuple(bernstein_factors(n, eta[axes[t]], 1 if t == 0 else n + 1, order)
-                        for t in range(sd))
-        V, L, S = range(3)
-        values = ((1.0, (V,) * sd),)
-        gradient = [((n, (L,) * s + (S,) + (V,) * (sd-1-s)), (-n, (L,) * sd))
-                    for s in reversed(range(sd))]
-        return axes, factors, values, gradient
 
     def _tabulate_on_cell(self, n, pts, order=0, cell=0, direction=None):
         """Tabulate the expansion set and its derivatives on one cell."""

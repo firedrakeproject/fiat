@@ -10,7 +10,6 @@ to allow users to get coordinates that they want."""
 import numpy
 import math
 import scipy.sparse
-from collections import namedtuple
 from FIAT import reference_element, jacobi
 from FIAT.precision import calibrate_tolerance
 
@@ -174,7 +173,8 @@ def dubiner_recurrence(dim: int,
                        ref_pts: numpy.ndarray,
                        Jinv: numpy.ndarray,
                        scale: float,
-                       variant: str | None = None) -> list[numpy.ndarray]:
+                       variant: str | None = None,
+                       *, initial_axis: int = 0, initial_degree: int = 0) -> list[numpy.ndarray]:
     """Tabulate a Dubiner expansion set using the recurrence from (Kirby 2010).
 
     Parameters
@@ -195,6 +195,10 @@ def dubiner_recurrence(dim: int,
         Choose between the default (None) orthogonal basis,
         'bubble' for integrated Jacobi polynomials,
         or 'dual' for the L2-duals of the integrated Jacobi polynomials.
+    initial_axis : int, optional
+        Index of the first axis in the simplex when tabulating an interval factor.
+    initial_degree : int, optional
+        Sum of the basis indices on axes preceding that interval.
 
     Returns
     -------
@@ -204,7 +208,7 @@ def dubiner_recurrence(dim: int,
     """
     if variant not in [None, "bubble", "dual"]:
         raise ValueError(f"Invalid variant {variant}")
-    if variant == "bubble":
+    if variant == "bubble" and initial_axis == 0:
         scale = -scale
 
     num_members = math.comb(n + dim, dim)
@@ -222,6 +226,9 @@ def dubiner_recurrence(dim: int,
     phi = results[0]
     phi[0] = scale
     if dim == 0 or n == 0:
+        if initial_degree:
+            for d in range(initial_axis + 1, initial_axis + dim + 1):
+                phi[0] *= math.sqrt(dubiner_norm2(d, initial_degree, 0, variant))
         return results
     if dim > 3 or dim < 0:
         raise ValueError("Invalid number of spatial dimensions")
@@ -238,7 +245,7 @@ def dubiner_recurrence(dim: int,
             icur = idx(*sub_index, 0)
             inext = idx(*sub_index, 1)
 
-            alpha, beta = dubiner_weights(codim, sum(sub_index), variant)
+            alpha, beta = dubiner_weights(initial_axis + codim, initial_degree + sum(sub_index), variant)
             a, b, _ = coefficients(alpha, beta, 0)
 
             fcur = a * fa - b * fb
@@ -275,89 +282,10 @@ def dubiner_recurrence(dim: int,
         d = codim + 1
         for index in reference_element.lattice_iter(0, n+1, d):
             icur = idx(*index)
-            scale = math.sqrt(dubiner_norm2(d, sum(index[:-1]), index[-1], variant))
+            scale = math.sqrt(dubiner_norm2(initial_axis + d, initial_degree + sum(index[:-1]), index[-1], variant))
             for result in results:
                 result[icur] *= scale
     return results
-
-
-def dubiner_factors(n, axis, eta, order=0, variant=None):
-    r"""Tabulate the factors of the Dubiner basis along one collapsed axis.
-
-    On the unit simplex, let :math:`T = 1 - \sum_{k > j} x_k` and
-    :math:`A = 2 x_j - T` for the axis :math:`j`.  The recurrence of
-    :func:`dubiner_recurrence` builds the factor of degree :math:`i` after
-    :math:`m` preceding degrees as a homogeneous polynomial
-    :math:`H_i(A, T) = T^i h_i(A/T)`, where :math:`h_i` is a Jacobi polynomial.
-    On collapsed coordinates, :math:`A/T = 2\eta_j - 1` and the powers of
-    :math:`T` move onto the later axes as powers of :math:`1 - \eta_u`.
-
-    By homogeneity, :math:`\partial_A H_i = T^{i-1} h_i'` and
-    :math:`\partial_T H_i = T^{i-1}(i h_i - s h_i')` with :math:`s = A/T`.
-    The derivative :math:`\partial/\partial x_j` sees :math:`\partial_A x_j = 2`,
-    and :math:`\partial/\partial x_k` with :math:`k > j` sees
-    :math:`\partial_A - \partial_T`.  Each derivative removes one power of
-    :math:`T`, so the later axes take one power of :math:`1 - \eta_u` fewer.
-
-    Parameters
-    ----------
-    n : int
-        The polynomial degree.
-    axis : int
-        The axis :math:`j`.
-    eta : numpy.ndarray
-        The collapsed coordinates :math:`\eta_j` on ``[0, 1]``.
-    order : int, optional
-        0 for the values only, 1 to include the derivative factors.
-    variant : str, optional
-        The variant of the expansion set, see :func:`dubiner_recurrence`.
-
-    Returns
-    -------
-    tuple[numpy.ndarray, ...]
-        The arrays ``V`` and, if ``order`` is 1, ``G``, ``E`` and ``W`` of
-        shape ``(m, i, point)``, with ``N`` the normalization:
-
-        - ``V[m, i] = N (1 - eta)^m h_i``,
-        - ``G[m, i] = 2 N (1 - eta)^m h_i'``,
-        - ``E[m, i] = N (1 - eta)^m ((1 + s) h_i' - i h_i)``,
-        - ``W[m, i] = N (1 - eta)^(m - 1) h_i`` for ``m > 0``.
-
-        The first axis has no preceding degrees, so its arrays have a single
-        ``m``.  Entries with ``m + i > n`` are zero.
-    """
-    eta = numpy.asarray(eta)
-    s = 2.0 * eta - 1.0
-    w = 1.0 - eta
-    coefficients = integrated_jrc if variant == "bubble" else jrc
-    num_m = 1 if axis == 0 else n + 1
-    V, G, E, W = (numpy.zeros((num_m, n + 1, *eta.shape), dtype=eta.dtype)
-                  for _ in range(4))
-    for m in range(num_m):
-        alpha, beta = dubiner_weights(axis, m, variant)
-        h = numpy.zeros((n + 1 - m, *eta.shape), dtype=eta.dtype)
-        dh = numpy.zeros_like(h)
-        h[0] = 1.0
-        for i in range(n - m):
-            a, b, c = coefficients(alpha, beta, i)
-            h[i+1] = (a * s + b) * h[i]
-            dh[i+1] = a * h[i] + (a * s + b) * dh[i]
-            if i > 0:
-                h[i+1] -= c * h[i-1]
-                dh[i+1] -= c * dh[i-1]
-        if n > 0:
-            for i in range(n + 1 - m):
-                norm = math.sqrt(dubiner_norm2(axis + 1, m, i, variant))
-                h[i] *= norm
-                dh[i] *= norm
-        V[m, :n+1-m] = w**m * h
-        if order and m > 0:
-            W[m, :n+1-m] = w**(m-1) * h
-        if order:
-            i = numpy.arange(n + 1 - m).reshape((-1,) + (1,) * eta.ndim)
-            G[m, :n+1-m] = 2.0 * w**m * dh
-            E[m, :n+1-m] = w**m * ((1.0 + s) * dh - i * h)
-    return (V, G, E, W) if order else (V,)
 
 
 def C0_basis(dim, n, tabulations):
@@ -736,35 +664,70 @@ class ExpansionSet(object):
                 self.continuity == other.continuity)
 
 
-class DuffyTabulation(namedtuple("DuffyTabulation", ["axes", "factors", "terms"])):
-    r"""A tabulation of the lattice functions of a :class:`DuffyExpansionSet`.
+class DubinerLineExpansionSet(ExpansionSet):
+    r"""The Jacobi polynomials on one axis of the Dubiner expansion.
 
-    The lattice functions :math:`b_i` have multi-indices
-    :math:`i = (i_0, \dots, i_{d-1})` with :math:`i_0 + \dots + i_{d-1} \le n`.
-    Lattice axis :math:`t` reads the degree :math:`m_t` of the preceding
-    axes, with :math:`m_0 = 0` and :math:`m_t = i_0 + \dots + i_{t-1}`.
-    For a derivative multi-index ``alpha`` with respect to the reference
-    coordinates, at the point with collapsed coordinates
-    :math:`(\eta_{p_0}, \dots, \eta_{p_{d-1}})`,
+    On the unit interval, member :math:`i` is the normalized Jacobi
+    polynomial :math:`h_i(2\eta-1)`. Its weights depend on the axis
+    and the total degree of the preceding axes in the simplex. The
+    first axis carries the overall scale and sign of the expansion.
 
-    .. math::
-
-        \partial^\alpha b_i = \sum_{(c, k) \in \mathrm{terms}[\alpha]}
-        c \prod_t \mathrm{factors}[t][k_t][m_t, i_t, p_{\mathrm{axes}[t]}].
-
-    Attributes
+    Parameters
     ----------
-    axes : tuple[int, ...]
-        The point axis that each lattice axis reads.
-    factors : tuple[tuple[numpy.ndarray, ...], ...]
-        For each lattice axis :math:`t`, the arrays of shape
-        ``(m, i, point)``.  Lattice axis 0 has a single ``m``, and entries
-        with ``m + i > n`` are zero, so the product vanishes outside the lattice.
-    terms : dict
-        A map from derivative multi-index to a tuple of terms ``(c, k)``,
-        with a coefficient ``c`` and a tuple ``k`` with the index into
-        ``factors[t]`` for each lattice axis.  An empty tuple means zero.
+    ref_el : Simplex
+        Reference interval.
+    axis : int
+        Zero-based axis in the collapsed coordinates.
+    preceding_degree : int
+        Total degree on earlier axes.
+    variant : str, optional
+        Jacobi family (ordinary, integrated ``"bubble"``, or ``"dual"``).
+    scale : float, optional
+        Multiplier for every member of the interval family.
     """
+
+    def __init__(self, ref_el: reference_element.Simplex, axis: int, preceding_degree: int,
+                 variant: str | None = None, scale: float = 1.0) -> None:
+        if ref_el.get_spatial_dimension() != 1:
+            raise ValueError("Dubiner interval factors require a one-dimensional cell")
+        super().__init__(ref_el, variant=variant, scale=scale)
+        self.axis = axis
+        self.preceding_degree = preceding_degree
+        self.continuity = None
+
+    def __eq__(self, other: object) -> bool:
+        return (super().__eq__(other) and self.axis == other.axis and self.scale == other.scale
+                and self.preceding_degree == other.preceding_degree and self.variant == other.variant)
+
+    def reconstruct(self, ref_el: reference_element.Simplex | None = None, scale: float | None = None,
+                    variant: str | None = None) -> "DubinerLineExpansionSet":
+        """Return the same interval family with the supplied parameter replacements.
+
+        Parameters
+        ----------
+        ref_el : Simplex, optional
+            Reference interval.
+        scale : float, optional
+            Multiplier for the basis.
+        variant : str, optional
+            Jacobi family.
+
+        Returns
+        -------
+        DubinerLineExpansionSet
+            The expansion set with the same axis and preceding degree.
+        """
+        return type(self)(self.ref_el if ref_el is None else ref_el, self.axis, self.preceding_degree,
+                          self.variant if variant is None else variant, self.scale if scale is None else scale)
+
+    def _tabulate_on_cell(self, n: int, pts: numpy.ndarray, order: int = 0, cell: int = 0,
+                          direction: numpy.ndarray | None = None) -> dict[tuple[int, ...], numpy.ndarray]:
+        A, b = self.affine_mappings[cell]
+        s = (pts @ A.T + b).T
+        Jinv = A if direction is None else (A @ direction)[:, None]
+        jet = dubiner_recurrence(1, n, order, s, Jinv, self.scale, self.variant,
+                                 initial_axis=self.axis, initial_degree=self.preceding_degree)
+        return {(r,): hr[:, 0] for r, hr in enumerate(jet)}
 
 
 class DuffyExpansionSet(ExpansionSet):
@@ -776,8 +739,7 @@ class DuffyExpansionSet(ExpansionSet):
     .. math:: \lambda_{q+1} = \eta_q \prod_{u > q} (1 - \eta_u).
 
     On a tensor-product grid of collapsed coordinates, the lattice functions
-    :math:`b` are products of one-dimensional factors, see
-    :class:`DuffyTabulation`.  The members of the expansion set are
+    :math:`b` are products of one-dimensional factors.  The members of the expansion set are
     :math:`\phi = M b` with the sparse matrix :math:`M` from
     :meth:`get_duffy_map`.  This class implements the Dubiner basis.
     """
@@ -807,75 +769,6 @@ class DuffyExpansionSet(ExpansionSet):
             R, = C0_basis(sd, n, [scipy.sparse.eye(len(rows), format="lil")])
             M = scipy.sparse.csr_array(R) @ M
         return M
-
-    def tabulate_duffy(self, n, eta, order=0):
-        r"""Tabulate the lattice functions on a tensor-product grid of collapsed coordinates.
-
-        Parameters
-        ----------
-        n : int
-            The polynomial degree.
-        eta : tuple[numpy.ndarray, ...]
-            The collapsed coordinates on ``[0, 1]`` for each point axis.
-        order : int, optional
-            0 for the values, 1 for the values and first derivatives.  Use
-            :meth:`tabulate` for higher derivatives.
-
-        Returns
-        -------
-        DuffyTabulation
-            The factors and terms of the lattice functions and their
-            derivatives with respect to the reference coordinates.
-
-        Raises
-        ------
-        ValueError
-            If ``order`` is negative or ``eta`` has the wrong length.
-        NotImplementedError
-            If ``order`` is greater than 1 or the cell is a macrocell.
-        """
-        sd = self.ref_el.get_spatial_dimension()
-        if order < 0:
-            raise ValueError(f"Derivative order must be nonnegative, not {order}")
-        if order > 1:
-            raise NotImplementedError("tabulate_duffy is limited to first derivatives")
-        if self.ref_el.is_macrocell():
-            raise NotImplementedError("tabulate_duffy is not implemented on macrocells")
-        if len(eta) != sd:
-            raise ValueError(f"Expecting {sd} collapsed coordinates, not {len(eta)}")
-
-        axes, factors, values, gradient = self._duffy_factors(n, eta, order)
-        terms = {(0,) * sd: values}
-        if order:
-            # Collapsed coordinates map to the unit simplex x = (xi + 1)/2,
-            # and A maps the reference cell to the default simplex xi.
-            A, _ = self.affine_mappings[0]
-            for j in range(sd):
-                merged = {}
-                for k in range(sd):
-                    for c, choice in gradient[k]:
-                        merged[choice] = merged.get(choice, 0.0) + 0.5 * A[k, j] * c
-                alpha = tuple(int(u == j) for u in range(sd))
-                terms[alpha] = tuple((c, choice) for choice, c in merged.items() if c != 0)
-        return DuffyTabulation(axes, factors, terms)
-
-    def _duffy_factors(self, n, eta, order):
-        """Return the point axes, the factors, the terms of the values, and
-        the terms of the gradient on the unit simplex."""
-        sd = self.ref_el.get_spatial_dimension()
-        scale = self.get_scale(n)
-        if self.variant == "bubble":
-            scale = -scale
-        axes = tuple(range(sd))
-        factors = tuple(dubiner_factors(n, t, eta[t], order, variant=self.variant)
-                        for t in range(sd))
-        V, G, E, W = range(4)
-        values = ((scale, (V,) * sd),)
-        # d/dx_k differentiates the axes j <= k, see dubiner_factors
-        gradient = [tuple((scale, (V,) * j + (G if j == k else E,) + (W,) * (sd-1-j))
-                          for j in range(k + 1))
-                    for k in range(sd)]
-        return axes, factors, values, gradient
 
 
 class PointExpansionSet(ExpansionSet):

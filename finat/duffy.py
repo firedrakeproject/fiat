@@ -10,7 +10,8 @@ from gem.gem import one
 from gem.jagged import simplex_lattice_ranks
 from gem.optimise import remove_componenttensors
 
-from FIAT.expansions import DuffyExpansionSet
+from FIAT.bernstein import BernsteinExpansionSet
+from FIAT.expansions import DubinerLineExpansionSet, DuffyExpansionSet
 from FIAT.reference_element import ufc_simplex
 from finat.physically_mapped import MappedTabulation
 from finat.point_set import CollapsedTensorProductPointSet, PointSet, PointSingleton
@@ -124,7 +125,7 @@ class DuffyElement:
         return super().basis_evaluation(order, ps, entity=entity,
                                         coordinate_mapping=coordinate_mapping)
 
-    def duffy_evaluation(self, order, ps):
+    def duffy_evaluation(self, order: int, ps: CollapsedTensorProductPointSet) -> LatticeTabulation:
         """Return the sum-factorised tabulation on a collapsed point set.
 
         Parameters
@@ -143,40 +144,140 @@ class DuffyElement:
         poly_set = self._element.get_nodal_basis()
         expansion_set = poly_set.get_expansion_set()
         n = poly_set.get_embedded_degree()
-        eta = tuple(factor.points.reshape(-1) for factor in ps.factors)
-        tabulation = expansion_set.tabulate_duffy(n, eta, order=order)
+        sd = self.cell.get_spatial_dimension()
+        if order < 0:
+            raise ValueError("Derivative order must be nonnegative")
+        if order > 1:
+            raise NotImplementedError("Collapsed tabulation supports values and first derivatives")
+        if len(ps.factors) != sd:
+            raise ValueError(f"Expected {sd} collapsed coordinates")
+        if self.complex.is_macrocell():
+            raise NotImplementedError("Collapsed tabulation requires a single simplex")
 
-        # The lattice i_0 + ... + i_{d-1} <= n, and the degree m_t of the
-        # axes before t, which selects the table of axis t.
-        sd = len(eta)
-        lattice = []
-        for t in range(sd):
-            lattice.append(gem.JaggedIndex(extent=n + 1, parents=tuple(lattice)))
-        lattice = tuple(lattice)
-        preceding = [0]
-        for t in range(1, sd):
-            if t == 1:
-                preceding.append(lattice[0])
-            else:
-                degrees = numpy.minimum(sum(numpy.indices((n + 1,) * t)), n)
-                preceding.append(gem.VariableIndex(gem.Indexed(
-                    gem.Literal(degrees, dtype=gem.uint_type), lattice[:t])))
+        bernstein = isinstance(expansion_set, BernsteinExpansionSet)
+        points = reversed(ps.factors) if bernstein else ps.factors
+        axes = []
+        lattice = ()
+        for factor in points:
+            axis = _LatticeAxis(n, lattice, factor)
+            axes.append(axis)
+            lattice += (axis.index,)
 
-        # Each point axis gives its point index, or 0 for a single point.
-        point_indices = [ps.factors[axis].indices or (0,) for axis in tabulation.axes]
-        tables = {}
-        for t, factors in enumerate(tabulation.factors):
-            for k, factor in enumerate(factors):
-                table = gem.Literal(factor)
-                tables[t, k] = gem.Indexed(table, (preceding[t], lattice[t], *point_indices[t]))
+        if bernstein:
+            value, gradient = _bernstein(axes, n, order)
+        else:
+            value, gradient = _dubiner(axes, n, order, expansion_set)
+
+        tables = {(0,) * sd: value}
+        if order:
+            # A maps the reference cell to FIAT's default simplex.
+            # The collapsed coordinates parameterise the unit simplex.
+            A, _ = expansion_set.affine_mappings[0]
+            for j in range(sd):
+                alpha = tuple(int(t == j) for t in range(sd))
+                tables[alpha] = sum((0.5 * A[k, j]) * g for k, g in enumerate(gradient))
 
         C = scipy.sparse.csr_array(poly_set.get_coeffs()) @ expansion_set.get_duffy_map(n)
-        lattice_tabulation = {
-            alpha: gem.Sum(gem.Zero(), *(gem.Product(gem.Literal(c), *(tables[t, k_t] for t, k_t in enumerate(k)))
-                                         for c, k in terms))
-            for alpha, terms in tabulation.terms.items()
-        }
-        return LatticeTabulation(C, lattice, lattice_tabulation)
+        return LatticeTabulation(C, lattice, tables)
+
+
+class _LatticeAxis:
+    """One basis index i, the total preceding degree m, and one point axis."""
+
+    def __init__(self, n: int, parents: tuple[gem.Index, ...], points: PointSet | PointSingleton) -> None:
+        self.index = gem.JaggedIndex(extent=n + 1, parents=parents)
+        self.points = points.points
+        self.num_rows = n + 1 if parents else 1
+        if len(parents) < 2:
+            m = parents[0] if parents else 0
+        else:
+            degrees = numpy.minimum(sum(numpy.indices((n + 1,) * len(parents))), n)
+            m = gem.VariableIndex(gem.Literal(degrees, dtype=gem.uint_type)[parents])
+        self.indices = (m, self.index, *(points.indices or (0,)))
+
+    def indexed(self, table: numpy.ndarray) -> gem.Node:
+        """Read table[m, i, point] on this axis."""
+        return gem.Literal(table)[self.indices]
+
+
+def _bernstein(axes: list[_LatticeAxis], n: int, order: int) -> tuple[gem.Node, list[gem.Node]]:
+    r"""Tensorize the interval Bernstein basis, starting at the last coordinate.
+
+    On a triangle with collapsed coordinates :math:`(u,v)` the product is
+    :math:`B_p^n(v) B_q^{n-p}(u)`. Lowering a barycentric exponent by one
+    selects an interval polynomial of one degree less on each preceding axis.
+    """
+    interval = BernsteinExpansionSet(ufc_simplex(1))
+    values, lower, shifted = [], [], []
+    for axis in axes:
+        B = numpy.zeros((axis.num_rows + order, n + 1, len(axis.points)),
+                        dtype=numpy.result_type(axis.points, 1.0))
+        for m in range(min(n + 1, len(B))):
+            B[m, :n-m+1] = interval.tabulate(n - m, axis.points)
+        values.append(axis.indexed(B[:axis.num_rows]))
+        if order:
+            # B_i^(n-1-m) and B_(i-1)^(n-1-m), with out-of-range modes zero.
+            lower.append(axis.indexed(B[1:]))
+            shift = numpy.zeros_like(B[1:])
+            shift[:, 1:] = B[1:, :-1]
+            shifted.append(axis.indexed(shift))
+
+    gradient = []
+    if order:
+        # d_k B_alpha^n = n (B_(alpha-e_{k+1})^(n-1) - B_(alpha-e_0)^(n-1)).
+        origin = gem.Product(*lower)
+        for t in reversed(range(len(axes))):
+            vertex = gem.Product(*lower[:t], shifted[t], *values[t+1:])
+            gradient.append(n * vertex - n * origin)
+    return gem.Product(*values), gradient
+
+
+def _dubiner(axes: list[_LatticeAxis], n: int, order: int, expansion: DuffyExpansionSet) -> tuple[gem.Node, list[gem.Node]]:
+    r"""Tensorize Kirby's homogeneous Jacobi factors on the collapsed grid.
+
+    Each factor :math:`T^i h_i(x_t/T)` contributes :math:`h_i(\eta_t)`
+    on axis :math:`t` and :math:`(1-\eta)^i` on every later axis. Thus
+    axis :math:`t` carries a total power :math:`m = i_0 + \cdots + i_{t-1}`.
+    For example, on a triangle the product is
+    :math:`h_p(u) (1-v)^p h_q^{(p)}(v)`.
+    """
+    interval = ufc_simplex(1)
+    values, derivative, euler, reduced = [], [], [], []
+    for t, axis in enumerate(axes):
+        eta = axis.points[:, 0]
+        h = numpy.zeros((axis.num_rows, n + 1, len(eta)), dtype=numpy.result_type(eta, 1.0))
+        if order:
+            dh = numpy.zeros_like(h)
+        scale = expansion.get_scale(n) if t == 0 else 1.0
+        for m in range(axis.num_rows):
+            line = DubinerLineExpansionSet(interval, t, m, expansion.variant, scale)
+            jet = line.tabulate_jet(n - m, axis.points, order)
+            h[m, :n-m+1] = jet[0]
+            if order:
+                dh[m, :n-m+1] = jet[1][..., 0]
+
+        m = numpy.arange(axis.num_rows)[:, None, None]
+        w = (1 - eta)**m
+        values.append(axis.indexed(w * h))
+        if order:
+            i = numpy.arange(n + 1)[:, None]
+            derivative.append(axis.indexed(w * dh))
+            euler.append(axis.indexed(w * (eta * dh - i * h)))
+            # A derivative on a preceding axis has m >= 1 and removes one power.
+            lower_power = numpy.zeros_like(h)
+            lower_power[1:] = w[:-1] * h[1:]
+            reduced.append(axis.indexed(lower_power))
+
+    gradient = []
+    if order:
+        # Before collapsing, the t-th polynomial is T^i h_i(x_t/T),
+        # T = 1 - sum(x[t+1:]). Differentiating it removes a power of T
+        # from the later factors and contributes h' for k=t, eta h' - i h for k>t.
+        transverse = gem.Zero()
+        for k in range(len(axes)):
+            gradient.append(transverse + gem.Product(*values[:k], derivative[k], *reduced[k+1:]))
+            transverse += gem.Product(*values[:k], euler[k], *reduced[k+1:])
+    return gem.Product(*values), gradient
 
 
 def _sparse_rows(C: scipy.sparse.csr_array) -> tuple[numpy.ndarray, numpy.ndarray]:

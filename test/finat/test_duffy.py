@@ -38,7 +38,8 @@ def test_duffy_basis_evaluation(sd, degree, element):
     fe = element(FIAT.ufc_simplex(sd), degree)
     ps = collapsed_point_set(sd)
     dense_ps = PointSet(ps.points)
-    result = fe.basis_evaluation(1, ps)
+    with numpy.errstate(divide="raise", invalid="raise"):
+        result = fe.basis_evaluation(1, ps)
     expected = fe.basis_evaluation(1, dense_ps)
     assert result.keys() == expected.keys()
 
@@ -61,6 +62,20 @@ def test_duffy_basis_evaluation(sd, degree, element):
         transpose = gem.IndexSum(gem.Product(data, gem.Indexed(result[alpha], (r,))), ps.indices)
         transpose, = evaluate([gem.ComponentTensor(gem.optimise.contraction(transpose), (r,))])
         assert numpy.allclose(transpose.arr, weights @ values)
+
+
+def test_duffy_domain() -> None:
+    cell = FIAT.ufc_simplex(2)
+    element = finat.Legendre(cell, 2)
+    ps = collapsed_point_set(2)
+    with pytest.raises(ValueError):
+        element.duffy_evaluation(-1, ps)
+    with pytest.raises(NotImplementedError):
+        element.duffy_evaluation(2, ps)
+    with pytest.raises(ValueError):
+        element.duffy_evaluation(0, collapsed_point_set(1))
+    with pytest.raises(NotImplementedError):
+        finat.Bernstein(cell, 2, variant="alfeld").duffy_evaluation(0, ps)
 
 
 @pytest.mark.parametrize("sd", [2, 3])
