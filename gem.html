@@ -12,6 +12,7 @@
     <script src="_static/documentation_options.js?v=f6d816b7"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
@@ -1203,6 +1204,32 @@ evaluation in mind.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="gem.optimise.factorise_list_tensors">
+<span class="sig-prename descclassname"><span class="pre">gem.optimise.</span></span><span class="sig-name descname"><span class="pre">factorise_list_tensors</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expressions</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/optimise.html#factorise_list_tensors"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.optimise.factorise_list_tensors" title="Link to this definition">¶</a></dt>
+<dd><p>Factor out the common factors of the entries of each ListTensor.</p>
+<p>This rewrites <span class="math notranslate nohighlight">\([c x_0, \dots, c x_{n-1}]\)</span> as
+<span class="math notranslate nohighlight">\(c [x_0, \dots, x_{n-1}]\)</span>.  Zero entries are ignored.</p>
+<p>For example, all derivatives of a basis function of a
+TensorFiniteElement contain the same Delta.  After the rewrite, this
+Delta is outside the ListTensor of derivatives, where IndexSum-Delta
+cancellation can eliminate it.</p>
+<section id="id15">
+<h3>Parameters<a class="headerlink" href="#id15" title="Link to this heading">¶</a></h3>
+<dl class="simple">
+<dt>expressions<span class="classifier">collections.abc.Iterable</span></dt><dd><p>The roots of a multi-root GEM expression DAG.</p>
+</dd>
+</dl>
+</section>
+<section id="id16">
+<h3>Returns<a class="headerlink" href="#id16" title="Link to this heading">¶</a></h3>
+<dl class="simple">
+<dt>list</dt><dd><p>The roots of an equivalent DAG.</p>
+</dd>
+</dl>
+</section>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="gem.optimise.ffc_rounding">
 <span class="sig-prename descclassname"><span class="pre">gem.optimise.</span></span><span class="sig-name descname"><span class="pre">ffc_rounding</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expression</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">epsilon</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/optimise.html#ffc_rounding"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.optimise.ffc_rounding" title="Link to this definition">¶</a></dt>
 <dd><p>Perform FFC rounding of FIAT tabulation matrices on the literals of
@@ -1583,7 +1610,7 @@ distinguished factors (called atomics).</p>
 <dt class="sig sig-object py" id="gem.refactorise.MonomialSum">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.refactorise.</span></span><span class="sig-name descname"><span class="pre">MonomialSum</span></span><a class="reference internal" href="_modules/gem/refactorise.html#MonomialSum"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.refactorise.MonomialSum" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
-<p>Represents a sum of :py:class:<a href="#id15"><span class="problematic" id="id16">`</span></a>Monomial`s.</p>
+<p>Represents a sum of :py:class:<a href="#id17"><span class="problematic" id="id18">`</span></a>Monomial`s.</p>
 <p>The set of <a class="reference internal" href="#gem.refactorise.Monomial" title="gem.refactorise.Monomial"><code class="xref py py-class docutils literal notranslate"><span class="pre">Monomial</span></code></a> summands are represented as a
 mapping from a pair of unordered <code class="docutils literal notranslate"><span class="pre">sum_indices</span></code> and unordered
 <code class="docutils literal notranslate"><span class="pre">atomics</span></code> to a <code class="docutils literal notranslate"><span class="pre">rest</span></code> GEM expression.  This representation
@@ -1597,13 +1624,13 @@ makes it easier to merge similar monomials.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="gem.refactorise.MonomialSum.product">
 <span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">product</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/refactorise.html#MonomialSum.product"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.refactorise.MonomialSum.product" title="Link to this definition">¶</a></dt>
-<dd><p>Product of multiple :py:class:<a href="#id17"><span class="problematic" id="id18">`</span></a>MonomialSum`s</p>
+<dd><p>Product of multiple :py:class:<a href="#id19"><span class="problematic" id="id20">`</span></a>MonomialSum`s</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="gem.refactorise.MonomialSum.sum">
 <span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">sum</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/refactorise.html#MonomialSum.sum"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.refactorise.MonomialSum.sum" title="Link to this definition">¶</a></dt>
-<dd><p>Sum of multiple :py:class:<a href="#id19"><span class="problematic" id="id20">`</span></a>MonomialSum`s</p>
+<dd><p>Sum of multiple :py:class:<a href="#id21"><span class="problematic" id="id22">`</span></a>MonomialSum`s</p>
 </dd></dl>
 
 </dd></dl>
@@ -1630,13 +1657,39 @@ classification drives the factorisation.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>list of :py:class:<a href="#id21"><span class="problematic" id="id22">`</span></a>MonomialSum`s</p>
+<dd class="field-even"><p>list of :py:class:<a href="#id23"><span class="problematic" id="id24">`</span></a>MonomialSum`s</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="#gem.refactorise.FactorisationError" title="gem.refactorise.FactorisationError"><strong>FactorisationError</strong></a> – Failed to break up some “compound”
 expressions with expansion.</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="gem.refactorise.select_entries">
+<span class="sig-prename descclassname"><span class="pre">gem.refactorise.</span></span><span class="sig-name descname"><span class="pre">select_entries</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expression</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/refactorise.html#select_entries"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.refactorise.select_entries" title="Link to this definition">¶</a></dt>
+<dd><p>Write an indexed ListTensor as a sum over its entries.</p>
+<div class="math notranslate nohighlight">
+\[[x_0, \dots, x_{n-1}]_i = \sum_{k=0}^{n-1} \delta_{ik} x_k\]</div>
+<p>Each summand is the product of one entry with the Deltas that select
+it.  The Deltas let argument factorisation break up a ListTensor
+whose entries depend on the arguments in different ways, for example
+through different component selectors.</p>
+<section id="id25">
+<h3>Parameters<a class="headerlink" href="#id25" title="Link to this heading">¶</a></h3>
+<dl class="simple">
+<dt>expression<span class="classifier">gem.gem.Indexed</span></dt><dd><p>A ListTensor indexed by its multiindex.</p>
+</dd>
+</dl>
+</section>
+<section id="id26">
+<h3>Returns<a class="headerlink" href="#id26" title="Link to this heading">¶</a></h3>
+<dl class="simple">
+<dt>list</dt><dd><p>The nonzero summands.</p>
+</dd>
+</dl>
+</section>
 </dd></dl>
 
 </section>
@@ -1722,8 +1775,8 @@ carrying the split index is sliced into the same blocks.  A block that is
 itself a sum, as in the dual evaluation of a direct sum, has its summation
 indices moved to its term when the block is a factor of the term.  They
 come first in the term’s indices, as points come before basis functions.</p>
-<section id="id23">
-<h3>Parameters<a class="headerlink" href="#id23" title="Link to this heading">¶</a></h3>
+<section id="id27">
+<h3>Parameters<a class="headerlink" href="#id27" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>expression</dt><dd><p>A scalar GEM expression.</p>
 </dd>
@@ -1733,8 +1786,8 @@ come first in the term’s indices, as points come before basis functions.</p>
 </dd>
 </dl>
 </section>
-<section id="id24">
-<h3>Returns<a class="headerlink" href="#id24" title="Link to this heading">¶</a></h3>
+<section id="id28">
+<h3>Returns<a class="headerlink" href="#id28" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>list</dt><dd><p>(expression, indices) pairs whose sums add up to the sum of
 <code class="docutils literal notranslate"><span class="pre">expression</span></code> over <code class="docutils literal notranslate"><span class="pre">indices</span></code>.</p>
@@ -1756,8 +1809,8 @@ variable by the slice for that block, reshaped to the block’s shape:</p>
 </div></blockquote>
 <p>The split repeats until no such Concatenate is left.  A computed variable
 is split along its own Concatenate nodes rather than sliced.</p>
-<section id="id25">
-<h3>Parameters<a class="headerlink" href="#id25" title="Link to this heading">¶</a></h3>
+<section id="id29">
+<h3>Parameters<a class="headerlink" href="#id29" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>pairs</dt><dd><p>The (indexed variable, expression) pairs.</p>
 </dd>
@@ -1765,8 +1818,8 @@ is split along its own Concatenate nodes rather than sliced.</p>
 </dd>
 </dl>
 </section>
-<section id="id26">
-<h3>Returns<a class="headerlink" href="#id26" title="Link to this heading">¶</a></h3>
+<section id="id30">
+<h3>Returns<a class="headerlink" href="#id30" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>list</dt><dd><p>The split (indexed variable, expression) pairs.</p>
 </dd>
@@ -1847,15 +1900,15 @@ is split along its own Concatenate nodes rather than sliced.</p>
 <dt class="sig sig-object py">
 <span class="sig-prename descclassname"><span class="pre">gem.utils.</span></span><span class="sig-name descname"><span class="pre">safe_repr</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tuple_</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span></dt>
 <dd><p>Return a ‘safe’ repr for an object, accounting for floating point error.</p>
-<section id="id27">
-<h3>Parameters<a class="headerlink" href="#id27" title="Link to this heading">¶</a></h3>
+<section id="id31">
+<h3>Parameters<a class="headerlink" href="#id31" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>obj :</dt><dd><p>The object to produce a repr for.</p>
 </dd>
 </dl>
 </section>
-<section id="id28">
-<h3>Returns<a class="headerlink" href="#id28" title="Link to this heading">¶</a></h3>
+<section id="id32">
+<h3>Returns<a class="headerlink" href="#id32" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>str :</dt><dd><p>A repr for the object.</p>
 </dd>
@@ -2105,6 +2158,7 @@ is split along its own Concatenate nodes rather than sliced.</p>
 <li><a class="reference internal" href="#gem.optimise.constant_fold_zero"><code class="docutils literal notranslate"><span class="pre">constant_fold_zero()</span></code></a></li>
 <li><a class="reference internal" href="#gem.optimise.contraction"><code class="docutils literal notranslate"><span class="pre">contraction()</span></code></a></li>
 <li><a class="reference internal" href="#gem.optimise.delta_elimination"><code class="docutils literal notranslate"><span class="pre">delta_elimination()</span></code></a></li>
+<li><a class="reference internal" href="#gem.optimise.factorise_list_tensors"><code class="docutils literal notranslate"><span class="pre">factorise_list_tensors()</span></code></a></li>
 <li><a class="reference internal" href="#gem.optimise.ffc_rounding"><code class="docutils literal notranslate"><span class="pre">ffc_rounding()</span></code></a></li>
 <li><a class="reference internal" href="#gem.optimise.filtered_replace_indices"><code class="docutils literal notranslate"><span class="pre">filtered_replace_indices()</span></code></a></li>
 <li><a class="reference internal" href="#gem.optimise.literal_rounding"><code class="docutils literal notranslate"><span class="pre">literal_rounding()</span></code></a></li>
@@ -2159,6 +2213,7 @@ is split along its own Concatenate nodes rather than sliced.</p>
 </li>
 <li><a class="reference internal" href="#gem.refactorise.OTHER"><code class="docutils literal notranslate"><span class="pre">OTHER</span></code></a></li>
 <li><a class="reference internal" href="#gem.refactorise.collect_monomials"><code class="docutils literal notranslate"><span class="pre">collect_monomials()</span></code></a></li>
+<li><a class="reference internal" href="#gem.refactorise.select_entries"><code class="docutils literal notranslate"><span class="pre">select_entries()</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#module-gem.unconcatenate">gem.unconcatenate module</a><ul>

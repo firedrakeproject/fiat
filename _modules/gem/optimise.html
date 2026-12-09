@@ -329,6 +329,66 @@
 
 
 
+<div class="viewcode-block" id="factorise_list_tensors">
+<a class="viewcode-back" href="../../gem.html#gem.optimise.factorise_list_tensors">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">factorise_list_tensors</span><span class="p">(</span><span class="n">expressions</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""Factor out the common factors of the entries of each ListTensor.</span>
+
+<span class="sd">    This rewrites :math:`[c x_0, \dots, c x_{n-1}]` as</span>
+<span class="sd">    :math:`c [x_0, \dots, x_{n-1}]`.  Zero entries are ignored.</span>
+
+<span class="sd">    For example, all derivatives of a basis function of a</span>
+<span class="sd">    TensorFiniteElement contain the same Delta.  After the rewrite, this</span>
+<span class="sd">    Delta is outside the ListTensor of derivatives, where IndexSum-Delta</span>
+<span class="sd">    cancellation can eliminate it.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    expressions : collections.abc.Iterable</span>
+<span class="sd">        The roots of a multi-root GEM expression DAG.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    list</span>
+<span class="sd">        The roots of an equivalent DAG.</span>
+<span class="sd">    """</span>
+    <span class="n">index_replacer</span> <span class="o">=</span> <span class="n">MemoizerArg</span><span class="p">(</span><span class="n">filtered_replace_indices</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">factorise</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="bp">self</span><span class="p">):</span>
+        <span class="n">node</span> <span class="o">=</span> <span class="n">reuse_if_untouched</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="n">ListTensor</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">node</span>
+        <span class="c1"># Stop at each IndexSum to keep the sum factorisation of the entries.</span>
+        <span class="n">shape</span> <span class="o">=</span> <span class="n">node</span><span class="o">.</span><span class="n">array</span><span class="o">.</span><span class="n">flat</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span>
+        <span class="n">shape_indices</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">Index</span><span class="p">(</span><span class="n">extent</span><span class="o">=</span><span class="n">extent</span><span class="p">)</span> <span class="k">for</span> <span class="n">extent</span> <span class="ow">in</span> <span class="n">shape</span><span class="p">)</span>
+        <span class="n">entries</span> <span class="o">=</span> <span class="p">[</span><span class="n">traverse_product</span><span class="p">(</span><span class="n">index_replacer</span><span class="p">(</span><span class="n">Indexed</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="n">shape_indices</span><span class="p">),</span> <span class="p">()),</span>
+                                    <span class="n">stop_at</span><span class="o">=</span><span class="k">lambda</span> <span class="n">e</span><span class="p">:</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">IndexSum</span><span class="p">))[</span><span class="mi">1</span><span class="p">]</span>
+                   <span class="k">for</span> <span class="n">child</span> <span class="ow">in</span> <span class="n">node</span><span class="o">.</span><span class="n">array</span><span class="o">.</span><span class="n">flat</span><span class="p">]</span>
+        <span class="n">nonzero</span> <span class="o">=</span> <span class="p">[</span><span class="n">factors</span> <span class="k">for</span> <span class="n">factors</span> <span class="ow">in</span> <span class="n">entries</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">Zero</span><span class="p">)</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">factors</span><span class="p">)]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">nonzero</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">node</span>
+        <span class="n">common</span> <span class="o">=</span> <span class="p">[</span><span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">nonzero</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="k">if</span> <span class="nb">all</span><span class="p">(</span><span class="n">f</span> <span class="ow">in</span> <span class="n">factors</span> <span class="k">for</span> <span class="n">factors</span> <span class="ow">in</span> <span class="n">nonzero</span><span class="p">[</span><span class="mi">1</span><span class="p">:])]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">common</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">node</span>
+
+        <span class="n">children</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">factors</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">factors</span> <span class="ow">in</span> <span class="n">nonzero</span><span class="p">:</span>
+                <span class="n">factors</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">factors</span><span class="p">)</span>
+                <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">common</span><span class="p">:</span>
+                    <span class="n">factors</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
+                <span class="n">children</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ComponentTensor</span><span class="p">(</span><span class="n">Product</span><span class="p">(</span><span class="o">*</span><span class="n">factors</span><span class="p">),</span> <span class="n">shape_indices</span><span class="p">))</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">children</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Zero</span><span class="p">(</span><span class="n">shape</span><span class="p">))</span>
+        <span class="n">indices</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">Index</span><span class="p">(</span><span class="n">extent</span><span class="o">=</span><span class="n">extent</span><span class="p">)</span> <span class="k">for</span> <span class="n">extent</span> <span class="ow">in</span> <span class="n">node</span><span class="o">.</span><span class="n">array</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span> <span class="o">+</span> <span class="n">shape_indices</span>
+        <span class="n">tensor</span> <span class="o">=</span> <span class="n">ListTensor</span><span class="p">(</span><span class="n">numpy</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">children</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">node</span><span class="o">.</span><span class="n">array</span><span class="o">.</span><span class="n">shape</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">ComponentTensor</span><span class="p">(</span><span class="n">Product</span><span class="p">(</span><span class="o">*</span><span class="n">common</span><span class="p">,</span> <span class="n">Indexed</span><span class="p">(</span><span class="n">tensor</span><span class="p">,</span> <span class="n">indices</span><span class="p">)),</span> <span class="n">indices</span><span class="p">)</span>
+
+    <span class="n">mapper</span> <span class="o">=</span> <span class="n">Memoizer</span><span class="p">(</span><span class="n">factorise</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="n">mapper</span><span class="p">,</span> <span class="n">expressions</span><span class="p">))</span></div>
+
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_select_expression</span><span class="p">(</span><span class="n">expressions</span><span class="p">,</span> <span class="n">index</span><span class="p">,</span> <span class="n">cache</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Helper function to select an expression from a list of</span>
 <span class="sd">    expressions with an index.  This function expect sanitised input,</span>
