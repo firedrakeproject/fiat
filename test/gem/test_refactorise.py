@@ -40,6 +40,63 @@ def evaluate_monomials(expression, tables):
     return evaluate([expression, result])
 
 
+def classify_arguments(argument_indices, expression):
+    """Classify as argument factorisation in spectral mode does."""
+    n = len(argument_indices.intersection(expression.free_indices))
+    if n == 0:
+        return OTHER
+    if n == 1 and isinstance(expression, (gem.Delta, gem.Indexed)):
+        if not any(isinstance(node, gem.Delta) for node in traversal(expression.children)):
+            return ATOMIC
+    return COMPOUND
+
+
+def free_selection(a, i, j):
+    """Select entries with different component selectors by a free index."""
+    w = gem.Literal([2, 3])
+    return gem.ListTensor([gem.Delta(a, 0) * w[0], gem.Delta(a, 1) * w[1]])[i]
+
+
+def bound_selection(a, i, j):
+    """Select entries with different component selectors by a summed index."""
+    w = gem.Literal([2, 3])
+    table = gem.ListTensor([gem.Delta(a, 0) * w[0], gem.Delta(a, 1) * w[1]])
+    return gem.IndexSum(table[j] * w[j], (j,))
+
+
+def shared_selection(a, i, j):
+    """Select entries that share a tabulation but not a component selector."""
+    q = gem.Index(extent=2)
+    phi = gem.Literal([[5, 7], [11, 13]])[a, q]
+    w = gem.Literal([2, 3])
+    table = gem.ListTensor([gem.Delta(i, 0) * phi, 2 * phi])
+    return gem.IndexSum(table[j] * w[q], (q,))
+
+
+def nested_selection(a, i, j):
+    """Select an entry that selects another entry."""
+    w = gem.Literal([2, 3])
+    inner = gem.ListTensor([gem.Delta(a, 0) * w[0], gem.Delta(a, 1) * w[1]])
+    return gem.ListTensor([inner[j], gem.Delta(a, 0) * w[j]])[i]
+
+
+@pytest.mark.parametrize("make_expression", [free_selection, bound_selection,
+                                             shared_selection, nested_selection])
+def test_refactorise_list_tensor_selection(make_expression):
+    """An indexed ListTensor whose entries depend on the arguments in
+    different ways can be factorised as a sum over its entries."""
+    a, i, j = (gem.Index(extent=2) for _ in range(3))
+    expression = make_expression(a, i, j)
+
+    classifier = partial(classify_arguments, {a, i})
+    monomials, = collect_monomials([expression], classifier)
+    result = gem.Sum(*(gem.IndexSum(gem.Product(*m.atomics, m.rest), m.sum_indices)
+                       for m in monomials))
+    expected, actual = evaluate([expression, result])
+    assert set(actual.fids) == set(expected.fids)
+    numpy.testing.assert_array_equal(actual.broadcast(expected.fids), expected.arr)
+
+
 def test_refactorise_product_keeps_free_index():
     """Expanding a product must not bind a free index of one factor by a
     sum over the same index in another factor."""

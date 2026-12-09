@@ -1,6 +1,7 @@
 import pytest
 import gem
 import numpy
+from gem.interpreter import evaluate
 
 
 @pytest.fixture
@@ -127,3 +128,17 @@ def test_constant_fold_zero_removes_product():
     other = gem.Indexed(gem.Variable("v", (7, 2)), (i, j))
     folded, = gem.optimise.constant_fold_zero([gem.Product(zeros, other)])
     assert isinstance(folded, gem.Zero)
+
+
+def test_factorise_list_tensors_preserves_value():
+    i = gem.Index(extent=3)
+    k = gem.Index(extent=2)
+    c = gem.Indexed(gem.Literal([2.0, 3.0]), (k,))
+    x = gem.Variable("x", (2,))
+    table = gem.ListTensor([c * x[0], gem.Zero(), c * x[1]])
+    expression = gem.Indexed(table, (i,))
+    factorised, = gem.optimise.factorise_list_tensors([expression])
+
+    bindings = {x: numpy.array([5.0, 7.0])}
+    expected, actual = evaluate([expression, factorised], bindings=bindings)
+    numpy.testing.assert_array_equal(actual.broadcast(expected.fids), expected.arr)

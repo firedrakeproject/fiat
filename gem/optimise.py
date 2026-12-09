@@ -255,6 +255,63 @@ def constant_fold_zero(exprs):
     return list(map(mapper, exprs))
 
 
+def factorise_list_tensors(expressions):
+    r"""Factor out the common factors of the entries of each ListTensor.
+
+    This rewrites :math:`[c x_0, \dots, c x_{n-1}]` as
+    :math:`c [x_0, \dots, x_{n-1}]`.  Zero entries are ignored.
+
+    For example, all derivatives of a basis function of a
+    TensorFiniteElement contain the same Delta.  After the rewrite, this
+    Delta is outside the ListTensor of derivatives, where IndexSum-Delta
+    cancellation can eliminate it.
+
+    Parameters
+    ----------
+    expressions : collections.abc.Iterable
+        The roots of a multi-root GEM expression DAG.
+
+    Returns
+    -------
+    list
+        The roots of an equivalent DAG.
+    """
+    index_replacer = MemoizerArg(filtered_replace_indices)
+
+    def factorise(node, self):
+        node = reuse_if_untouched(node, self)
+        if not isinstance(node, ListTensor):
+            return node
+        # Stop at each IndexSum to keep the sum factorisation of the entries.
+        shape = node.array.flat[0].shape
+        shape_indices = tuple(Index(extent=extent) for extent in shape)
+        entries = [traverse_product(index_replacer(Indexed(child, shape_indices), ()),
+                                    stop_at=lambda e: isinstance(e, IndexSum))[1]
+                   for child in node.array.flat]
+        nonzero = [factors for factors in entries if not any(isinstance(f, Zero) for f in factors)]
+        if not nonzero:
+            return node
+        common = [f for f in dict.fromkeys(nonzero[0]) if all(f in factors for factors in nonzero[1:])]
+        if not common:
+            return node
+
+        children = []
+        for factors in entries:
+            if factors in nonzero:
+                factors = list(factors)
+                for f in common:
+                    factors.remove(f)
+                children.append(ComponentTensor(Product(*factors), shape_indices))
+            else:
+                children.append(Zero(shape))
+        indices = tuple(Index(extent=extent) for extent in node.array.shape) + shape_indices
+        tensor = ListTensor(numpy.array(children).reshape(node.array.shape))
+        return ComponentTensor(Product(*common, Indexed(tensor, indices)), indices)
+
+    mapper = Memoizer(factorise)
+    return list(map(mapper, expressions))
+
+
 def _select_expression(expressions, index, cache):
     """Helper function to select an expression from a list of
     expressions with an index.  This function expect sanitised input,
