@@ -1,8 +1,10 @@
 from functools import partial
 
+import numpy
 import pytest
 
 import gem
+from gem.interpreter import evaluate
 from gem.node import traversal
 from gem.refactorise import ATOMIC, COMPOUND, OTHER, FactorisationError, Monomial, collect_monomials
 
@@ -16,6 +18,70 @@ def classify(atomics_set, expression):
             return COMPOUND
 
     return OTHER
+
+
+def classify_tables(tables, expression):
+    """Classify the entries of each tensor in ``tables`` as atomic, however they are indexed."""
+    if isinstance(expression, gem.Indexed) and expression.children[0] in tables:
+        return ATOMIC
+
+    for node in traversal([expression]):
+        if isinstance(node, gem.Indexed) and node.children[0] in tables:
+            return COMPOUND
+
+    return OTHER
+
+
+def evaluate_monomials(expression, tables):
+    """Evaluate ``expression`` and the sum of its monomials."""
+    monomials, = collect_monomials([expression], partial(classify_tables, tables))
+    result = gem.Sum(*(gem.IndexSum(gem.Product(*m.atomics, m.rest), m.sum_indices)
+                       for m in monomials))
+    return evaluate([expression, result])
+
+
+def test_refactorise_product_keeps_free_index():
+    """Expanding a product must not bind a free index of one factor by a
+    sum over the same index in another factor."""
+    j = gem.Index(extent=2)
+    b = gem.Literal([2, 3])
+    c = gem.Literal([5, 7])
+    d = gem.Literal([11, 13])
+    e = gem.Literal([17, 19])
+    expression = (b[j] + c[j]) * (gem.IndexSum(d[j] * e[j], (j,)) + 1)
+
+    expected, actual = evaluate_monomials(expression, {b, e})
+    assert actual.fids == expected.fids
+    numpy.testing.assert_array_equal(actual.arr, expected.arr)
+
+
+@pytest.mark.parametrize("make_factor", [
+    pytest.param(lambda reduction: reduction, id="reduction"),
+    pytest.param(lambda reduction: reduction + 1, id="sum"),
+])
+def test_refactorise_free_sum_index(make_factor):
+    """A sum over an index that is also free in the expression must not
+    bind the free index."""
+    i, = gem.indices(1)
+    x = gem.Literal([2, 3])
+    y = gem.Literal([7, 11])
+    expression = x[i] * make_factor(gem.IndexSum(y[i], (i,)))
+
+    expected, actual = evaluate_monomials(expression, {y})
+    assert actual.fids == expected.fids
+    numpy.testing.assert_array_equal(actual.arr, expected.arr)
+
+
+def test_refactorise_delta_trace():
+    """A sum over both indices of a Delta gives the extent of the indices."""
+    i, j = (gem.Index(extent=2) for _ in range(2))
+    k, = gem.indices(1)
+    a = gem.Literal([2, 3])
+    expression = gem.IndexSum(a[k] * gem.Delta(i, j), (i, j))
+
+    expected, actual = evaluate_monomials(expression, {a})
+    assert actual.fids == expected.fids
+    numpy.testing.assert_array_equal(actual.arr, expected.arr)
 
 
 def test_refactorise_sqrt() -> None:

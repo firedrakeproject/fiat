@@ -4,6 +4,7 @@ expressions."""
 from collections import OrderedDict, defaultdict
 from functools import singledispatch, partial
 from itertools import combinations, permutations, zip_longest
+from math import prod
 from numbers import Integral
 
 import numpy
@@ -167,6 +168,32 @@ def replace_indices_flexiblyindexed(node, self, subst):
         return node
     else:
         return FlexiblyIndexed(child, dim2idxs)
+
+
+@replace_indices.register(IndexSum)
+def replace_indices_indexsum(node, self, subst):
+    targets = set()
+    for _, replacement in subst:
+        if isinstance(replacement, Index):
+            targets.add(replacement)
+        elif isinstance(replacement, VariableIndex):
+            targets.update(replacement.expression.free_indices)
+
+    # Rename each summed index that a replacement brings in as a free index,
+    # so that the sum does not capture it.
+    renames = {i: Index(extent=i.extent) for i in node.multiindex if i in targets}
+    indices = tuple(renames.get(i, i) for i in node.multiindex)
+    child, = node.children
+    summand = self(child, tuple(sorted((*subst, *renames.items()))))
+    if not renames and summand == child:
+        return node
+
+    # The replacement can remove a summed index from the summand, for
+    # example when it selects an entry of a ListTensor.  Each such index
+    # multiplies the sum by its extent.
+    active = tuple(i for i in indices if i in summand.free_indices)
+    extent = prod(i.extent for i in indices if i not in summand.free_indices)
+    return Product(Literal(extent, dtype=summand.dtype), IndexSum(summand, active))
 
 
 def filtered_replace_indices(node, self, subst):
@@ -477,9 +504,13 @@ def _contract(terms, sum_index):
     deferred = [t for t in terms if sum_index not in t.free_indices]
 
     # Optimise associativity
-    product, flops = associate(Product, contract)
-    term = IndexSum(product, (sum_index,))
-    flops += numpy.prod([i.extent for i in product.free_indices], dtype=int)
+    # If no term depends on sum_index, the sum multiplies the terms by its extent.
+    if contract:
+        product, flops = associate(Product, contract)
+        term = IndexSum(product, (sum_index,))
+        flops += numpy.prod([i.extent for i in product.free_indices], dtype=int)
+    else:
+        term, flops = Literal(sum_index.extent), 0
 
     # Replace the contracted terms with the result of the contraction.
     return deferred + [term], flops
@@ -655,6 +686,8 @@ def traverse_product(expression, stop_at=None, renamer=None, index_replacer=None
     """
     if renamer is None:
         renamer = make_renamer(make_rename_map())
+        # Reserve the free indices, so that the renamed sum indices differ from them.
+        renamer(expression.free_indices)
     if index_replacer is None:
         index_replacer = MemoizerArg(filtered_replace_indices)
 
