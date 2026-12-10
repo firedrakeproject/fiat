@@ -76,6 +76,26 @@ def test_Kronecker_property_tets(element_degree):
     assert np.allclose(basis, np.eye(*basis.shape))
 
 
+@pytest.mark.parametrize("face", range(4))
+def test_face_bubbles_tets(face):
+    """
+    The cubic element on tetrahedra contains the cubic face bubble times
+    the barycentric coordinates of the face vertices.
+    """
+    element = KMV(Te, 3)
+    verts = Te.get_topology()[2][face]
+
+    def f(pts):
+        bary = Te.compute_barycentric_coordinates(pts)[:, verts]
+        return bary.prod(axis=1) * bary.T
+
+    qr = create_quadrature(Te, 3, scheme="KMV")
+    pts = make_quadrature(Te, 6).get_points()
+    (basis,) = element.tabulate(0, pts).values()
+    result = f(qr.get_points()) @ basis
+    assert np.allclose(result, f(pts))
+
+
 @pytest.mark.parametrize("degree", [2, 3, 4])
 def test_edge_degree(degree):
     """Verify that the outer edges of a degree KMV element

@@ -6,9 +6,11 @@ from functools import singledispatch
 from itertools import product
 from sys import intern
 
+import numpy
+
 from gem.node import Memoizer, MemoizerArg, traversal
 from gem.gem import (Node, Conditional, Delta, IndexSum, Zero, Product, Sum,
-                     Indexed, ListTensor, one, MathFunction)
+                     Indexed, ListTensor, VariableIndex, one, MathFunction)
 from gem.optimise import (delta_elimination, filtered_replace_indices, replace_unit_vectors,
                           remove_componenttensors, sum_factorise,
                           traverse_product, traverse_sum, unroll_indexsum,
@@ -113,6 +115,11 @@ class MonomialSum(object):
         result = MonomialSum()
         for monomials in product(*args):
             renamer = make_renamer(rename_map)
+            # Reserve the free indices of each monomial, so that the
+            # renamed sum indices of the other monomials differ from them.
+            free = dict.fromkeys(i for s, a, r in monomials for factor in (*a, r)
+                                 for i in factor.free_indices if i not in s)
+            renamer(free)
             sum_indices = []
             atomics = []
             rest = one
@@ -160,6 +167,33 @@ def _cancel_deltas(sum_indices, atomics, rest_factors, index_replacer):
             factors[len(atomics):])
 
 
+def select_entries(expression):
+    r"""Write an indexed ListTensor as a sum over its entries.
+
+    .. math::
+        [x_0, \dots, x_{n-1}]_i = \sum_{k=0}^{n-1} \delta_{ik} x_k
+
+    Each summand is the product of one entry with the Deltas that select
+    it.  The Deltas let argument factorisation break up a ListTensor
+    whose entries depend on the arguments in different ways, for example
+    through different component selectors.
+
+    Parameters
+    ----------
+    expression : gem.gem.Indexed
+        A ListTensor indexed by its multiindex.
+
+    Returns
+    -------
+    list
+        The nonzero summands.
+    """
+    tensor, = expression.children
+    summands = (Product(Delta(expression.multiindex, zeta), tensor.array[zeta])
+                for zeta in numpy.ndindex(tensor.shape))
+    return [summand for summand in summands if not isinstance(summand, Zero)]
+
+
 @singledispatch
 def _collect_monomials(expression, self):
     """Refactorises an expression into a sum-of-products form, using
@@ -199,7 +233,14 @@ def _collect_monomials(expression, self):
     # Phase 2: Attempt to break up compound terms into summands
     sums = []
     for expr in compounds:
-        summands = traverse_sum(expr, stop_at=stop_at)
+        # Split only the ListTensors indexed by free indices, because
+        # IndexSum-Delta cancellation cannot eliminate the Delta of a
+        # VariableIndex, such as the facet number.
+        if (isinstance(expr, Indexed) and isinstance(expr.children[0], ListTensor)
+                and not any(isinstance(i, VariableIndex) for i in expr.multiindex)):
+            summands = select_entries(expr)
+        else:
+            summands = traverse_sum(expr, stop_at=stop_at)
         if len(summands) <= 1 and not isinstance(expr, (Conditional, MathFunction)):
             # Compound term is not an addition, avoid infinite
             # recursion and fail gracefully raising an exception.
@@ -214,7 +255,8 @@ def _collect_monomials(expression, self):
     result = MonomialSum()
     for s, a, r in MonomialSum.product(*sums, rename_map=self.rename_map):
         renamer = make_renamer(self.rename_map)
-        renamer(common_indices)  # update current_set
+        # Reserve the free indices too, so that the renamed sum indices differ from them.
+        renamer((*expression.free_indices, *common_indices))
         s_, applier = renamer(s)
 
         all_indices = common_indices + s_
@@ -228,19 +270,15 @@ def _collect_monomials(expression, self):
         atomic_indices = {index for atomic in atomics
                           for index in atomic.free_indices}
 
-        # All free indices that appear in the other terms
-        other_indices = {index for factor in rest_factors
-                         for index in factor.free_indices}
-
         # Sum indices that appear in atomic terms
         # (will go to the result :py:class:`Monomial`)
         sum_indices = tuple(index for index in all_indices
                             if index in atomic_indices)
 
-        # Sum indices that appear in the other terms alone
-        # (can factorise them over atomic terms immediately)
+        # Sum out the other indices immediately.  This includes the indices
+        # on which no factor depends after Delta cancellation.
         rest_indices = tuple(index for index in all_indices
-                             if index in other_indices - atomic_indices)
+                             if index not in atomic_indices)
 
         # Not really sum factorisation, but rather just an optimised
         # way of building a product.
