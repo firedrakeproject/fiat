@@ -136,14 +136,14 @@ def replace_indices_indexed(node, self, subst):
             if all(isinstance(i, Integral) for i in multiindex):
                 # All indices fixed
                 sub = child.array[multiindex]
-                child = Literal(sub) if isinstance(child, Constant) else sub
+                child = Literal(sub, dtype=child.dtype) if isinstance(child, Constant) else sub
                 multiindex = ()
 
             elif any(isinstance(i, Integral) for i in multiindex):
                 # Some indices fixed
                 slices = tuple(i if isinstance(i, Integral) else slice(None) for i in multiindex)
                 sub = child.array[slices]
-                child = Literal(sub) if isinstance(child, Constant) else ListTensor(sub)
+                child = Literal(sub, dtype=child.dtype) if isinstance(child, Constant) else ListTensor(sub)
                 multiindex = tuple(i for i in multiindex if not isinstance(i, Integral))
 
         if multiindex == node.multiindex and child == node.children[0]:
@@ -193,7 +193,7 @@ def replace_indices_indexsum(node, self, subst):
     # multiplies the sum by its extent.
     active = tuple(i for i in indices if i in summand.free_indices)
     extent = prod(i.extent for i in indices if i not in summand.free_indices)
-    return Product(Literal(extent), IndexSum(summand, active))
+    return Product(Literal(extent, dtype=summand.dtype), IndexSum(summand, active))
 
 
 def filtered_replace_indices(node, self, subst):

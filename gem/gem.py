@@ -23,7 +23,6 @@ from numbers import Integral, Number
 import numpy
 from numpy import asarray
 
-import gem.config
 from gem.node import Node as NodeBase, traversal
 
 from FIAT.orientation_utils import Orientation as FIATOrientation
@@ -178,7 +177,10 @@ class Node(NodeBase, metaclass=NodeMeta):
 
     @staticmethod
     def inherit_dtype_from_children(children):
-        return numpy.result_type(*(c.dtype for c in children))
+        if any(c.dtype is None for c in children):
+            return None
+        else:
+            return numpy.result_type(*(c.dtype for c in children))
 
 
 class Terminal(Node):
@@ -249,14 +251,17 @@ class Zero(Constant):
     __front__ = ('shape',)
     __back__ = ('dtype',)
 
-    def __init__(self, shape=(), dtype=numpy.uint8):
+    def __init__(self, shape=(), dtype=None):
         self.shape = shape
         self._dtype = dtype
 
     @property
     def value(self):
         assert not self.shape
-        return numpy.array(0, dtype=self.dtype).item()
+        if self.dtype:
+            return numpy.array(0, dtype=self.dtype).item()
+        else:
+            return 0.0
 
 
 class Identity(Constant):
@@ -266,7 +271,7 @@ class Identity(Constant):
     __front__ = ('dim',)
     __back__ = ('dtype',)
 
-    def __init__(self, dim, dtype=numpy.uint8):
+    def __init__(self, dim, dtype=None):
         self.dim = dim
         self._dtype = dtype
 
@@ -284,12 +289,16 @@ class Literal(Constant):
 
     __slots__ = ('array',)
     __front__ = ('array',)
+    __back__ = ('dtype',)
 
-    def __new__(cls, array):
+    def __new__(cls, array, dtype=None):
         return super(Literal, cls).__new__(cls)
 
-    def __init__(self, array):
-        self.array = asarray(array)
+    def __init__(self, array, dtype=None):
+        array = asarray(array)
+        if dtype is not None:
+            array = array.astype(dtype)
+        self.array = array
 
     @property
     def _dtype(self):
@@ -321,8 +330,9 @@ class Literal(Constant):
 class Tensor(Terminal):
     __slots__ = ('name', 'shape')
     __front__ = ('name', 'shape')
+    __back__ = ("dtype",)
 
-    def __init__(self, name, shape, dtype=gem.config.default_tensor_dtype):
+    def __init__(self, name, shape, dtype=None):
         self.name = name
         self.shape = shape
         self._dtype = dtype
@@ -603,8 +613,9 @@ class Index(IndexBase):
     __slots__ = ('name', 'extent', 'count')
 
     def __init__(self, name=None, extent=None):
-        if name is not None:
-            assert isinstance(name, str)
+        if name is not None and not isinstance(name, str):
+            raise TypeError("Index name must be a string")
+
         self.name = name
         Index._count += 1
         self.count = Index._count
@@ -618,14 +629,10 @@ class Index(IndexBase):
             raise ValueError("Inconsistent index extents!")
 
     def __str__(self):
-        if self.name is None:
-            return "i_%d" % self.count
-        return self.name
+        return f"i_{self.count}" if self.name is None else self.name
 
     def __repr__(self):
-        if self.name is None:
-            return "Index(%r)" % self.count
-        return "Index(%r)" % self.name
+        return f"Index({self.count})" if self.name is None else f"Index({self.name})"
 
     def __lt__(self, other):
         # Allow sorting of free indices in Python 3
