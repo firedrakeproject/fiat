@@ -23,6 +23,7 @@ from numbers import Integral, Number
 import numpy
 from numpy import asarray
 
+import gem.config
 from gem.node import Node as NodeBase, traversal
 
 from FIAT.orientation_utils import Orientation as FIATOrientation
@@ -177,12 +178,7 @@ class Node(NodeBase, metaclass=NodeMeta):
 
     @staticmethod
     def inherit_dtype_from_children(children):
-        if any(c.dtype is None for c in children):
-            # Set dtype = None will let _assign_dtype()
-            # assign the default dtype for this node later.
-            return
-        else:
-            return numpy.result_type(*(c.dtype for c in children))
+        return numpy.result_type(*(c.dtype for c in children))
 
 
 class Terminal(Node):
@@ -253,14 +249,14 @@ class Zero(Constant):
     __front__ = ('shape',)
     __back__ = ('dtype',)
 
-    def __init__(self, shape=(), dtype=None):
+    def __init__(self, shape=(), dtype=numpy.uint8):
         self.shape = shape
         self._dtype = dtype
 
     @property
     def value(self):
         assert not self.shape
-        return numpy.array(0, dtype=self.dtype or float).item()
+        return numpy.array(0, dtype=self.dtype).item()
 
 
 class Identity(Constant):
@@ -270,7 +266,7 @@ class Identity(Constant):
     __front__ = ('dim',)
     __back__ = ('dtype',)
 
-    def __init__(self, dim, dtype=None):
+    def __init__(self, dim, dtype=numpy.uint8):
         self.dim = dim
         self._dtype = dtype
 
@@ -288,23 +284,16 @@ class Literal(Constant):
 
     __slots__ = ('array',)
     __front__ = ('array',)
-    __back__ = ('dtype',)
 
-    def __new__(cls, array, dtype=None):
+    def __new__(cls, array):
         return super(Literal, cls).__new__(cls)
 
-    def __init__(self, array, dtype=None):
-        array = asarray(array)
-        if dtype is None:
-            # Assume float or complex.
-            try:
-                self.array = array.astype(float, casting="safe")
-            except TypeError:
-                self.array = array.astype(complex)
-        else:
-            # Can be int, etc.
-            self.array = array.astype(dtype)
-        self._dtype = self.array.dtype
+    def __init__(self, array):
+        self.array = asarray(array)
+
+    @property
+    def _dtype(self):
+        return self.array.dtype
 
     def is_equal(self, other):
         if type(self) is not type(other):
@@ -319,7 +308,7 @@ class Literal(Constant):
     @property
     def value(self):
         assert self.shape == ()
-        return self.array.dtype.type(self.array)
+        return self.array.item()
 
     @property
     def shape(self):
@@ -332,9 +321,8 @@ class Literal(Constant):
 class Tensor(Terminal):
     __slots__ = ('name', 'shape')
     __front__ = ('name', 'shape')
-    __back__ = ('dtype',)
 
-    def __init__(self, name, shape, dtype=None):
+    def __init__(self, name, shape, dtype=gem.config.default_tensor_dtype):
         self.name = name
         self.shape = shape
         self._dtype = dtype
@@ -615,6 +603,8 @@ class Index(IndexBase):
     __slots__ = ('name', 'extent', 'count')
 
     def __init__(self, name=None, extent=None):
+        if name is not None:
+            assert isinstance(name, str)
         self.name = name
         Index._count += 1
         self.count = Index._count
@@ -943,6 +933,11 @@ class IndexSum(Scalar):
 
         return self
 
+    @property
+    def summand(self):
+        s, = self.children
+        return s
+
 
 class ListTensor(Node):
     __slots__ = ('array',)
@@ -1062,7 +1057,7 @@ class Delta(Scalar, Terminal):
     __front__ = ('i', 'j')
     __back__ = ('dtype',)
 
-    def __new__(cls, i, j, dtype=None):
+    def __new__(cls, i, j, dtype=numpy.uint8):
         if isinstance(i, tuple) and isinstance(j, tuple):
             # Handle multiindices
             return Product(*map(Delta, i, j, repeat(dtype)))

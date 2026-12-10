@@ -48,7 +48,7 @@ def pprint(expression_dags, context=global_context):
     refcount = collect_refcount(expression_dags)
 
     def force(node):
-        if isinstance(node, gem.Variable):
+        if isinstance(node, gem.Tensor):
             return False
         if node.shape:
             return True
@@ -120,7 +120,7 @@ def _to_str_literal(node, ctx, prec):
         return "%g" % node.value
 
 
-@_to_str.register(gem.Variable)
+@_to_str.register(gem.Tensor)
 def _to_str_variable(node, ctx, prec):
     return node.name
 
