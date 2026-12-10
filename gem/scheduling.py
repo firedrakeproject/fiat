@@ -121,6 +121,8 @@ def handle(ops, depends_on, push, decref, node):
     if isinstance(node, gem.Variable):
         # Declared in the kernel header
         pass
+    elif isinstance(node, gem.Index):
+        pass
     elif isinstance(node, gem.Constant):
         # Constant literals inlined, unless tensor-valued
         if node.shape:

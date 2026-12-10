@@ -37,7 +37,7 @@ __all__ = ['Node', 'Identity', 'Literal', 'Zero', 'Failure',
            'IndexSum', 'ListTensor', 'Concatenate', 'Delta', 'OrientationVariableIndex',
            'index_sum', 'partial_indexed', 'reshape', 'view',
            'indices', 'as_gem', 'FlexiblyIndexed',
-           'Inverse', 'Solve', 'extract_type', 'uint_type', 'Piecewise', 'IndexBase', 'Gather']
+           'Inverse', 'Solve', 'extract_type', 'uint_type', 'Piecewise', 'IndexBase', 'Gather', 'Operator']
 
 
 uint_type = numpy.dtype(numpy.uintc)
@@ -247,6 +247,9 @@ class Constant(Terminal):
     """
     free_indices = ()
 
+    def index_ordering(self):
+        return ()
+
 
 
 class Zero(Constant):
@@ -369,6 +372,9 @@ class Operator(Scalar):
     @cached_property
     def free_indices(self):
         return unique(chain.from_iterable(c.free_indices for c in self.children))
+
+    def index_ordering(self):
+        return unique(chain.from_iterable(c.index_ordering() for c in self.children))
 
 
 class Sum(Operator):
@@ -553,6 +559,9 @@ class MathFunction(Scalar):
     def free_indices(self):
         return unique(chain.from_iterable(c.free_indices for c in self.children))
 
+    def index_ordering(self):
+        return unique(chain.from_iterable(c.index_ordering() for c in self.children))
+
     def __str__(self) -> str:
         return f"{self.name}({', '.join(map(str, self.children))})"
 
@@ -668,8 +677,10 @@ class Index(IndexBase):
         self.count = IndexBase._count
         self.extent = extent
 
-        # might need to look in extent
         self.free_indices = (self,)
+
+    def index_ordering(self):
+        return self.extent.index_ordering()
 
     def set_extent(self, value):
         # Set extent, check for consistency
@@ -839,6 +850,7 @@ class Indexed(AbstractIndexed):
         #     breakpoint()
         return self # at final end of function
 
+    # todo: rename loop_indices or some such
     def index_ordering(self):
         """Running indices in the order of indexing in this node."""
         free_indices = []
@@ -848,6 +860,16 @@ class Indexed(AbstractIndexed):
             elif isinstance(i, VariableIndex):
                 free_indices.extend(i.expression.free_indices)
         return tuple(free_indices)
+
+    # @property
+    # def loop_indices(self):
+    #     idxs = []
+    #     for idx in self.multiindex:
+    #         if isinstance(idx, Index):
+    #             idxs.append(idx)
+    #         elif isinstance(idx, VariableIndex):
+    #             idxs.extend(i.expression._indices)
+    #     return tuple(free_indices)
 
     @property
     def aggregate(self):

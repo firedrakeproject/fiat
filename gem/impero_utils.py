@@ -13,6 +13,9 @@ from gem.node import traversal, collect_refcount
 from gem import gem, impero as imp, optimise, scheduling
 
 
+from gem.replace import replace as replace_gem
+
+
 # ImperoC is named tuple for C code generation.
 #
 # Attributes:
@@ -20,12 +23,25 @@ from gem import gem, impero as imp, optimise, scheduling
 #     temporaries - List of GEM expressions which have assigned temporaries
 #     declare     - Where to declare temporaries to get correct C code
 #     indices     - Indices for declarations and referencing values
-ImperoC = collections.namedtuple('ImperoC', ['tree', 'temporaries', 'declare', 'indices'])
+# ImperoC = collections.namedtuple('ImperoC', ['tree', 'temporaries', 'declare', 'indices'])
+ImperoC = collections.namedtuple('ImperoC', ['tree'])
 
 
 class NoopError(Exception):
     """No operations in the kernel."""
     pass
+
+
+@singledispatch
+def replace(x, replace_map):
+    raise TypeError
+
+
+@replace.register(imp.Assignment)
+def _(a, replace_map):
+    lhs = replace_gem(a.assignee, replace_map)
+    rhs = replace_gem(a.expression, replace_map)
+    return imp.Assignment(lhs, rhs, a.mode)
 
 
 def preprocess_gem(expressions, replace_delta=True, remove_componenttensors=True):
@@ -178,13 +194,15 @@ def compile_gem_new(assignments, prefix_ordering, remove_zeros=False):
     tree = make_loop_tree(ops, get_indices)
 
     # Collect temporaries
-    temporaries = collect_temporaries(tree)
+    # temporaries = collect_temporaries(tree)
 
     # Determine declarations
-    declare, indices = place_declarations(tree, temporaries, get_indices)
+    # unused?
+    # declare, indices = place_declarations(tree, temporaries, get_indices)
 
     # Prepare ImperoC (Impero AST + other data for code generation)
-    return ImperoC(tree, temporaries, declare, indices)
+    # return ImperoC(tree, temporaries, declare, indices)
+    return ImperoC(tree)
 
 
 # This was lifted from an LLM. It should be possible to use existing queue and refcount
@@ -278,8 +296,36 @@ def inline_temporaries(expressions, ops):
             if child in candidates and set(child.free_indices) < set(node.free_indices):
                 candidates.remove(child)
 
-    # Filter out candidates
-    return [op for op in ops if not (isinstance(op, imp.Evaluate) and op.expression in candidates)]
+    # ...
+    def getsize(i):
+        if isinstance(i.extent, int):
+            return i.extent
+        else:
+            try:
+                return i.extent.value
+            except AttributeError:
+                raise RuntimeError
+
+    temporary_replace_map = {}
+    for i, expr in enumerate(candidates):
+        try:
+            shape = tuple(getsize(ix) for ix in expr.index_ordering())
+        except RuntimeError:
+            continue
+        tmp = gem.Variable(f"eval_{i}", shape, dtype=expr.dtype)
+        temporary_replace_map[expr] = tmp[expr.index_ordering()]
+
+    new_ops = []
+    for op in ops:
+        if isinstance(op, imp.Evaluate):
+            try:
+                new_op = imp.Assignment(temporary_replace_map[op.expression], op.expression, "write")
+            except KeyError:
+                continue
+        else:
+            new_op = replace(op, temporary_replace_map)
+        new_ops.append(new_op)
+    return new_ops
 
 
 def collect_temporaries(tree):
@@ -320,6 +366,7 @@ def make_loop_tree(ops, get_indices, level=0):
     return imp.Block(statements)
 
 
+# UNUSED!
 def place_declarations(tree, temporaries, get_indices):
     """Determines where and how to declare temporaries for an Impero AST.
 

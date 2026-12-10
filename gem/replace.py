@@ -6,11 +6,51 @@ import gem.node
 
 
 
+@functools.singledispatch
 def replace(expr, replace_map):
-    raise NotImplementedError
-    for node in gem.node.traversal([expr]):
-        print(node)
-    breakpoint()
+    raise TypeError
+
+
+@replace.register(gem.Index)
+@replace.register(gem.Literal)
+def _(i, rm):
+    return i
+
+
+@replace.register(gem.VariableIndex)
+def _(ii, replace_map):
+    expr = replace(ii.expression, replace_map)
+    return ii.reconstruct(expr)
+
+
+@replace.register(gem.MathFunction)
+def _(mf, rm):
+    ch = tuple(replace(i, rm) for i in mf.children)
+    return mf.reconstruct(*ch)
+
+
+@replace.register(gem.Indexed)
+def _(node, replace_map):
+    try:
+        # breakpoint()
+        return replace_map[node]
+    except KeyError:
+        ii = tuple(replace(i, replace_map) for i in node.multiindex)
+        return gem.Indexed(node.aggregate, ii)
+
+
+
+@replace.register(gem.Operator)
+def _(node, replace_map):
+    # breakpoint()
+    try:
+        # breakpoint()
+        return replace_map[node]
+    except KeyError:
+        ch = (replace(c, replace_map) for c in node.children)
+        return node.reconstruct(*ch)
+    else:
+        breakpoint()
 
 
 # replace_by_name?
