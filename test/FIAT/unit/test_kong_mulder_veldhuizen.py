@@ -3,12 +3,10 @@ import math
 import numpy as np
 import pytest
 
-from FIAT.reference_element import UFCInterval, UFCTriangle, UFCTetrahedron, UFCQuadrilateral
+from FIAT.reference_element import UFCInterval, UFCTriangle, UFCTetrahedron
 from FIAT import create_quadrature, make_quadrature, polynomial_set
 from FIAT.kong_mulder_veldhuizen import KongMulderVeldhuizen as KMV
-from FIAT.kong_mulder_veldhuizen import barycentric_monomial_span, KongMulderVeldhuizenSpace
-from FIAT.lagrange import Lagrange
-from FIAT.macro import AlfeldSplit, IsoSplit, PowellSabinSplit
+from FIAT.kong_mulder_veldhuizen import KongMulderVeldhuizenSpace
 from FIAT.quadrature_schemes import simplex_barycentric_orbit
 
 I = UFCInterval()
@@ -169,12 +167,6 @@ def test_simplex_barycentric_orbit(barycentric: tuple, expected_size: int) -> No
     assert tuple(barycentric) in orbit
 
 
-def complete_degree(cell, degree: int) -> list[tuple]:
-    """Orbit representatives of all barycentric monomials of a given degree."""
-    sd = cell.get_spatial_dimension()
-    return sorted({tuple(sorted(alpha)) for alpha in polynomial_set.mis(sd + 1, degree)})
-
-
 def span_dimension(cell, *poly_sets) -> int:
     """Dimension of the joint span of polynomial sets, from their values."""
     sd = cell.get_spatial_dimension()
@@ -182,70 +174,6 @@ def span_dimension(cell, *poly_sets) -> int:
     Q = create_quadrature(cell, 2 * degree)
     values = np.vstack([P.tabulate(Q.get_points())[(0,) * sd] for P in poly_sets])
     return np.linalg.matrix_rank(values * np.sqrt(Q.get_weights()), tol=1e-10)
-
-
-@pytest.mark.parametrize("cell", [I, T, Te])
-@pytest.mark.parametrize("degree", range(6))
-def test_barycentric_monomial_span_complete_degree(cell, degree: int) -> None:
-    """The orbits of all degree-k barycentric monomials span P_k."""
-    span = barycentric_monomial_span(cell, complete_degree(cell, degree))
-    Pk = polynomial_set.ONPolynomialSet(cell, degree)
-    assert len(span) == len(Pk) == span_dimension(cell, span, Pk)
-
-
-@pytest.mark.parametrize("cell", [I, T, Te])
-def test_barycentric_monomial_span_contains_orbits(cell) -> None:
-    """Every monomial in the orbits, including bubble products, lies in the span."""
-    sd = cell.get_spatial_dimension()
-    representatives = [(1,) * (sd + 1), (2,) * (sd + 1), (2, 1) + (0,) * (sd - 1)]
-    span = barycentric_monomial_span(cell, representatives)
-    alphas = [alpha for rep in representatives for alpha in simplex_barycentric_orbit(rep)]
-    assert span.get_embedded_degree() == 2 * (sd + 1)
-    assert len(span) <= len(alphas)
-
-    Q = create_quadrature(cell, 2 * span.get_embedded_degree())
-    pts = Q.get_points()
-    basis = span.tabulate(pts)[(0,) * sd]
-    bary = cell.compute_barycentric_coordinates(pts)
-    monomials = np.array([np.prod(bary ** np.array(alpha), axis=1) for alpha in alphas])
-    coefficients, *_ = np.linalg.lstsq(basis.T, monomials.T)
-    assert np.allclose(np.dot(coefficients.T, basis), monomials)
-
-
-def test_barycentric_monomial_span_ml4n65() -> None:
-    """P4 plus the enrichment of the 65-node degree-4 mass-lumped tetrahedron.
-
-    Geevers, Mulder and van der Vegt, New higher-order mass-lumped
-    tetrahedral elements for wave propagation modelling, Table 3.
-    """
-    enrichment = [(2, 1, 1, 0), (2, 2, 1, 0), (2, 2, 2, 0),
-                  (2, 1, 1, 1), (2, 2, 1, 1), (2, 2, 2, 1), (2, 2, 2, 2)]
-    space = barycentric_monomial_span(Te, complete_degree(Te, 4) + enrichment)
-    P4 = polynomial_set.ONPolynomialSet(Te, 4)
-    assert space.get_embedded_degree() == 8
-    assert len(space) == 65 == span_dimension(Te, space, P4)
-
-
-@pytest.mark.parametrize("cell,exponents", [
-    (T, []),
-    (T, [(1, 1)]),
-    (T, [(1, -1, 2)]),
-    (UFCQuadrilateral(), [(1, 1)]),
-])
-def test_barycentric_monomial_span_invalid(cell, exponents: list) -> None:
-    with pytest.raises(ValueError):
-        barycentric_monomial_span(cell, exponents)
-
-
-@pytest.mark.parametrize("cell", [T, Te])
-@pytest.mark.parametrize("split", [AlfeldSplit, PowellSabinSplit, IsoSplit])
-@pytest.mark.parametrize("degree", [1, 2, 3])
-def test_barycentric_monomial_span_split(cell, split, degree: int) -> None:
-    """On a split simplex, the degree-k orbits span the continuous piecewise P_k."""
-    ref_el = split(cell)
-    span = barycentric_monomial_span(ref_el, complete_degree(ref_el, degree))
-    lagrange = Lagrange(ref_el, degree).get_nodal_basis()
-    assert len(span) == len(lagrange) == span_dimension(ref_el, span, lagrange)
 
 
 def test_kmv_space_ml4n65() -> None:

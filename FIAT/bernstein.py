@@ -9,12 +9,13 @@
 import math
 import numpy
 import scipy.linalg
+from itertools import permutations
 
 from FIAT.check_format_variant import parse_lagrange_variant
 from FIAT.expansions import ExpansionSet
 from FIAT.finite_element import CiarletElement
 from FIAT.lagrange import LagrangeDualSet
-from FIAT.polynomial_set import PolynomialSet, mis
+from FIAT.polynomial_set import PolynomialSet, mis, spanning_basis
 from FIAT.reference_element import multiindex_equal
 
 
@@ -106,6 +107,98 @@ class Bernstein(CiarletElement):
         dual = LagrangeDualSet(ref_el, degree, point_variant=point_variant, sort_entities=True)
         poly_set = BernsteinPolynomialSet(ref_el, degree, entity_ids=dual._macro_entity_ids)
         super().__init__(poly_set, dual, degree, formdegree=0, recombine_dual=True)
+
+
+class BarycentricMonomials:
+    r"""A set of barycentric monomials preserved by the simplex symmetries.
+
+    A monomial :math:`\lambda^\alpha = \prod_i \lambda_i^{\alpha_i}` is stored
+    as its exponents :math:`\alpha`, one per vertex of the simplex.  The
+    symmetries of the simplex permute the barycentric coordinates, so the set
+    holds every permutation of the exponents it receives.  The sum of two sets
+    holds the monomials of both, and the product of two sets holds the
+    products of their monomials.
+
+    :arg exponents: An iterable of exponent tuples.
+
+    :ivar exponents: The frozenset of exponent tuples, closed under permutation.
+    """
+
+    def __init__(self, exponents):
+        self.exponents = frozenset(perm for alpha in exponents for perm in permutations(alpha))
+
+    @property
+    def degree(self):
+        """The highest degree of the monomials, which is the embedded superdegree of their span."""
+        return max(sum(alpha) for alpha in self.exponents)
+
+    def __add__(self, other):
+        return BarycentricMonomials(self.exponents | other.exponents)
+
+    def __mul__(self, other):
+        products = []
+        for alpha in self.exponents:
+            for beta in other.exponents:
+                products.append(tuple(a + b for a, b in zip(alpha, beta)))
+        return BarycentricMonomials(products)
+
+    def __pow__(self, n):
+        result = self
+        for _ in range(n - 1):
+            result = result * self
+        return result
+
+    def span(self, ref_el):
+        """Return the span of the monomials on a simplex or simplicial complex.
+
+        A monomial lives on the entity spanned by the vertices with positive
+        exponents.  On a simplicial complex, the monomial takes the barycentric
+        coordinates of each cell that contains its entity, and it vanishes on
+        the other cells, so the span is continuous.  The basis is
+        expanded in the Bernstein polynomials of the highest monomial degree.
+        """
+        sd = ref_el.get_spatial_dimension()
+        num_cells = len(ref_el.get_topology()[sd])
+        degree = self.degree
+        local_alpha_ids = {alpha: i for i, alpha in enumerate(multiindex_equal(sd + 1, degree))}
+        # The positive exponents of a monomial are its exponents on its entity
+        betas = {tuple(a for a in alpha if a > 0) for alpha in self.exponents}
+
+        rows = []
+        if () in betas:
+            # The Bernstein coefficients of constants are all one
+            rows.append(numpy.ones((num_cells, len(local_alpha_ids))))
+        for m in sorted({sum(beta) for beta in betas}):
+            for (dim, entity, beta), local_support in _entity_support_mis(ref_el, m).items():
+                if beta not in betas:
+                    continue
+                # The monomial is a multiple of the Bernstein polynomial B_alpha of
+                # degree m, which we raise to the highest degree k as the sum of
+                # B_gamma with gamma = alpha + delta, |delta| = k - m.
+                row = numpy.zeros((num_cells, len(local_alpha_ids)))
+                for cell, alpha in local_support:
+                    for delta in multiindex_equal(sd + 1, degree - m):
+                        gamma = tuple(a + d for a, d in zip(alpha, delta))
+                        binomials = math.prod(math.comb(g, a) for g, a in zip(gamma, alpha))
+                        row[cell, local_alpha_ids[gamma]] = binomials / math.comb(degree, m)
+                rows.append(row)
+
+        coeffs = spanning_basis(numpy.array(rows).reshape(len(rows), -1))
+        return PolynomialSet(ref_el, degree, degree, BernsteinExpansionSet(ref_el), coeffs)
+
+
+def polynomials(sd, degree):
+    """Return the barycentric monomials of a given degree, which span the polynomials of that degree."""
+    return BarycentricMonomials(multiindex_equal(sd + 1, degree))
+
+
+def bubble(sd, dim):
+    """Return the bubbles of the entities of a given dimension.
+
+    The bubble of an entity is the product of the barycentric coordinates of
+    its vertices.
+    """
+    return BarycentricMonomials([(1,) * (dim + 1) + (0,) * (sd - dim)])
 
 
 def bernstein_db(points, ks, alpha=None):

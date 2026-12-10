@@ -23,12 +23,12 @@ import numpy
 import pytest
 
 from FIAT.reference_element import ufc_simplex
-from FIAT.bernstein import Bernstein, BernsteinPolynomialSet
+from FIAT.bernstein import Bernstein, BernsteinPolynomialSet, BarycentricMonomials, bubble, polynomials
 from FIAT.barycentric_interpolation import get_lagrange_points
 from FIAT.finite_element import CiarletElement
 from FIAT.hct import HCTDualSet, HsiehCloughTocher
 from FIAT.lagrange import Lagrange
-from FIAT.macro import AlfeldSplit, CkPolynomialSet, PowellSabinSplit, WorseyFarinSplit
+from FIAT.macro import AlfeldSplit, CkPolynomialSet, IsoSplit, PowellSabinSplit, WorseyFarinSplit
 from FIAT.quadrature_schemes import create_quadrature
 from FIAT.walkington import Walkington, WalkingtonDualSet
 
@@ -352,3 +352,54 @@ def test_bernstein_degree_zero_dict():
     ref_el = AlfeldSplit(ufc_simplex(2))
     order = {1: dict.fromkeys(ref_el.get_interior_facets(1), 1)}
     assert BernsteinPolynomialSet(ref_el, 0, order=order).get_num_members() == 1
+
+
+def test_barycentric_monomials_algebra():
+    face_bubble = bubble(3, 2)
+    cell_bubble = bubble(3, 3)
+    assert face_bubble.exponents == BarycentricMonomials([(1, 1, 1, 0)]).exponents
+    assert len(face_bubble.exponents) == 4
+    # The square holds the products of any two face bubbles
+    assert (face_bubble**2).exponents == (face_bubble * face_bubble).exponents
+    assert (face_bubble**2).exponents == BarycentricMonomials([(2, 2, 2, 0), (2, 2, 1, 1)]).exponents
+    assert (cell_bubble * face_bubble).exponents == BarycentricMonomials([(2, 2, 2, 1)]).exponents
+    assert len((face_bubble + cell_bubble).exponents) == 5
+    assert len(polynomials(3, 2).exponents) == math.comb(5, 3)
+
+
+@pytest.mark.parametrize("dim", (1, 2, 3))
+@pytest.mark.parametrize("degree", range(6))
+def test_barycentric_monomials_span_polynomials(dim, degree):
+    ref_el = ufc_simplex(dim)
+    span = polynomials(dim, degree).span(ref_el)
+    points = create_quadrature(ref_el, 2*degree).get_points()
+    values = span.tabulate(points)[(0,) * dim]
+    bernstein_values = BernsteinPolynomialSet(ref_el, degree).tabulate(points)[(0,) * dim]
+    assert rank(values) == len(values) == rank(bernstein_values) == rank(numpy.vstack([values, bernstein_values]))
+
+
+@pytest.mark.parametrize("split", (AlfeldSplit, PowellSabinSplit, IsoSplit))
+@pytest.mark.parametrize("dim", (2, 3))
+@pytest.mark.parametrize("degree", (1, 2, 3))
+def test_barycentric_monomials_span_split(split, dim, degree):
+    ref_el = split(ufc_simplex(dim))
+    span = polynomials(dim, degree).span(ref_el)
+    points = create_quadrature(ref_el, 2*degree).get_points()
+    values = span.tabulate(points)[(0,) * dim]
+    bernstein_values = BernsteinPolynomialSet(ref_el, degree).tabulate(points)[(0,) * dim]
+    assert rank(values) == len(values) == rank(bernstein_values) == rank(numpy.vstack([values, bernstein_values]))
+
+
+@pytest.mark.parametrize("dim", (2, 3))
+def test_barycentric_monomials_span_bubbles(dim):
+    ref_el = ufc_simplex(dim)
+    monomials = bubble(dim, dim)**2 + bubble(dim, 1) * polynomials(dim, 1)
+    span = monomials.span(ref_el)
+    assert span.get_embedded_degree() == 2 * (dim + 1)
+
+    points = create_quadrature(ref_el, 4 * (dim + 1)).get_points()
+    values = span.tabulate(points)[(0,) * dim]
+    bary = ref_el.compute_barycentric_coordinates(points)
+    alphas = sorted(monomials.exponents)
+    monomial_values = numpy.array([numpy.prod(bary ** numpy.array(alpha), axis=1) for alpha in alphas])
+    assert rank(values) == len(values) == rank(numpy.vstack([values, monomial_values]))
