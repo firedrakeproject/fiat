@@ -1,7 +1,7 @@
 import numpy
-from FIAT import (NodalEnrichedElement, RestrictedElement,
+from FIAT import (Bubble, FacetBubble, NodalEnrichedElement, RestrictedElement,
                   BernardiRaugel, GuzmanNeilanFirstKindH1,
-                  ufc_simplex)
+                  make_quadrature, ufc_simplex)
 
 
 def test_nodal_enriched_mismatching_expansion_set():
@@ -37,4 +37,22 @@ def test_nodal_enriched_mismatching_expansion_set():
 
     result = fe.tabulate(0, pts)[(0,)*sd]
     expected = GN.tabulate(0, pts)[(0,)*sd]
+    assert numpy.allclose(result, expected)
+
+
+def test_nodal_enriched_mixed_degree_bubbles():
+    sd = 3
+    ref_el = ufc_simplex(sd)
+
+    # Add face bubbles to interior bubbles of higher degree
+    FB = FacetBubble(ref_el, 4)
+    B = Bubble(ref_el, 5)
+    fe = NodalEnrichedElement(FB, B)
+
+    # Test that the interpolant of the face bubbles is exact
+    coeffs = FB.poly_set.get_coeffs()
+    V = numpy.dot(fe.dual.to_riesz(FB.poly_set), coeffs.T)
+    pts = make_quadrature(ref_el, 6).get_points()
+    result = numpy.dot(V.T, fe.tabulate(0, pts)[(0,)*sd])
+    expected = FB.tabulate(0, pts)[(0,)*sd]
     assert numpy.allclose(result, expected)
