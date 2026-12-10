@@ -4,6 +4,7 @@ expressions."""
 from collections import Counter, OrderedDict, defaultdict
 from functools import lru_cache, singledispatch, partial
 from itertools import combinations, permutations, zip_longest
+from math import prod
 from numbers import Integral
 
 import numpy
@@ -176,6 +177,32 @@ def replace_indices_flexiblyindexed(node, self, subst):
         return FlexiblyIndexed(child, dim2idxs)
 
 
+@replace_indices.register(IndexSum)
+def replace_indices_indexsum(node, self, subst):
+    targets = set()
+    for _, replacement in subst:
+        if isinstance(replacement, Index):
+            targets.add(replacement)
+        elif isinstance(replacement, VariableIndex):
+            targets.update(replacement.expression.free_indices)
+
+    # Rename each summed index that a replacement brings in as a free index,
+    # so that the sum does not capture it.
+    renames = {i: Index(extent=i.extent) for i in node.multiindex if i in targets}
+    indices = tuple(renames.get(i, i) for i in node.multiindex)
+    child, = node.children
+    summand = self(child, tuple(sorted((*subst, *renames.items()))))
+    if not renames and summand == child:
+        return node
+
+    # The replacement can remove a summed index from the summand, for
+    # example when it selects an entry of a ListTensor.  Each such index
+    # multiplies the sum by its extent.
+    active = tuple(i for i in indices if i in summand.free_indices)
+    extent = prod(i.extent for i in indices if i not in summand.free_indices)
+    return Product(Literal(extent, dtype=summand.dtype), IndexSum(summand, active))
+
+
 def filtered_replace_indices(node, self, subst):
     """Wrapper for :func:`replace_indices`.  At each call removes
     substitution rules that do not apply."""
@@ -280,6 +307,63 @@ def _selection_indices(multiindex, expressions):
     if all(set(e.free_indices).isdisjoint(multiindex) for e in expressions):
         return multiindex
     return tuple(Index(extent=index.extent) for index in multiindex)
+
+
+def factorise_list_tensors(expressions):
+    r"""Factor out the common factors of the entries of each ListTensor.
+
+    This rewrites :math:`[c x_0, \dots, c x_{n-1}]` as
+    :math:`c [x_0, \dots, x_{n-1}]`.  Zero entries are ignored.
+
+    For example, all derivatives of a basis function of a
+    TensorFiniteElement contain the same Delta.  After the rewrite, this
+    Delta is outside the ListTensor of derivatives, where IndexSum-Delta
+    cancellation can eliminate it.
+
+    Parameters
+    ----------
+    expressions : collections.abc.Iterable
+        The roots of a multi-root GEM expression DAG.
+
+    Returns
+    -------
+    list
+        The roots of an equivalent DAG.
+    """
+    index_replacer = MemoizerArg(filtered_replace_indices)
+
+    def factorise(node, self):
+        node = reuse_if_untouched(node, self)
+        if not isinstance(node, ListTensor):
+            return node
+        # Stop at each IndexSum to keep the sum factorisation of the entries.
+        shape = node.array.flat[0].shape
+        shape_indices = tuple(Index(extent=extent) for extent in shape)
+        entries = [traverse_product(index_replacer(Indexed(child, shape_indices), ()),
+                                    stop_at=lambda e: isinstance(e, IndexSum))[1]
+                   for child in node.array.flat]
+        nonzero = [factors for factors in entries if not any(isinstance(f, Zero) for f in factors)]
+        if not nonzero:
+            return node
+        common = [f for f in dict.fromkeys(nonzero[0]) if all(f in factors for factors in nonzero[1:])]
+        if not common:
+            return node
+
+        children = []
+        for factors in entries:
+            if factors in nonzero:
+                factors = list(factors)
+                for f in common:
+                    factors.remove(f)
+                children.append(ComponentTensor(Product(*factors), shape_indices))
+            else:
+                children.append(Zero(shape))
+        indices = tuple(Index(extent=extent) for extent in node.array.shape) + shape_indices
+        tensor = ListTensor(numpy.array(children).reshape(node.array.shape))
+        return ComponentTensor(Product(*common, Indexed(tensor, indices)), indices)
+
+    mapper = Memoizer(factorise)
+    return list(map(mapper, expressions))
 
 
 def _select_expression(expressions, index, cache):
@@ -555,9 +639,13 @@ def _contract(terms, sum_index):
     deferred = [t for t in terms if sum_index not in t.free_indices]
 
     # Optimise associativity
-    product, flops = associate(Product, contract)
-    term = IndexSum(product, (sum_index,))
-    flops += numpy.prod([i.extent for i in product.free_indices], dtype=int)
+    # If no term depends on sum_index, the sum multiplies the terms by its extent.
+    if contract:
+        product, flops = associate(Product, contract)
+        term = IndexSum(product, (sum_index,))
+        flops += numpy.prod([i.extent for i in product.free_indices], dtype=int)
+    else:
+        term, flops = Literal(sum_index.extent), 0
 
     # Replace the contracted terms with the result of the contraction.
     return deferred + [term], flops
@@ -844,6 +932,8 @@ def traverse_product(expression, stop_at=None, renamer=None, index_replacer=None
     """
     if renamer is None:
         renamer = make_renamer(make_rename_map())
+        # Reserve the free indices, so that the renamed sum indices differ from them.
+        renamer(expression.free_indices)
     if index_replacer is None:
         index_replacer = MemoizerArg(filtered_replace_indices)
 

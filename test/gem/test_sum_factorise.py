@@ -8,7 +8,7 @@ import gem
 from gem.interpreter import evaluate
 from gem import cost, optimise
 from gem.node import traversal
-from gem.optimise import sum_factorise
+from gem.optimise import contraction as optimise_contraction, sum_factorise
 from gem.refactorise import (ATOMIC, COMPOUND, OTHER,
                              collect_monomials)
 
@@ -345,3 +345,41 @@ def test_cancel_indirect_delta_through_componenttensor():
     assert not any(isinstance(node, gem.Delta) for node in traversal((result,)))
     actual, expected = evaluate([result, expression])
     assert numpy.array_equal(actual.arr, expected.arr)
+
+
+def test_list_tensor_broadcast_reduction():
+    """A ListTensor entry that does not depend on a summed index is
+    multiplied by the extent of the index."""
+    i = gem.Index(extent=2)
+    j = gem.Index(extent=2)
+    k = gem.Index(extent=3)
+    a = gem.Literal([2, 3])
+    b = gem.Literal([7, 11, 13])
+    table = gem.ListTensor([a[j], b[k]])
+    expression = gem.IndexSum(table[i], (j, k))
+
+    expected, actual = evaluate([expression, optimise_contraction(expression)])
+    assert actual.fids == expected.fids
+    numpy.testing.assert_array_equal(actual.arr, expected.arr)
+
+
+def test_delta_substitution_under_sum():
+    """Delta cancellation must rename a sum index that the substitution
+    would otherwise capture."""
+    i, j = gem.indices(2)
+    table = gem.Literal([[1, 2], [8, 16]])
+    a = gem.Literal([2, 3])
+    expression = gem.IndexSum(gem.Delta(i, j) * (gem.IndexSum(table[i, j], (j,)) + a[i]), (i,))
+
+    expected, actual = evaluate([expression, optimise_contraction(expression)])
+    assert actual.fids == expected.fids
+    numpy.testing.assert_array_equal(actual.arr, expected.arr)
+
+
+def test_delta_trace():
+    """A sum over both indices of a Delta gives the extent of the indices."""
+    i, j = (gem.Index(extent=2) for _ in range(2))
+    expression = gem.IndexSum(gem.Delta(i, j), (i, j))
+
+    expected, actual = evaluate([expression, optimise_contraction(expression)])
+    numpy.testing.assert_array_equal(actual.arr, expected.arr)
