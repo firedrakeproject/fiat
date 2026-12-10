@@ -1578,18 +1578,19 @@ and Sherwin.  These are parametrized over a reference element so as
 to allow users to get coordinates that they want.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="FIAT.expansions.C0_basis">
-<span class="sig-prename descclassname"><span class="pre">FIAT.expansions.</span></span><span class="sig-name descname"><span class="pre">C0_basis</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">dim</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tabulations</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/expansions.html#C0_basis"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.expansions.C0_basis" title="Link to this definition">¶</a></dt>
-<dd><p>Modify a tabulation of a hierarchical basis to enforce C0-continuity.</p>
+<span class="sig-prename descclassname"><span class="pre">FIAT.expansions.</span></span><span class="sig-name descname"><span class="pre">C0_basis</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">top</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tabulations</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/expansions.html#C0_basis"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.expansions.C0_basis" title="Link to this definition">¶</a></dt>
+<dd><p>Modify a tabulation of an expansion set to enforce C0-continuity.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>dim</strong> – The spatial dimension of the simplex.</p></li>
+<li><p><strong>top</strong> – The topology of the simplex.</p></li>
 <li><p><strong>n</strong> – The polynomial degree.</p></li>
-<li><p><strong>tabulations</strong> – An iterable tabulations of the hierarchical basis.</p></li>
+<li><p><strong>tabulations</strong> – An iterable of tabulations of the expansion set in
+lexicographical order.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>A tuple of tabulations of the C0 basis.</p>
+<dd class="field-even"><p>A tuple of tabulations of the C0 basis in hierarchical order.</p>
 </dd>
 </dl>
 </dd></dl>
