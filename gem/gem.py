@@ -333,9 +333,7 @@ class Literal(Constant):
         return bool(self.value)
 
 
-class Variable(Terminal):
-    """Symbolic variable tensor"""
-
+class Tensor(Terminal):
     __slots__ = ('name', 'shape')
     __front__ = ('name', 'shape')
     __back__ = ('dtype',)
@@ -344,6 +342,14 @@ class Variable(Terminal):
         self.name = name
         self.shape = shape
         self._dtype = dtype
+
+
+class Variable(Tensor):
+    """Symbolic tensor that is a kernel argument."""
+
+
+class Temporary(Tensor):
+    """Symbolic tensor that only exists inside a kernel."""
 
 
 class Sum(Scalar):
@@ -826,6 +832,11 @@ class Indexed(Scalar):
 
         return self
 
+    @property
+    def aggregate(self):
+        agg, = self.children
+        return agg
+
     def index_ordering(self):
         """Running indices in the order of indexing in this node."""
         return tuple(chain.from_iterable(map(_index_ordering, self.multiindex)))
@@ -908,6 +919,11 @@ class FlexiblyIndexed(Scalar):
                 if isinstance(stride, Node):
                     indirect_children.append(stride)
         self.indirect_children = tuple(indirect_children)
+
+    @property
+    def variable(self):
+        var, = self.children
+        return var
 
     def index_ordering(self):
         """Running indices in the order of indexing in this node."""

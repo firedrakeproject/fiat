@@ -288,15 +288,17 @@ def dubiner_recurrence(dim: int,
     return results
 
 
-def C0_basis(dim, n, tabulations):
-    """Modify a tabulation of a hierarchical basis to enforce C0-continuity.
+def C0_basis(top, n, tabulations):
+    """Modify a tabulation of an expansion set to enforce C0-continuity.
 
-    :arg dim: The spatial dimension of the simplex.
+    :arg top: The topology of the simplex.
     :arg n: The polynomial degree.
-    :arg tabulations: An iterable tabulations of the hierarchical basis.
+    :arg tabulations: An iterable of tabulations of the expansion set in
+        lexicographical order.
 
-    :returns: A tuple of tabulations of the C0 basis.
+    :returns: A tuple of tabulations of the C0 basis in hierarchical order.
     """
+    dim = max(top)
     idx = (lambda p: p, morton_index2, morton_index3)[dim-1]
     # Recover facet bubbles
     for phi in tabulations:
@@ -315,30 +317,22 @@ def C0_basis(dim, n, tabulations):
                 phi[icur] -= phi[idx(0, 1, i-1)]
                 phi[icur] -= phi[idx(1, 0, i-1)]
 
-    # Reorder by dimension and entity on the reference simplex
-    dofs = list(range(dim+1))
-    if dim == 1:
-        dofs.extend(range(2, n+1))
-    elif dim == 2:
-        dofs.extend(idx(1, i-1) for i in range(2, n+1))
-        dofs.extend(idx(0, i) for i in range(2, n+1))
-        dofs.extend(idx(i, 0) for i in range(2, n+1))
-
-        dofs.extend(idx(i, j) for j in range(1, n+1) for i in range(2, n-j+1))
-    else:
-        dofs.extend(idx(0, 1, i-1) for i in range(2, n+1))
-        dofs.extend(idx(1, 0, i-1) for i in range(2, n+1))
-        dofs.extend(idx(1, i-1, 0) for i in range(2, n+1))
-        dofs.extend(idx(0, 0, i) for i in range(2, n+1))
-        dofs.extend(idx(0, i, 0) for i in range(2, n+1))
-        dofs.extend(idx(i, 0, 0) for i in range(2, n+1))
-
-        dofs.extend(idx(1, i-1, j) for j in range(1, n+1) for i in range(2, n-j+1))
-        dofs.extend(idx(0, i, j) for j in range(1, n+1) for i in range(2, n-j+1))
-        dofs.extend(idx(i, 0, j) for j in range(1, n+1) for i in range(2, n-j+1))
-        dofs.extend(idx(i, j, 0) for j in range(1, n+1) for i in range(2, n-j+1))
-
-        dofs.extend(idx(i, j, k) for k in range(1, n+1) for j in range(1, n-k+1) for i in range(2, n-j-k+1))
+    # Order the basis by entity, and hierarchically by degree on each entity.
+    # Number the vertex functions first
+    dofs = list(top[0])
+    for entity_dim in range(1, min(dim, n-1) + 1):
+        # Barycentric multi-indices of the entity bubbles added at each degree
+        betas = [(1, *beta) for k in range(entity_dim+1, n+1)
+                 for beta in reference_element.multiindex_equal(entity_dim, k-1, imin=1)]
+        for entity in sorted(top[entity_dim]):
+            verts = list(top[entity_dim][entity])
+            for beta in betas:
+                alpha = numpy.zeros(dim+1, dtype=int)
+                alpha[verts] = beta
+                # The hierarchical index has no component for vertex 0,
+                # so the next vertex takes its exponent
+                alpha[verts[1]] += alpha[0]
+                dofs.append(idx(*alpha[1:]))
 
     return tuple(phi[dofs] for phi in tabulations)
 
@@ -383,14 +377,16 @@ class ExpansionSet(object):
         self.variant = variant
         sd = ref_el.get_spatial_dimension()
         top = ref_el.get_topology()
-        base_ref_el = reference_element.default_simplex(sd)
-        base_verts = base_ref_el.get_vertices()
+        # Map the UFC simplex onto [-1, 1]
+        self.base_ref_el = reference_element.ufc_simplex(sd)
+        self.base_ref_el.vertices = tuple(tuple(2*x - 1 for x in v) for v in self.base_ref_el.get_vertices())
+        base_verts = self.base_ref_el.get_vertices()
 
         self.affine_mappings = [reference_element.make_affine_mapping(
                                 ref_el.get_vertices_of_subcomplex(top[sd][cell]),
                                 base_verts) for cell in top[sd]]
         if scale is None:
-            scale = math.sqrt(1.0 / base_ref_el.volume())
+            scale = math.sqrt(1.0 / self.base_ref_el.volume())
         self.scale = scale
         self.variant = variant
         self.continuity = "C0" if variant == "bubble" else None
@@ -450,7 +446,7 @@ class ExpansionSet(object):
         phi = dubiner_recurrence(sd, n, lorder, ref_pts, Jinv,
                                  scale, variant=self.variant)
         if self.continuity == "C0":
-            phi = C0_basis(sd, n, phi)
+            phi = C0_basis(self.base_ref_el.get_topology(), n, phi)
 
         # Pack linearly independent components into a dictionary
         result = {}
@@ -765,8 +761,8 @@ class DuffyExpansionSet(ExpansionSet):
         rows = [idx(*i) for i in lattice]
         M = scipy.sparse.csr_array((numpy.ones(len(rows)), (rows, range(len(rows)))))
         if self.continuity == "C0":
-            # C0_basis returns the members as rows of combinations of the hierarchical basis
-            R, = C0_basis(sd, n, [scipy.sparse.eye(len(rows), format="lil")])
+            # C0_basis returns the members, in hierarchical order, as rows of combinations of the expansion set
+            R, = C0_basis(self.base_ref_el.get_topology(), n, [scipy.sparse.eye(len(rows), format="lil")])
             M = scipy.sparse.csr_array(R) @ M
         return M
 
