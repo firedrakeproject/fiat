@@ -410,3 +410,17 @@ def test_unit_vectors_preserve_jagged_bounds():
     unit = gem.Literal([0., 0., 1.])
     factors = [unit[i], unit[j]]
     assert gem.optimise.replace_unit_vectors((i, j), factors) == factors
+
+
+def test_factorise_list_tensors_preserves_value():
+    i = gem.Index(extent=3)
+    k = gem.Index(extent=2)
+    c = gem.Indexed(gem.Literal([2.0, 3.0]), (k,))
+    x = gem.Variable("x", (2,))
+    table = gem.ListTensor([c * x[0], gem.Zero(), c * x[1]])
+    expression = gem.Indexed(table, (i,))
+    factorised, = gem.optimise.factorise_list_tensors([expression])
+
+    bindings = {x: numpy.array([5.0, 7.0])}
+    expected, actual = evaluate([expression, factorised], bindings=bindings)
+    numpy.testing.assert_array_equal(actual.broadcast(expected.fids), expected.arr)
