@@ -188,7 +188,10 @@ class BarycentricMonomials:
 
 
 def polynomials(sd, degree):
-    """Return the barycentric monomials of a given degree, which span the polynomials of that degree."""
+    """Return the barycentric monomials spanning the polynomials of a given degree.
+
+    A negative degree gives an empty set of monomials.
+    """
     return BarycentricMonomials(multiindex_equal(sd + 1, degree))
 
 

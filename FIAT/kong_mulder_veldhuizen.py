@@ -11,7 +11,8 @@ from FIAT.bernstein import bubble, polynomials
 from FIAT.check_format_variant import parse_lagrange_variant
 from FIAT.quadrature_schemes import create_quadrature
 from FIAT.reference_element import LINE, TRIANGLE, TETRAHEDRON
-from functools import partial
+from functools import partial, reduce
+from operator import add
 
 
 def KongMulderVeldhuizenMonomials(sd, degree):
@@ -23,35 +24,19 @@ def KongMulderVeldhuizenMonomials(sd, degree):
     """
     P = partial(polynomials, sd)
     if sd == 1:
-        spaces = {degree: P(degree)}
-    elif sd == 2:
-        # Chin-Joe-Kong, Mulder and Van Veldhuizen; Mulder
-        cell_bubble = bubble(sd, 2)
-        spaces = {
-            1: P(1),
-            2: P(2) + cell_bubble,
-            3: P(3) + cell_bubble * P(1),
-            4: P(4) + cell_bubble * P(2),
-            5: P(5) + cell_bubble * P(4),
-            6: P(6) + cell_bubble * P(5),
-        }
-    elif sd == 3:
-        # Geevers, Mulder and Van der Vegt, Tables 1, 2 and 3
-        face_bubble = bubble(sd, 2)
-        cell_bubble = bubble(sd, 3)
-        spaces = {
-            1: P(1),
-            2: P(2) + face_bubble + cell_bubble,
-            3: P(3) + face_bubble * P(1) + cell_bubble * P(1),
-            4: (P(4) + face_bubble * P(2) + cell_bubble * P(2)
-                + face_bubble**2 + cell_bubble * face_bubble + cell_bubble**2),
-        }
-    else:
-        spaces = {}
+        return P(degree)
 
-    if degree not in spaces:
+    max_degree = 6 if sd == 2 else 4
+    if not (sd in (2, 3) and 0 < degree <= max_degree):
         raise ValueError(f"KMV degree {degree} is not available in {sd} dimensions.")
-    return spaces[degree]
+
+    shift = 1 if degree > 4 else 2
+
+    bubbles = reduce(add, (bubble(sd, sd - codim) for codim in range(sd - 1)))
+    space = P(degree) + bubbles * P(degree - shift)
+    if sd == 3 and degree == 4:
+        space += bubbles**2
+    return space
 
 
 def KongMulderVeldhuizenSpace(ref_el, degree):
