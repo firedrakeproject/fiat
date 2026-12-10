@@ -394,11 +394,7 @@
 
 
 
-<div class="viewcode-block" id="Variable">
-<a class="viewcode-back" href="../../gem.html#gem.gem.Variable">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">Variable</span><span class="p">(</span><span class="n">Terminal</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Symbolic variable tensor"""</span>
-
+<span class="k">class</span><span class="w"> </span><span class="nc">Tensor</span><span class="p">(</span><span class="n">Terminal</span><span class="p">):</span>
     <span class="vm">__slots__</span> <span class="o">=</span> <span class="p">(</span><span class="s1">'name'</span><span class="p">,</span> <span class="s1">'shape'</span><span class="p">)</span>
     <span class="n">__front__</span> <span class="o">=</span> <span class="p">(</span><span class="s1">'name'</span><span class="p">,</span> <span class="s1">'shape'</span><span class="p">)</span>
     <span class="n">__back__</span> <span class="o">=</span> <span class="p">(</span><span class="s1">'dtype'</span><span class="p">,)</span>
@@ -406,8 +402,18 @@
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">shape</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="n">name</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">shape</span> <span class="o">=</span> <span class="n">shape</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_dtype</span> <span class="o">=</span> <span class="n">dtype</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_dtype</span> <span class="o">=</span> <span class="n">dtype</span>
 
+
+<div class="viewcode-block" id="Variable">
+<a class="viewcode-back" href="../../gem.html#gem.gem.Variable">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">Variable</span><span class="p">(</span><span class="n">Tensor</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Symbolic tensor that is a kernel argument."""</span></div>
+
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Temporary</span><span class="p">(</span><span class="n">Tensor</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Symbolic tensor that only exists inside a kernel."""</span>
 
 
 <div class="viewcode-block" id="Sum">
@@ -865,6 +871,11 @@
 
         <span class="k">return</span> <span class="bp">self</span>
 
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">aggregate</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">agg</span><span class="p">,</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">children</span>
+        <span class="k">return</span> <span class="n">agg</span>
+
 <div class="viewcode-block" id="Indexed.index_ordering">
 <a class="viewcode-back" href="../../gem.html#gem.gem.Indexed.index_ordering">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">index_ordering</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -959,6 +970,11 @@
                 <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">stride</span><span class="p">,</span> <span class="n">Node</span><span class="p">):</span>
                     <span class="n">indirect_children</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">stride</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">indirect_children</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">indirect_children</span><span class="p">)</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">variable</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">var</span><span class="p">,</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">children</span>
+        <span class="k">return</span> <span class="n">var</span>
 
 <div class="viewcode-block" id="FlexiblyIndexed.index_ordering">
 <a class="viewcode-back" href="../../gem.html#gem.gem.FlexiblyIndexed.index_ordering">[docs]</a>

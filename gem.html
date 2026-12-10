@@ -356,6 +356,11 @@ reshapes (splitting dimensions only).</p>
 <span class="sig-name descname"><span class="pre">indirect_children</span></span><a class="headerlink" href="#gem.gem.FlexiblyIndexed.indirect_children" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="gem.gem.FlexiblyIndexed.variable">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">variable</span></span><a class="headerlink" href="#gem.gem.FlexiblyIndexed.variable" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
 </dd></dl>
 
 <dl class="py class">
@@ -438,6 +443,11 @@ reshapes (splitting dimensions only).</p>
 <dt class="sig sig-object py" id="gem.gem.Indexed">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.gem.</span></span><span class="sig-name descname"><span class="pre">Indexed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/gem.html#Indexed"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.gem.Indexed" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Scalar</span></code></p>
+<dl class="py property">
+<dt class="sig sig-object py" id="gem.gem.Indexed.aggregate">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">aggregate</span></span><a class="headerlink" href="#gem.gem.Indexed.aggregate" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
 <dl class="py attribute">
 <dt class="sig sig-object py" id="gem.gem.Indexed.children">
 <span class="sig-name descname"><span class="pre">children</span></span><a class="headerlink" href="#gem.gem.Indexed.children" title="Link to this definition">¶</a></dt>
@@ -769,8 +779,8 @@ is not supported (indices are not <cite>Node</cite>).</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="gem.gem.Variable">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.gem.</span></span><span class="sig-name descname"><span class="pre">Variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/gem.html#Variable"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.gem.Variable" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Terminal</span></code></p>
-<p>Symbolic variable tensor</p>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Tensor</span></code></p>
+<p>Symbolic tensor that is a kernel argument.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="gem.gem.Variable.name">
 <span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#gem.gem.Variable.name" title="Link to this definition">¶</a></dt>
@@ -1992,6 +2002,7 @@ is split along its own Concatenate nodes rather than sliced.</p>
 <li><a class="reference internal" href="#gem.gem.FlexiblyIndexed.dim2idxs"><code class="docutils literal notranslate"><span class="pre">FlexiblyIndexed.dim2idxs</span></code></a></li>
 <li><a class="reference internal" href="#gem.gem.FlexiblyIndexed.index_ordering"><code class="docutils literal notranslate"><span class="pre">FlexiblyIndexed.index_ordering()</span></code></a></li>
 <li><a class="reference internal" href="#gem.gem.FlexiblyIndexed.indirect_children"><code class="docutils literal notranslate"><span class="pre">FlexiblyIndexed.indirect_children</span></code></a></li>
+<li><a class="reference internal" href="#gem.gem.FlexiblyIndexed.variable"><code class="docutils literal notranslate"><span class="pre">FlexiblyIndexed.variable</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#gem.gem.FloorDiv"><code class="docutils literal notranslate"><span class="pre">FloorDiv</span></code></a><ul>
@@ -2017,6 +2028,7 @@ is split along its own Concatenate nodes rather than sliced.</p>
 </ul>
 </li>
 <li><a class="reference internal" href="#gem.gem.Indexed"><code class="docutils literal notranslate"><span class="pre">Indexed</span></code></a><ul>
+<li><a class="reference internal" href="#gem.gem.Indexed.aggregate"><code class="docutils literal notranslate"><span class="pre">Indexed.aggregate</span></code></a></li>
 <li><a class="reference internal" href="#gem.gem.Indexed.children"><code class="docutils literal notranslate"><span class="pre">Indexed.children</span></code></a></li>
 <li><a class="reference internal" href="#gem.gem.Indexed.index_ordering"><code class="docutils literal notranslate"><span class="pre">Indexed.index_ordering()</span></code></a></li>
 <li><a class="reference internal" href="#gem.gem.Indexed.indirect_children"><code class="docutils literal notranslate"><span class="pre">Indexed.indirect_children</span></code></a></li>
