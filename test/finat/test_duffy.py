@@ -31,7 +31,7 @@ def collapsed_point_set(sd):
 
 
 @pytest.mark.parametrize("element", [legendre, integrated_legendre, finat.Bernstein])
-@pytest.mark.parametrize("degree", [1, 4])
+@pytest.mark.parametrize("degree", [1, 4, 6])
 @pytest.mark.parametrize("sd", [1, 2, 3])
 def test_duffy_basis_evaluation(sd, degree, element):
     """Values, gradients and their contractions agree with the ordinary evaluation."""

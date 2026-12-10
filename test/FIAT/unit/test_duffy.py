@@ -23,7 +23,7 @@ def collapsed_points(cell, eta):
 
 
 @pytest.mark.parametrize("family", [None, "bubble", "dual", "bernstein"])
-@pytest.mark.parametrize("degree", [0, 1, 4])
+@pytest.mark.parametrize("degree", [0, 1, 4, 6])
 @pytest.mark.parametrize("cell", [ufc_simplex(1), ufc_simplex(2), ufc_simplex(3),
                                   default_simplex(2), default_simplex(3)])
 def test_duffy_reconstruction(cell: Simplex, degree: int, family: str | None) -> None:
@@ -81,10 +81,10 @@ def test_duffy_map_structure(sd):
 @pytest.mark.parametrize("element, width", [(Legendre, lambda sd: 1),
                                             (Bernstein, lambda sd: 1),
                                             (IntegratedLegendre, lambda sd: sd + 1)])
+@pytest.mark.parametrize("degree", [4, 6])
 @pytest.mark.parametrize("sd", [1, 2, 3])
-def test_duffy_element_map(sd, element, width):
+def test_duffy_element_map(sd, degree, element, width):
     """The lattice functions b map to the element basis as phi = C b, with C sparse."""
-    degree = 4
     cell = ufc_simplex(sd)
     fe = element(cell, degree)
     poly_set = fe.get_nodal_basis()
