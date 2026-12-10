@@ -33,7 +33,7 @@ __all__ = ['Node', 'Identity', 'Literal', 'Zero', 'Failure',
            'MathFunction', 'MinValue', 'MaxValue', 'Comparison',
            'LogicalNot', 'LogicalAnd', 'LogicalOr', 'Conditional',
            'Index', 'JaggedIndex', 'VariableIndex', 'Indexed', 'ComponentTensor',
-           'FlattenedTensor', 'IndexSum', 'ListTensor', 'Concatenate', 'Delta',
+           'IndexSum', 'ListTensor', 'Concatenate', 'Delta',
            'OrientationVariableIndex',
            'index_sum', 'partial_indexed', 'reshape', 'view',
            'indices', 'as_gem', 'sqrt', 'FlexiblyIndexed',
@@ -962,35 +962,6 @@ class ComponentTensor(Node):
         self.free_indices = unique(set(expression.free_indices) - set(multiindex))
 
         return self
-
-
-class FlattenedTensor(Node):
-    """Lexicographically flattened view of a jagged tensor.
-
-    Parameters
-    ----------
-    expression : Node
-        Scalar expression indexed by ``multiindex``.
-    multiindex : tuple of Index
-        Rectangular or jagged tensor axes, in flattening order.
-
-    """
-
-    __slots__ = ('children', 'multiindex', 'shape')
-    __back__ = ('multiindex',)
-
-    def __init__(self, expression, multiindex):
-        assert not expression.shape
-        multiindex = tuple(multiindex)
-        assert set(multiindex) <= set(expression.free_indices)
-        self.children = (expression,)
-        self.multiindex = multiindex
-        self.shape = (len(jagged_lattice(multiindex)),)
-        self.free_indices = unique(set(expression.free_indices) - set(multiindex))
-
-    def lattice_points(self):
-        """Return the in-bounds lattice multi-indices in flat order."""
-        return jagged_lattice(self.multiindex)
 
 
 def jagged_layout(multiindex):

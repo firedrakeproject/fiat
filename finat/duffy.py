@@ -1,96 +1,16 @@
 """Sum-factorised tabulation of simplicial elements on collapsed point sets."""
 
-from functools import cached_property
 
 import numpy
 import scipy.sparse
 
 import gem
-from gem.gem import one
-from gem.jagged import simplex_lattice_ranks
-from gem.optimise import remove_componenttensors
+from gem.gem import jagged_lattice, one
 
 from FIAT.bernstein import BernsteinExpansionSet
 from FIAT.expansions import DubinerLineExpansionSet, DuffyExpansionSet
 from FIAT.reference_element import ufc_simplex
-from finat.physically_mapped import MappedTabulation
 from finat.point_set import CollapsedTensorProductPointSet, PointSet, PointSingleton
-
-
-class LatticeTabulation(MappedTabulation):
-    r"""A flattened public tabulation with a known lattice basis.
-
-    Parameters
-    ----------
-    matrix : scipy.sparse.csr_array
-        The basis map :math:`C` in :math:`\phi = C b`, with rows in public
-        degree-of-freedom order and columns in lattice order.
-    lattice : tuple of gem.Index
-        The axes of the lattice in flattening order.
-    tables : dict
-        Scalar expressions with the lattice and point indices free, indexed
-        by derivative multi-index.
-    """
-
-    def __init__(self, matrix: scipy.sparse.csr_array, lattice: tuple[gem.Index, ...],
-                 tables: dict[tuple[int, ...], gem.Node]) -> None:
-        flattened = {alpha: gem.Zero((matrix.shape[1],)) if isinstance(table, gem.Zero)
-                     else gem.FlattenedTensor(table, lattice) for alpha, table in tables.items()}
-        super().__init__(basis_transformation(matrix), flattened)
-        self.matrix = matrix
-        self.lattice = lattice
-        self._tables = tables
-
-    def lattice_values(self, order: int, lattice: tuple[gem.Index, ...]) -> dict[tuple[int, ...], gem.Node]:
-        """Bind the scalar expressions for derivatives of one order.
-
-        Parameters
-        ----------
-        order : int
-            Total derivative order.
-        lattice : tuple of gem.Index
-            Indices in the same order as the tabulated lattice axes.
-
-        Returns
-        -------
-        dict
-            Scalar expressions with the lattice and point indices free,
-            indexed by derivative multi-index.
-        """
-        tables = {alpha: table for alpha, table in self._tables.items() if sum(alpha) == order}
-        substitution = tuple(zip(self.lattice, lattice))
-        return dict(zip(tables, remove_componenttensors(tables.values(), substitution)))
-
-    @cached_property
-    def _columns(self) -> tuple[numpy.ndarray, numpy.ndarray]:
-        return _sparse_rows(self.matrix.T.tocsr())
-
-    def lattice_dofs(self, lattice: tuple[gem.Index, ...]) -> tuple[gem.VariableIndex, gem.Node, tuple[gem.Index, ...]]:
-        r"""Bind the public degrees of freedom associated with each lattice point.
-
-        Parameters
-        ----------
-        lattice : tuple of gem.Index
-            Indices in the same order as the tabulated lattice axes.
-
-        Returns
-        -------
-        tuple
-            A public degree-of-freedom index, its coefficient in the lattice
-            column of the basis transformation, and any index enumerating the
-            entries in that column.
-        """
-        dofs, weights = self._columns
-        ranks = simplex_lattice_ranks(lattice)
-        if dofs.shape[1] == 1 and numpy.all(weights == 1):
-            index = gem.Indexed(gem.Literal(dofs[ranks, 0], dtype=gem.uint_type), lattice)
-            return gem.VariableIndex(index), one, ()
-
-        rank = gem.VariableIndex(gem.Indexed(gem.Literal(ranks, dtype=gem.uint_type), lattice))
-        entry = gem.Index(extent=dofs.shape[1])
-        index = gem.Indexed(gem.Literal(dofs, dtype=gem.uint_type), (rank, entry))
-        weight = gem.Indexed(gem.Literal(weights), (rank, entry))
-        return gem.VariableIndex(index), weight, (entry,)
 
 
 class DuffyElement:
@@ -125,7 +45,7 @@ class DuffyElement:
         return super().basis_evaluation(order, ps, entity=entity,
                                         coordinate_mapping=coordinate_mapping)
 
-    def duffy_evaluation(self, order: int, ps: CollapsedTensorProductPointSet) -> LatticeTabulation:
+    def duffy_evaluation(self, order, ps):
         """Return the sum-factorised tabulation on a collapsed point set.
 
         Parameters
@@ -177,8 +97,27 @@ class DuffyElement:
                 alpha = tuple(int(t == j) for t in range(sd))
                 tables[alpha] = sum((0.5 * A[k, j]) * g for k, g in enumerate(gradient))
 
+        # The basis is phi_r = sum_L C[r, L] b_L.  Each column of C has a few
+        # entries, so C[r, L] = sum_k w[L, k] Delta(r, dof[L, k]).
         C = scipy.sparse.csr_array(poly_set.get_coeffs()) @ expansion_set.get_duffy_map(n)
-        return LatticeTabulation(C, lattice, tables)
+        dofs, weights = _sparse_rows(C.T.tocsr())
+        points = tuple(jagged_lattice(lattice).T)
+        shape = tuple(index.extent for index in lattice) + dofs.shape[1:]
+        dof_table = numpy.zeros(shape, dtype=gem.uint_type)
+        dof_table[points] = dofs
+        k = gem.Index(extent=dofs.shape[1])
+        r = gem.Index(extent=C.shape[0])
+        dof = gem.VariableIndex(gem.Indexed(gem.Literal(dof_table, dtype=gem.uint_type), (*lattice, k)))
+        if numpy.all(weights == 1):
+            # The lattice functions vanish outside the lattice.
+            weight = one
+        else:
+            weight_table = numpy.zeros(shape)
+            weight_table[points] = weights
+            weight = gem.Indexed(gem.Literal(weight_table), (*lattice, k))
+        entry = gem.IndexSum(gem.Product(weight, gem.Delta(r, dof)), (k,))
+        return {alpha: gem.ComponentTensor(gem.IndexSum(gem.Product(entry, table), lattice), (r,))
+                for alpha, table in tables.items()}
 
 
 class _LatticeAxis:
@@ -289,40 +228,3 @@ def _sparse_rows(C: scipy.sparse.csr_array) -> tuple[numpy.ndarray, numpy.ndarra
         indices[row, :end-start] = C.indices[start:end]
         values[row, :end-start] = C.data[start:end]
     return indices, values
-
-
-def basis_transformation(C):
-    r"""Return the map from a tabulation of the lattice functions b to the basis :math:`\phi = C b`."""
-    C.sum_duplicates()
-    rows, columns = C.shape
-    r = gem.Index(extent=rows)
-    if rows == columns and C.nnz == rows and numpy.array_equal(C.indices, numpy.arange(rows)):
-        # A diagonal C scales each lattice function
-        diagonal = C.data
-        if numpy.all(diagonal == 1):
-            return lambda table: table
-
-        def transform(table):
-            if isinstance(table, gem.Zero):
-                return gem.Zero((rows, *table.shape[1:]))
-            tail = gem.indices(len(table.shape) - 1)
-            scaled = gem.Product(gem.Indexed(gem.Literal(diagonal), (r,)), gem.Indexed(table, (r, *tail)))
-            return gem.ComponentTensor(scaled, (r, *tail))
-        return transform
-
-    # Keep C as padded sparse rows, C[r, a] = sum_k values[r, k] Delta(columns[r, k], a),
-    # so that delta cancellation can move the rows into the output scatter and
-    # the lattice contractions stay sum-factorised.
-    indices, values = _sparse_rows(C)
-    k = gem.Index(extent=indices.shape[1])
-    a = gem.Index(extent=columns)
-    column = gem.VariableIndex(gem.Indexed(gem.Literal(indices, dtype=gem.uint_type), (r, k)))
-    entry = gem.IndexSum(gem.Product(gem.Indexed(gem.Literal(values), (r, k)), gem.Delta(column, a)), (k,))
-
-    def transform(table):
-        if isinstance(table, gem.Zero):
-            return gem.Zero((rows, *table.shape[1:]))
-        tail = gem.indices(len(table.shape) - 1)
-        mapped = gem.IndexSum(gem.Product(entry, gem.Indexed(table, (a, *tail))), (a,))
-        return gem.ComponentTensor(mapped, (r, *tail))
-    return transform

@@ -6,7 +6,6 @@ from gem.node import traversal
 from gem.interpreter import evaluate
 from gem.optimise import (
     cancel_indirect_deltas,
-    contraction,
     distribute_sum,
 )
 from gem.refactorise import (ATOMIC, COMPOUND, OTHER,
@@ -44,7 +43,7 @@ def test_compact_simplex_lattice_product():
     # A lattice filling its box gains nothing from a rank lookup.
     assert gem.compact_index_layout((p,)) == ((4,), (p,))
 
-    # Ranks agree with the order in which FlattenedTensor flattens.
+    # Ranks enumerate the lattice points in lexicographic order.
     ranks = gem.simplex_lattice_ranks((p, q))
     points = jagged_lattice((p, q))
     assert [int(ranks[tuple(point)]) for point in points] == list(range(10))
@@ -200,35 +199,6 @@ def test_delta_elimination_preserves_indirect_free_index():
     assert numpy.array_equal(actual.arr, values.array[entries])
 
 
-def test_unflatten_factorises_local_sum():
-    extent = 3
-    p = gem.JaggedIndex(extent=extent)
-    q = gem.JaggedIndex(extent=extent, parents=(p,))
-    ip, iq = gem.indices(2)
-    A = gem.Variable("A", (extent, 2))
-    B = gem.Variable("B", (extent, extent, 2))
-    C = gem.Variable("C", (extent, 2))
-    D = gem.Variable("D", (extent, extent, 2))
-    lattice = gem.Sum(
-        gem.Product(gem.Indexed(A, (p, ip)), gem.Indexed(B, (p, q, iq))),
-        gem.Product(gem.Indexed(C, (p, ip)), gem.Indexed(D, (p, q, iq))),
-    )
-    table = gem.FlattenedTensor(lattice, (p, q))
-
-    r = gem.Index(extent=6)
-    w = gem.Variable("w", (6,))
-    expression = gem.IndexSum(
-        gem.Product(gem.Indexed(table, (r,)), gem.Indexed(w, (r,))), (r,))
-    result = contraction(expression)
-
-    sums = [node for node in traversal((result,))
-            if isinstance(node, gem.IndexSum)]
-    assert sums
-    assert all(len(node.multiindex) == 1 for node in sums)
-    assert not any(isinstance(node, gem.FlattenedTensor)
-                   for node in traversal((result,)))
-
-
 def test_distribute_sum_preserves_rectangular_multiplicity():
     """Preserve rectangular contraction multiplicity after distribution."""
     indices = tuple(gem.Index(extent=2) for _ in range(2))
@@ -315,32 +285,6 @@ def test_product_of_sums_over_one_index():
     square = gem.IndexSum(gem.Product(first(gather), second(gather)), (k0, k1))
     result, = evaluate([square])
     assert numpy.isclose(result.arr, (1.0 + 2.0 + 3.0) ** 2)
-
-
-@pytest.mark.parametrize("extent", [2, 3, 4])
-def test_unflatten_contraction_preserves_multiplicity(extent):
-    p = gem.JaggedIndex(extent=extent)
-    q = gem.JaggedIndex(extent=extent, parents=(p,))
-    values = numpy.fromfunction(lambda i, j: i + j < extent, (extent, extent))
-    table = gem.FlattenedTensor(gem.Indexed(gem.Literal(values), (p, q)), (p, q))
-    i, k = gem.Index(extent=table.shape[0]), gem.Index(extent=2)
-    vector = gem.Indexed(gem.Literal([2., 3.]), (k,))
-    expression = gem.IndexSum(gem.Indexed(table, (i,)) + vector, (i, k))
-    actual, = evaluate([contraction(expression)])
-    assert actual.arr == 7 * table.shape[0]
-
-
-def test_unflatten_preserves_external_jagged_parent():
-    p = gem.JaggedIndex(extent=3)
-    q = gem.JaggedIndex(extent=3, parents=(p,))
-    triangle = gem.Literal(numpy.fromfunction(lambda i, j: i + j < 3, (3, 3)))
-    table = gem.FlattenedTensor(gem.Indexed(triangle, (p, q)), (p, q))
-    i, s = gem.Index(extent=6), gem.Index(extent=3)
-    k = gem.JaggedIndex(extent=3, parents=(s,))
-    b = gem.Indexed(triangle, (s, k))
-    expression = gem.IndexSum(gem.Indexed(table, (i,)) * b + b, (i, k))
-    actual, = evaluate([contraction(expression)])
-    assert numpy.array_equal(actual.arr, [36., 24., 12.])
 
 
 def test_distribute_sum_conditions_on_free_parent():
