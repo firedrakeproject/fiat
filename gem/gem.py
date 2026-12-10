@@ -1064,7 +1064,7 @@ class Delta(Scalar, Terminal):
     __front__ = ('i', 'j')
     __back__ = ('dtype',)
 
-    def __new__(cls, i, j, dtype=numpy.uint8):
+    def __new__(cls, i, j, dtype=None):
         if isinstance(i, tuple) and isinstance(j, tuple):
             # Handle multiindices
             return Product(*map(Delta, i, j, repeat(dtype)))
