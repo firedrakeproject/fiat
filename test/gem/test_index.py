@@ -75,6 +75,27 @@ def test_number_operand_takes_the_dtype_of_an_integer_node(build, dtype, expecte
     assert numpy.array_equal(result.arr, expected)
 
 
+def test_negation_of_an_untyped_node_uses_negative_one() -> None:
+    """Negating an untyped node multiplies it by floating-point negative one."""
+    x = gem.Variable("x", ())
+    assert -x == gem.Product(gem.Literal(-1.0), x)
+
+
+@pytest.mark.parametrize("dtype", [
+    None, numpy.dtype("float32"), numpy.dtype("float64"),
+    numpy.dtype("complex128"), gem.uint_type,
+])
+def test_negation_shares_negative_one_by_dtype(dtype: numpy.dtype | None) -> None:
+    """Reuse the same negative-one node for operands of the same dtype."""
+    x = gem.Variable("x", (), dtype=dtype)
+    y = gem.Variable("y", (), dtype=dtype)
+    neg_x = -x
+    neg_y = -y
+    assert isinstance(neg_x, gem.Product)
+    assert isinstance(neg_y, gem.Product)
+    assert neg_x.children[0] is neg_y.children[0]
+
+
 def test_literal_equality_compares_dtype():
     """Literals with equal entries and different dtypes are different nodes."""
     integers = gem.Literal(numpy.array([1, 2]), dtype=gem.uint_type)
