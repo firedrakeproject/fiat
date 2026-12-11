@@ -24,7 +24,7 @@ class DuffyElement:
 
     On a :class:`~.CollapsedTensorProductPointSet`, the element tabulates the
     lattice polynomials :math:`\phi` of its :class:`~FIAT.expansions.DuffyExpansionSet`
-    as sums of products of one-dimensional tables, and maps them to its basis
+    as sums of products of one-dimensional tabulations, and maps them to its basis
     :math:`\psi = C \phi` with a sparse matrix :math:`C`.
     """
 
@@ -94,16 +94,16 @@ class DuffyElement:
         else:
             value, gradient = _dubiner(axes, n, order, expansion_set)
 
-        tables = {(0,) * sd: value}
+        tabulations = {(0,) * sd: value}
         if order:
             # A maps the reference cell to FIAT's default simplex.
             # The collapsed coordinates parameterise the unit simplex.
             A, _ = expansion_set.affine_mappings[0]
             for j in range(sd):
                 alpha = tuple(int(t == j) for t in range(sd))
-                tables[alpha] = sum((0.5 * A[k, j]) * g for k, g in enumerate(gradient))
+                tabulations[alpha] = sum((0.5 * A[k, j]) * g for k, g in enumerate(gradient))
 
-        # Each lattice polynomial phi_L is a product of one-dimensional tables,
+        # Each lattice polynomial phi_L is a product of one-dimensional tabulations,
         # so the sum over L factorises.  The basis is psi_r = sum_L C[r, L] phi_L.
         # C is sparse: C[r, L] = sum_k w[L, k] Delta(r, dof[L, k]).
         C = scipy.sparse.csr_array(poly_set.get_coeffs()) @ expansion_set.get_duffy_map(n)
@@ -123,12 +123,12 @@ class DuffyElement:
             weight_table[points] = weights
             weight = gem.Indexed(gem.Literal(weight_table), (*lattice, k))
         entry = gem.IndexSum(gem.Product(weight, gem.Delta(r, dof)), (k,))
-        return {alpha: gem.ComponentTensor(gem.IndexSum(gem.Product(entry, table), lattice), (r,))
-                for alpha, table in tables.items()}
+        return {alpha: gem.ComponentTensor(gem.IndexSum(gem.Product(entry, tabulation), lattice), (r,))
+                for alpha, tabulation in tabulations.items()}
 
 
 class _CollapsedAxis:
-    """The tables of one collapsed coordinate.
+    """The tabulations of one collapsed coordinate.
 
     Its lattice index i has degree n - m, where m is the total degree on the
     preceding axes.
@@ -145,9 +145,9 @@ class _CollapsedAxis:
             m = gem.VariableIndex(gem.Literal(degrees, dtype=gem.uint_type)[parents])
         self.indices = (m, self.index, *(points.indices or (0,)))
 
-    def indexed(self, table: numpy.ndarray) -> gem.Node:
-        """Read table[m, i, point] on this axis."""
-        return gem.Literal(table)[self.indices]
+    def indexed(self, tabulation: numpy.ndarray) -> gem.Node:
+        """Read tabulation[m, i, point] on this axis."""
+        return gem.Literal(tabulation)[self.indices]
 
 
 def _bernstein(axes: list[_CollapsedAxis], n: int, order: int) -> tuple[gem.Node, list[gem.Node]]:
@@ -195,12 +195,12 @@ def _dubiner(axes: list[_CollapsedAxis], n: int, order: int, expansion: DuffyExp
 
     .. math:: \phi_{pq}(\eta) = h_p(\eta_0) (1-\eta_1)^p h^{(p)}_q(\eta_1).
 
-    In general, axis :math:`t` has the table :math:`(1-\eta_t)^m h^{(m)}_i(\eta_t)`,
+    In general, axis :math:`t` tabulates :math:`(1-\eta_t)^m h^{(m)}_i(\eta_t)`,
     where :math:`m` is the total degree on the preceding axes.  The chain rule
     through :math:`\eta` divides by :math:`T`, so the gradient instead
     differentiates Kirby's homogeneous :math:`H_i(x, T) = T^i h_i(x / T)` before
     the collapse, which removes one power of :math:`1-\eta` on the later axes.
-    The tables are polynomials, so there is no singularity at the collapsed vertex.
+    Each tabulated factor is a polynomial, so it has no singularity at the collapsed vertex.
     """
     ref_el = ufc_simplex(1)
     values, derivative, euler, reduced = [], [], [], []

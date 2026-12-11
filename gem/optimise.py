@@ -1398,7 +1398,7 @@ def contraction(expression):
             if estimate_cost((distributed,)) < estimate_cost((result,)):
                 result = distributed
         expanded = _contract_listtensor(expression)
-        # Expanding tables trades loops for scalar expressions. Limit both
+        # Expanding tabulations trades loops for scalar expressions. Limit both
         # storage and expression growth when reducing the arithmetic.
         old_cost, new_cost = estimate_cost((result,)), estimate_cost((expanded,))
         if all(new <= old for new, old in zip(new_cost, old_cost)):
@@ -1600,11 +1600,11 @@ def factorise_scalar_sums(expression):
 
 
 def _indirect_gathers(expression):
-    """Find the maps that an expression reads tables through.
+    """Find the maps that an expression reads tabulations through.
 
     :arg expression: the root of a scalar GEM expression
     :returns: an ordered mapping from each :class:`~.VariableIndex` that
-              indexes a table to the number of rows it selects from
+              indexes a tabulation to the number of rows it selects from
     """
     gathers = OrderedDict()
     for node in traversal((expression,)):
@@ -1617,17 +1617,17 @@ def _indirect_gathers(expression):
 
 
 def tabulate_indirect_contractions(expression):
-    """Evaluate a contraction one time for each row of its table.
+    """Evaluate a contraction one time for each row of its tabulation.
 
-    An expression can read a table through a map.  Each argument of the map
+    An expression can read a tabulation through a map.  Each argument of the map
     selects one row, and two arguments can select the same row.  A
-    contraction that reads the table through the map thus repeats work.
+    contraction that reads the tabulation through the map thus repeats work.
 
     This function evaluates the contraction for each row, then reads those
     results through the map.  The rewrite is correct only if the map does not
     change with the contracted indices, and no other part of the contraction
     uses the argument.  It is faster only when the gathers that share a
-    tabulation have more arguments between them than the table has rows.
+    tabulation have more arguments between them than the tabulation has rows.
 
     :arg expression: the root of a scalar GEM expression
     :returns: the expression with each such contraction evaluated one time
@@ -1662,8 +1662,8 @@ def tabulate_indirect_contractions(expression):
             row = row_indices.setdefault(nrows, Index(extent=nrows))
             per_row = MemoizerArg(rename)(body, (gather, row))
             if arguments.isdisjoint(per_row.free_indices):
-                table = ComponentTensor(IndexSum(per_row, node.multiindex), (row,))
-                candidates.setdefault(table, {})[node] = Indexed(table, (gather,))
+                tabulation = ComponentTensor(IndexSum(per_row, node.multiindex), (row,))
+                candidates.setdefault(tabulation, {})[node] = Indexed(tabulation, (gather,))
 
     for replacements in candidates.values():
         def replace(node, self):
