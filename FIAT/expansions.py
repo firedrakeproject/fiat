@@ -661,7 +661,7 @@ class ExpansionSet(object):
 
 
 class DubinerAxisExpansionSet(ExpansionSet):
-    r"""The Jacobi polynomials on one axis of the Dubiner expansion.
+    r"""The factors of the Dubiner expansion on one axis.
 
     On the unit interval, member :math:`i` is the normalized Jacobi
     polynomial :math:`h_i(2\eta-1)`. Its weights depend on the axis

@@ -181,7 +181,7 @@ def _bernstein(axes: list[_CollapsedAxis], n: int, order: int) -> tuple[gem.Node
 
 
 def _dubiner(axes: list[_CollapsedAxis], n: int, order: int, expansion: DuffyExpansionSet) -> tuple[gem.Node, list[gem.Node]]:
-    r"""Tabulate the Dubiner basis as products of Jacobi polynomials on the interval.
+    r"""Tabulate the Dubiner basis as products of its factors on each axis.
 
     On a triangle, the Dubiner polynomial is
 
@@ -201,8 +201,8 @@ def _dubiner(axes: list[_CollapsedAxis], n: int, order: int, expansion: DuffyExp
         # This is the Dubiner recurrence of the simplex, restricted to axis t.
         scale = expansion.get_scale(n) if t == 0 else 1.0
         for m in range(axis.num_rows):
-            jacobi = DubinerAxisExpansionSet(ref_el, t, m, expansion.variant, scale)
-            jet = jacobi.tabulate_jet(n - m, axis.points, order)
+            dubiner = DubinerAxisExpansionSet(ref_el, t, m, expansion.variant, scale)
+            jet = dubiner.tabulate_jet(n - m, axis.points, order)
             h[m, :n-m+1] = jet[0]
             if order:
                 dh[m, :n-m+1] = jet[1][..., 0]

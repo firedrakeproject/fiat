@@ -46,8 +46,8 @@ def test_duffy_reconstruction(cell: Simplex, degree: int, family: str | None) ->
             else:
                 x = eta[t]
                 scale = expansion.get_scale(degree) if t == 0 else 1
-                jacobi = DubinerAxisExpansionSet(interval, t, m, family, scale)
-                factor = (1-x)**m * jacobi.tabulate(degree-m, x[:, None])[i]
+                dubiner = DubinerAxisExpansionSet(interval, t, m, family, scale)
+                factor = (1-x)**m * dubiner.tabulate(degree-m, x[:, None])[i]
             factors.append(factor)
         if family == "bernstein":
             factors.reverse()
@@ -60,9 +60,9 @@ def test_duffy_reconstruction(cell: Simplex, degree: int, family: str | None) ->
 @pytest.mark.parametrize("variant", [None, "bubble", "dual"])
 @pytest.mark.parametrize("axis, m", [(0, 0), (1, 0), (1, 2), (2, 3)])
 def test_dubiner_axis_derivatives(axis: int, m: int, variant: str | None) -> None:
-    jacobi = DubinerAxisExpansionSet(ufc_simplex(1), axis, m, variant)
+    dubiner = DubinerAxisExpansionSet(ufc_simplex(1), axis, m, variant)
     x = numpy.linspace(0, 1, 5)
-    values, gradients = jacobi.tabulate_jet(4, x[:, None], order=1)
+    values, gradients = dubiner.tabulate_jet(4, x[:, None], order=1)
     for h, dh in zip(values, gradients[..., 0]):
         polynomial = numpy.polynomial.Polynomial.fit(x, h, deg=4)
         numpy.testing.assert_allclose(dh, polynomial.deriv()(x), atol=2e-12)
