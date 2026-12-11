@@ -7,7 +7,7 @@ import pytest
 import gem
 from gem.interpreter import evaluate
 from gem import cost, optimise
-from gem.node import traversal
+from gem.node import post_traversal, traversal
 from gem.optimise import contraction as optimise_contraction, sum_factorise
 from gem.refactorise import (ATOMIC, COMPOUND, OTHER,
                              collect_monomials)
@@ -242,6 +242,123 @@ def test_estimate_cost_counts_the_contraction():
     assert flops > 0
     assert storage >= largest > 0
     assert nodes > 0
+
+
+def test_common_factor_is_extracted_from_scalar_sum():
+    common = gem.Variable("common", ())
+    left = gem.Variable("left", ())
+    right = gem.Variable("right", ())
+    expression = gem.Sum(
+        gem.Product(common, left), gem.Product(common, right))
+
+    expression = optimise.factorise_scalar_sums(expression)
+
+    _, factors = optimise.traverse_product(expression)
+    assert common in factors
+    result, = evaluate([expression], {
+        common: numpy.asarray(2.0),
+        left: numpy.asarray(3.0),
+        right: numpy.asarray(4.0),
+    })
+    assert result.arr == 14
+
+
+def test_scalar_factorisation_leaves_indexed_sum_to_planner():
+    i = gem.Index(extent=3)
+    common = gem.Variable("common", ())
+    left = gem.Indexed(gem.Literal(numpy.arange(3.0)), (i,))
+    right = gem.Indexed(gem.Literal(numpy.arange(3.0, 6.0)), (i,))
+    expression = gem.Sum(
+        gem.Product(common, left), gem.Product(common, right))
+
+    assert optimise.factorise_scalar_sums(expression) is expression
+
+
+def test_contraction_plan_follows_the_callers_index_order():
+    """A plan depends only on the caller's ordering of the sum indices."""
+    def plan(reverse_creation):
+        if reverse_creation:
+            r = gem.Index(extent=4)
+            q = gem.Index(extent=4)
+        else:
+            q = gem.Index(extent=4)
+            r = gem.Index(extent=4)
+        # Both factors carry both indices, so the two reduce at the same
+        # subset and the tie decides their order within one IndexSum.
+        factors = [gem.Indexed(gem.Variable(name, (4, 4)), (q, r))
+                   for name in ("A", "B")]
+        expression = optimise.sum_factorise([q, r], factors)
+        role = {q: "q", r: "r"}
+        return [tuple(role[i] for i in node.multiindex)
+                for node in post_traversal((expression,))
+                if isinstance(node, gem.IndexSum)]
+
+    assert plan(False) == plan(True) == [("q", "r")]
+
+
+def test_gathers_sharing_a_table_tabulate_it_once():
+    """Several gathers of one table share a single tabulation.
+
+    A padded basis transformation reads one reference tabulation through a
+    map per padded column.  Each gather alone selects as many rows as it has
+    arguments, so on its own it saves nothing; together they repeat one
+    contraction once per column.
+    """
+    nrows, npoints, nwidth = 4, 3, 3
+    j = gem.Index(extent=nrows)
+    q = gem.Index(extent=npoints)
+    table = gem.Literal(numpy.arange(nrows * npoints, dtype=float)
+                        .reshape(nrows, npoints))
+    weights = gem.Literal(numpy.arange(1.0, npoints + 1))
+    columns = [gem.Literal(numpy.roll(numpy.arange(nrows), k),
+                           dtype=gem.uint_type)
+               for k in range(nwidth)]
+    terms = [gem.IndexSum(
+        gem.Product(
+            gem.Indexed(table,
+                        (gem.VariableIndex(gem.Indexed(column, (j,))), q)),
+            gem.Indexed(weights, (q,))), (q,))
+        for column in columns]
+    expression = optimise.make_sum(terms)
+
+    tabulated = optimise.tabulate_indirect_contractions(expression)
+
+    tensors = {node for node in traversal((tabulated,))
+               if isinstance(node, gem.ComponentTensor)}
+    assert len(tensors) == 1
+
+    contracted = table.array @ weights.array
+    expected = sum(contracted[numpy.roll(numpy.arange(nrows), k)]
+                   for k in range(nwidth))
+    result, = evaluate([gem.ComponentTensor(tabulated, (j,))])
+    assert numpy.allclose(result.arr, expected)
+
+
+@pytest.mark.parametrize("nrows,npoints,nargs", [(6, 3, 4), (4, 5, 3)])
+@pytest.mark.parametrize("distinct", ["tables", "weights", "neither"])
+def test_indirect_tabulation_costs_equivalent_bodies(nrows, npoints, nargs, distinct):
+    j, q = gem.Index(extent=nargs), gem.Index(extent=npoints)
+    tables = [gem.Literal(numpy.arange(nrows * npoints, dtype=float)
+                          .reshape(nrows, npoints) + offset)
+              for offset in (0, 1)]
+    weights = [gem.Literal(numpy.arange(1.0, npoints + 1) + offset)
+               for offset in (0, 1)]
+    terms = []
+    for number in range(2):
+        columns = gem.Literal(numpy.arange(nargs) + number, dtype=gem.uint_type)
+        row = gem.VariableIndex(gem.Indexed(columns, (j,)))
+        table = tables[number if distinct == "tables" else 0]
+        weight = weights[number if distinct == "weights" else 0]
+        terms.append(gem.IndexSum(
+            gem.Indexed(table, (row, q)) * gem.Indexed(weight, (q,)), (q,)))
+    expression = optimise.make_sum(terms)
+    optimized = optimise.tabulate_indirect_contractions(expression)
+    assert cost.estimate_cost((optimized,)) <= cost.estimate_cost((expression,))
+    if distinct == "neither":
+        assert cost.estimate_cost((optimized,))[0] < cost.estimate_cost((expression,))[0]
+    expected, actual = evaluate([gem.ComponentTensor(e, (j,))
+                                for e in (expression, optimized)])
+    assert numpy.allclose(actual.arr, expected.arr)
 
 
 def test_equal_cost_contraction_follows_axis_order():
