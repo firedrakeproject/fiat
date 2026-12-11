@@ -57,9 +57,9 @@ class DuffyElement:
 
         Returns
         -------
-        LatticeTabulation
-            A map from derivative multi-index to the public basis functions,
-            with access to the lattice functions and basis transformation.
+        dict
+            A map from derivative multi-index to a GEM expression with the
+            shape of the basis, as in :meth:`basis_evaluation`.
         """
         poly_set = self._element.get_nodal_basis()
         expansion_set = poly_set.get_expansion_set()
@@ -79,7 +79,7 @@ class DuffyElement:
         axes = []
         lattice = ()
         for factor in points:
-            axis = _LatticeAxis(n, lattice, factor)
+            axis = _CollapsedAxis(n, lattice, factor)
             axes.append(axis)
             lattice += (axis.index,)
 
@@ -97,8 +97,10 @@ class DuffyElement:
                 alpha = tuple(int(t == j) for t in range(sd))
                 tables[alpha] = sum((0.5 * A[k, j]) * g for k, g in enumerate(gradient))
 
-        # The basis is phi_r = sum_L C[r, L] b_L.  Each column of C has a few
-        # entries, so C[r, L] = sum_k w[L, k] Delta(r, dof[L, k]).
+        # Each lattice function b_L is a product of one-dimensional factors,
+        # one per collapsed axis, so the sum over the lattice multi-index L
+        # sum-factorises.  The basis is phi_r = sum_L C[r, L] b_L.  Each column
+        # of C has a few entries, so C[r, L] = sum_k w[L, k] Delta(r, dof[L, k]).
         C = scipy.sparse.csr_array(poly_set.get_coeffs()) @ expansion_set.get_duffy_map(n)
         dofs, weights = _sparse_rows(C.T.tocsr())
         points = tuple(jagged_lattice(lattice).T)
@@ -120,8 +122,9 @@ class DuffyElement:
                 for alpha, table in tables.items()}
 
 
-class _LatticeAxis:
-    """One basis index i, the total preceding degree m, and one point axis."""
+class _CollapsedAxis:
+    """One collapsed coordinate: its lattice index i, the total degree m of
+    the preceding lattice indices, and its points."""
 
     def __init__(self, n: int, parents: tuple[gem.Index, ...], points: PointSet | PointSingleton) -> None:
         self.index = gem.JaggedIndex(extent=n + 1, parents=parents)
@@ -139,20 +142,30 @@ class _LatticeAxis:
         return gem.Literal(table)[self.indices]
 
 
-def _bernstein(axes: list[_LatticeAxis], n: int, order: int) -> tuple[gem.Node, list[gem.Node]]:
-    r"""Tensorize the interval Bernstein basis, starting at the last coordinate.
+def _bernstein(axes: list[_CollapsedAxis], n: int, order: int) -> tuple[gem.Node, list[gem.Node]]:
+    r"""Tabulate the Bernstein basis as products of line Bernstein polynomials.
 
-    On a triangle with collapsed coordinates :math:`(u,v)` the product is
-    :math:`B_p^n(v) B_q^{n-p}(u)`. Lowering a barycentric exponent by one
-    selects an interval polynomial of one degree less on each preceding axis.
+    The collapsed coordinates :math:`\eta \in [0, 1]^d` give the barycentric
+    coordinates :math:`\lambda_{t+1} = \eta_t \prod_{u>t} (1 - \eta_u)`,
+    so the Bernstein polynomial factors as
+
+    .. math:: B^n_\alpha(\lambda) = \prod_{t=0}^{d-1} B^{n-m_t}_{\alpha_{t+1}}(\eta_t),
+              \quad m_t = \alpha_{t+2} + \cdots + \alpha_d,
+
+    with the line Bernstein polynomials :math:`B^k_i(\eta)`. The axes start
+    at the last coordinate. For example, on a triangle the product is
+    :math:`B^n_p(\eta_1) B^{n-p}_q(\eta_0)`. Every factor is a polynomial
+    in :math:`\eta`, so the tabulation is regular at the collapsed vertex.
+    Lowering a barycentric exponent by one selects a line polynomial of one
+    degree less on each preceding axis.
     """
-    interval = BernsteinExpansionSet(ufc_simplex(1))
+    line_bernstein = BernsteinExpansionSet(ufc_simplex(1))
     values, lower, shifted = [], [], []
     for axis in axes:
         B = numpy.zeros((axis.num_rows + order, n + 1, len(axis.points)),
                         dtype=numpy.result_type(axis.points, 1.0))
         for m in range(min(n + 1, len(B))):
-            B[m, :n-m+1] = interval.tabulate(n - m, axis.points)
+            B[m, :n-m+1] = line_bernstein.tabulate(n - m, axis.points)
         values.append(axis.indexed(B[:axis.num_rows]))
         if order:
             # B_i^(n-1-m) and B_(i-1)^(n-1-m), with out-of-range modes zero.
@@ -171,25 +184,37 @@ def _bernstein(axes: list[_LatticeAxis], n: int, order: int) -> tuple[gem.Node, 
     return gem.Product(*values), gradient
 
 
-def _dubiner(axes: list[_LatticeAxis], n: int, order: int, expansion: DuffyExpansionSet) -> tuple[gem.Node, list[gem.Node]]:
-    r"""Tensorize Kirby's homogeneous Jacobi factors on the collapsed grid.
+def _dubiner(axes: list[_CollapsedAxis], n: int, order: int, expansion: DuffyExpansionSet) -> tuple[gem.Node, list[gem.Node]]:
+    r"""Tabulate the Dubiner basis as products of line Jacobi polynomials.
 
-    Each factor :math:`T^i h_i(x_t/T)` contributes :math:`h_i(\eta_t)`
-    on axis :math:`t` and :math:`(1-\eta)^i` on every later axis. Thus
-    axis :math:`t` carries a total power :math:`m = i_0 + \cdots + i_{t-1}`.
-    For example, on a triangle the product is
-    :math:`h_p(u) (1-v)^p h_q^{(p)}(v)`.
+    On the unit simplex, the Dubiner polynomial with lattice index
+    :math:`(i_0, \dots, i_{d-1})` is the product of Kirby's homogeneous
+    factors :math:`T_t^{i_t} h_{i_t}(x_t / T_t)`, with
+    :math:`T_t = 1 - x_{t+1} - \cdots - x_{d-1}`. The collapsed coordinates
+    :math:`\eta \in [0, 1]^d` of :class:`~.CollapsedTensorProductPointSet`
+    satisfy :math:`x_t / T_t = \eta_t` and
+    :math:`T_t = \prod_{u>t} (1 - \eta_u)`, so factor :math:`t` contributes
+    :math:`h_{i_t}(\eta_t)` on axis :math:`t` and :math:`(1-\eta_u)^{i_t}` on
+    every later axis :math:`u`. Thus axis :math:`t` tabulates
+    :math:`(1-\eta_t)^{m_t} h_{i_t}(\eta_t)` with
+    :math:`m_t = i_0 + \cdots + i_{t-1}`, where the Jacobi weight of
+    :math:`h_{i_t}` also depends on :math:`m_t`. For example, on a triangle
+    the product is :math:`h_p(\eta_0) (1-\eta_1)^p h_q^{(p)}(\eta_1)`.
+    Every factor is a polynomial in :math:`\eta`, so the tabulation is
+    regular at the collapsed vertex.
     """
-    interval = ufc_simplex(1)
+    ref_el = ufc_simplex(1)
     values, derivative, euler, reduced = [], [], [], []
     for t, axis in enumerate(axes):
         eta = axis.points[:, 0]
         h = numpy.zeros((axis.num_rows, n + 1, len(eta)), dtype=numpy.result_type(eta, 1.0))
         if order:
             dh = numpy.zeros_like(h)
+        # The line expansion set runs the Dubiner recurrence of the simplex
+        # on axis t only, so h agrees with the factors of the simplex basis.
         scale = expansion.get_scale(n) if t == 0 else 1.0
         for m in range(axis.num_rows):
-            line = DubinerLineExpansionSet(interval, t, m, expansion.variant, scale)
+            line = DubinerLineExpansionSet(ref_el, t, m, expansion.variant, scale)
             jet = line.tabulate_jet(n - m, axis.points, order)
             h[m, :n-m+1] = jet[0]
             if order:
