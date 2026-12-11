@@ -7,52 +7,42 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 from FIAT import finite_element, functional, dual_set
+from FIAT.bernstein import bubble, polynomials
 from FIAT.check_format_variant import parse_lagrange_variant
-from FIAT.expansions import polynomial_entity_ids
-from FIAT.polynomial_set import ONPolynomialSet
 from FIAT.quadrature_schemes import create_quadrature
 from FIAT.reference_element import LINE, TRIANGLE, TETRAHEDRON
-import math
+from functools import partial, reduce
+from operator import add
 
 
-def bump(T, deg):
-    """Return a tuple with the degree raise for each codimension"""
-    sd = T.get_spatial_dimension()
-    if deg == 1 or sd == 1:
-        return ()
-    elif sd == 2:
-        if deg < 5:
-            return (1,)
-        elif deg == 5 or deg == 6:
-            return (2,)
-        else:
-            raise ValueError("Degree not supported")
-    elif sd == 3:
-        if deg < 4:
-            return (2, 1)
-        else:
-            raise ValueError("Degree not supported")
-    else:
-        raise ValueError("Dimension of element is not supported")
+def KongMulderVeldhuizenMonomials(sd, degree):
+    """Return the barycentric monomials of the KMV space of a given degree.
+
+    The space is made of the polynomials of a given degree enriched with
+    bubbles, as in the references.  The ``degree`` attribute of the result is
+    the embedded superdegree of the space.
+    """
+    P = partial(polynomials, sd)
+    if sd == 1:
+        return P(degree)
+
+    max_degree = 6 if sd == 2 else 4
+    if not (sd in (2, 3) and 0 < degree <= max_degree):
+        raise ValueError(f"KMV degree {degree} is not available in {sd} dimensions.")
+
+    shift = 1 if degree > 4 else 2
+
+    bubbles = reduce(add, (bubble(sd, sd - codim) for codim in range(sd - 1)))
+    space = P(degree) + bubbles * P(degree - shift)
+    if sd == 3 and degree == 4:
+        space += bubbles**2
+    return space
 
 
-def KongMulderVeldhuizenSpace(ref_el, deg):
+def KongMulderVeldhuizenSpace(ref_el, degree):
+    """Return the KMV space of a given degree on a reference simplex."""
     sd = ref_el.get_spatial_dimension()
-    degree = [deg] * (sd+1)
-    for codim, degree_raise in enumerate(bump(ref_el, deg)):
-        degree[sd-codim] += degree_raise
-
-    k = max(degree)
-    P = ONPolynomialSet(ref_el, k, variant="bubble")
-    U = P.get_expansion_set()
-    entity_ids = polynomial_entity_ids(ref_el, k, continuity=U.continuity)
-
-    ids = []
-    for dim in entity_ids:
-        num_bubbles = math.comb(degree[dim] - 1, dim)
-        for entity in entity_ids[dim]:
-            ids.extend(entity_ids[dim][entity][:num_bubbles])
-    return P.take(ids)
+    return KongMulderVeldhuizenMonomials(sd, degree).span(ref_el)
 
 
 class KongMulderVeldhuizenDualSet(dual_set.DualSet):
@@ -96,8 +86,8 @@ class KongMulderVeldhuizen(finite_element.CiarletElement):
             raise ValueError("KMV is only valid for simplices of dimension <= 3.")
         if degree > 6 and ref_el.shape == TRIANGLE:
             raise NotImplementedError("Only P < 7 for triangles are implemented.")
-        if degree > 3 and ref_el.shape == TETRAHEDRON:
-            raise NotImplementedError("Only P < 4 for tetrahedrals are implemented.")
+        if degree > 4 and ref_el.shape == TETRAHEDRON:
+            raise NotImplementedError("Only P < 5 for tetrahedra are implemented.")
         S = KongMulderVeldhuizenSpace(ref_el, degree)
 
         dual = KongMulderVeldhuizenDualSet(ref_el, degree)

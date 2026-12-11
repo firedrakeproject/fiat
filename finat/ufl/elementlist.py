@@ -21,6 +21,7 @@ import warnings
 
 from numpy import asarray
 
+from FIAT.kong_mulder_veldhuizen import KongMulderVeldhuizenMonomials
 from ufl.cell import Cell, TensorProductCell
 from ufl.sobolevspace import H1, H2, H3, L2, HCurl, HDiv, HDivDiv, HCurlDiv, HEin, HInf
 from ufl.utils.formatting import istr
@@ -96,7 +97,7 @@ register_element("Raviart-Thomas", "RT", 1, HDiv, "contravariant Piola", (1, Non
 register_element("Brezzi-Douglas-Fortin-Marini", "BDFM", 1, HDiv, "contravariant Piola", (1, None), simplices[1:])
 register_element("Crouzeix-Raviart", "CR", 0, L2, "identity", (1, None), simplices[1:])
 register_element("Discontinuous Raviart-Thomas", "DRT", 1, L2, "contravariant Piola", (1, None), simplices[1:])
-register_element("Kong-Mulder-Veldhuizen", "KMV", 0, H1, "identity", (1, None), simplices[1:])
+register_element("Kong-Mulder-Veldhuizen", "KMV", 0, H1, "identity", (1, None), simplices[:3])
 
 # Tensor elements
 register_element("Regge", "Regge", 2, HEin, "double covariant Piola", (0, None), simplices)
@@ -473,13 +474,8 @@ def canonical_element_description(family, cell, order, form_degree):
 
     embedded_degree = order
     if family == "Kong-Mulder-Veldhuizen":
-        if order == 1:
-            bump = 0
-        elif tdim == 2 and order < 5:
-            bump = 1
-        else:
-            bump = 2
-        embedded_degree += bump
+        if tdim is not None and order is not None:
+            embedded_degree = KongMulderVeldhuizenMonomials(tdim, order).degree
     elif family == "Mardal-Tai-Winther":
         embedded_degree = tdim + 1
     elif family == "Bernardi-Raugel" and order is not None:
