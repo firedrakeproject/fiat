@@ -97,10 +97,9 @@ class DuffyElement:
                 alpha = tuple(int(t == j) for t in range(sd))
                 tables[alpha] = sum((0.5 * A[k, j]) * g for k, g in enumerate(gradient))
 
-        # Each lattice function b_L is a product of one-dimensional factors,
-        # one per collapsed axis, so the sum over the lattice multi-index L
-        # sum-factorises.  The basis is phi_r = sum_L C[r, L] b_L.  Each column
-        # of C has a few entries, so C[r, L] = sum_k w[L, k] Delta(r, dof[L, k]).
+        # Each lattice function b_L is a product of one-dimensional tables,
+        # so the sum over L factorises.  The basis is phi_r = sum_L C[r, L] b_L.
+        # C is sparse: C[r, L] = sum_k w[L, k] Delta(r, dof[L, k]).
         C = scipy.sparse.csr_array(poly_set.get_coeffs()) @ expansion_set.get_duffy_map(n)
         dofs, weights = _sparse_rows(C.T.tocsr())
         points = tuple(jagged_lattice(lattice).T)
@@ -123,8 +122,11 @@ class DuffyElement:
 
 
 class _CollapsedAxis:
-    """One collapsed coordinate: its lattice index i, the total degree m of
-    the preceding lattice indices, and its points."""
+    """The tables of one collapsed coordinate.
+
+    Its lattice index i has degree n - m, where m is the total degree on the
+    preceding axes.
+    """
 
     def __init__(self, n: int, parents: tuple[gem.Index, ...], points: PointSet | PointSingleton) -> None:
         self.index = gem.JaggedIndex(extent=n + 1, parents=parents)
@@ -145,19 +147,13 @@ class _CollapsedAxis:
 def _bernstein(axes: list[_CollapsedAxis], n: int, order: int) -> tuple[gem.Node, list[gem.Node]]:
     r"""Tabulate the Bernstein basis as products of line Bernstein polynomials.
 
-    The collapsed coordinates :math:`\eta \in [0, 1]^d` give the barycentric
-    coordinates :math:`\lambda_{t+1} = \eta_t \prod_{u>t} (1 - \eta_u)`,
-    so the Bernstein polynomial factors as
+    On a triangle, the Bernstein polynomial is
 
-    .. math:: B^n_\alpha(\lambda) = \prod_{t=0}^{d-1} B^{n-m_t}_{\alpha_{t+1}}(\eta_t),
-              \quad m_t = \alpha_{t+2} + \cdots + \alpha_d,
+    .. math:: B^n_{pq}(\eta) = B^n_p(\eta_1) B^{n-p}_q(\eta_0).
 
-    with the line Bernstein polynomials :math:`B^k_i(\eta)`. The axes start
-    at the last coordinate. For example, on a triangle the product is
-    :math:`B^n_p(\eta_1) B^{n-p}_q(\eta_0)`. Every factor is a polynomial
-    in :math:`\eta`, so the tabulation is regular at the collapsed vertex.
-    Lowering a barycentric exponent by one selects a line polynomial of one
-    degree less on each preceding axis.
+    In general, the first axis is the last collapsed coordinate, and each
+    axis has the degree left over by the preceding axes.  The factors are
+    polynomials, so there is no singularity at the collapsed vertex.
     """
     line_bernstein = BernsteinExpansionSet(ufc_simplex(1))
     values, lower, shifted = [], [], []
@@ -187,21 +183,13 @@ def _bernstein(axes: list[_CollapsedAxis], n: int, order: int) -> tuple[gem.Node
 def _dubiner(axes: list[_CollapsedAxis], n: int, order: int, expansion: DuffyExpansionSet) -> tuple[gem.Node, list[gem.Node]]:
     r"""Tabulate the Dubiner basis as products of line Jacobi polynomials.
 
-    On the unit simplex, the Dubiner polynomial with lattice index
-    :math:`(i_0, \dots, i_{d-1})` is the product of Kirby's homogeneous
-    factors :math:`T_t^{i_t} h_{i_t}(x_t / T_t)`, with
-    :math:`T_t = 1 - x_{t+1} - \cdots - x_{d-1}`. The collapsed coordinates
-    :math:`\eta \in [0, 1]^d` of :class:`~.CollapsedTensorProductPointSet`
-    satisfy :math:`x_t / T_t = \eta_t` and
-    :math:`T_t = \prod_{u>t} (1 - \eta_u)`, so factor :math:`t` contributes
-    :math:`h_{i_t}(\eta_t)` on axis :math:`t` and :math:`(1-\eta_u)^{i_t}` on
-    every later axis :math:`u`. Thus axis :math:`t` tabulates
-    :math:`(1-\eta_t)^{m_t} h_{i_t}(\eta_t)` with
-    :math:`m_t = i_0 + \cdots + i_{t-1}`, where the Jacobi weight of
-    :math:`h_{i_t}` also depends on :math:`m_t`. For example, on a triangle
-    the product is :math:`h_p(\eta_0) (1-\eta_1)^p h_q^{(p)}(\eta_1)`.
-    Every factor is a polynomial in :math:`\eta`, so the tabulation is
-    regular at the collapsed vertex.
+    On a triangle, the Dubiner polynomial is
+
+    .. math:: \phi_{pq}(\eta) = h_p(\eta_0) (1-\eta_1)^p h^{(p)}_q(\eta_1).
+
+    In general, axis :math:`t` has the table :math:`(1-\eta_t)^m h^{(m)}_i(\eta_t)`,
+    where :math:`m` is the total degree on the preceding axes.  The factors
+    are polynomials, so there is no singularity at the collapsed vertex.
     """
     ref_el = ufc_simplex(1)
     values, derivative, euler, reduced = [], [], [], []
@@ -210,8 +198,7 @@ def _dubiner(axes: list[_CollapsedAxis], n: int, order: int, expansion: DuffyExp
         h = numpy.zeros((axis.num_rows, n + 1, len(eta)), dtype=numpy.result_type(eta, 1.0))
         if order:
             dh = numpy.zeros_like(h)
-        # The line expansion set runs the Dubiner recurrence of the simplex
-        # on axis t only, so h agrees with the factors of the simplex basis.
+        # This is the Dubiner recurrence of the simplex, restricted to axis t.
         scale = expansion.get_scale(n) if t == 0 else 1.0
         for m in range(axis.num_rows):
             line = DubinerLineExpansionSet(ref_el, t, m, expansion.variant, scale)
