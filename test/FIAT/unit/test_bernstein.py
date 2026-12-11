@@ -29,6 +29,7 @@ from FIAT.finite_element import CiarletElement
 from FIAT.hct import HCTDualSet, HsiehCloughTocher
 from FIAT.lagrange import Lagrange
 from FIAT.macro import AlfeldSplit, CkPolynomialSet, PowellSabinSplit, WorseyFarinSplit
+from FIAT.polynomial_set import mis
 from FIAT.quadrature_schemes import create_quadrature
 from FIAT.walkington import Walkington, WalkingtonDualSet
 
@@ -105,6 +106,24 @@ def test_bernstein_2nd_derivatives():
     assert numpy.allclose(D02, actual[(0, 2)])
     assert numpy.allclose(D11, actual[(1, 1)])
     assert numpy.allclose(D20, actual[(2, 0)])
+
+
+@pytest.mark.parametrize("dim", (1, 2, 3))
+@pytest.mark.parametrize("degree", (1, 2, 3))
+def test_bernstein_highest_derivatives(dim, degree):
+    ref_el = ufc_simplex(dim)
+    bernstein = Bernstein(ref_el, degree)
+    lagrange = Lagrange(ref_el, degree)
+    nodes = get_lagrange_points(lagrange.get_dual_set())
+    points = create_quadrature(ref_el, degree).get_points()
+
+    # The values of the Bernstein basis at the Lagrange nodes are the
+    # coefficients of the Bernstein basis in the Lagrange basis.
+    coeffs = bernstein.tabulate(0, nodes)[(0,) * dim]
+    expected = lagrange.tabulate(degree, points)
+    actual = bernstein.tabulate(degree, points)
+    for alpha in mis(dim, degree):
+        assert numpy.allclose(actual[alpha], coeffs @ expected[alpha])
 
 
 @pytest.mark.parametrize("dim, degree",

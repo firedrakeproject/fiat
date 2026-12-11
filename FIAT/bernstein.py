@@ -149,8 +149,6 @@ def bernstein_db(points, ks, alpha=None):
     ls = ks - alpha
     if any(k < 0 for k in ls):
         return numpy.zeros(len(points))
-    elif all(k == 0 for k in ls):
-        return numpy.ones(len(points))
     else:
         # Calculate coefficient
         coeff = math.factorial(ks.sum())
