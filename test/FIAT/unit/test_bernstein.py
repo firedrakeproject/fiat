@@ -23,7 +23,7 @@ import numpy
 import pytest
 
 from FIAT.reference_element import ufc_simplex
-from FIAT.bernstein import Bernstein, BernsteinPolynomialSet, BarycentricMonomials, bubble, polynomials
+from FIAT.bernstein import Bernstein, BernsteinPolynomialSet, BarycentricMonomialSet, bubble, polynomials
 from FIAT.barycentric_interpolation import get_lagrange_points
 from FIAT.finite_element import CiarletElement
 from FIAT.hct import HCTDualSet, HsiehCloughTocher
@@ -357,12 +357,12 @@ def test_bernstein_degree_zero_dict():
 def test_barycentric_monomials_algebra():
     face_bubble = bubble(3, 2)
     cell_bubble = bubble(3, 3)
-    assert face_bubble.exponents == BarycentricMonomials([(1, 1, 1, 0)]).exponents
+    assert face_bubble.exponents == BarycentricMonomialSet([(1, 1, 1, 0)]).exponents
     assert len(face_bubble.exponents) == 4
     # The square holds the products of any two face bubbles
     assert (face_bubble**2).exponents == (face_bubble * face_bubble).exponents
-    assert (face_bubble**2).exponents == BarycentricMonomials([(2, 2, 2, 0), (2, 2, 1, 1)]).exponents
-    assert (cell_bubble * face_bubble).exponents == BarycentricMonomials([(2, 2, 2, 1)]).exponents
+    assert (face_bubble**2).exponents == BarycentricMonomialSet([(2, 2, 2, 0), (2, 2, 1, 1)]).exponents
+    assert (cell_bubble * face_bubble).exponents == BarycentricMonomialSet([(2, 2, 2, 1)]).exponents
     assert len((face_bubble + cell_bubble).exponents) == 5
     assert len(polynomials(3, 2).exponents) == math.comb(5, 3)
 
@@ -409,5 +409,5 @@ def test_barycentric_monomials_span_mixed_degrees():
     """Adding a vertex power of degree k to P_(k-1) spans P_k."""
     ref_el = ufc_simplex(1)
     degree = 35
-    monomials = polynomials(1, degree - 1) + BarycentricMonomials([(degree, 0)])
+    monomials = polynomials(1, degree - 1) + BarycentricMonomialSet([(degree, 0)])
     assert len(monomials.span(ref_el)) == degree + 1

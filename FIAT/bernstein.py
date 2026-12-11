@@ -109,7 +109,7 @@ class Bernstein(CiarletElement):
         super().__init__(poly_set, dual, degree, formdegree=0, recombine_dual=True)
 
 
-class BarycentricMonomials:
+class BarycentricMonomialSet:
     r"""A set of barycentric monomials preserved by the simplex symmetries.
 
     A monomial :math:`\lambda^\alpha = \prod_i \lambda_i^{\alpha_i}` is stored
@@ -133,14 +133,14 @@ class BarycentricMonomials:
         return max(sum(alpha) for alpha in self.exponents)
 
     def __add__(self, other):
-        return BarycentricMonomials(self.exponents | other.exponents)
+        return BarycentricMonomialSet(self.exponents | other.exponents)
 
     def __mul__(self, other):
         products = []
         for alpha in self.exponents:
             for beta in other.exponents:
                 products.append(tuple(a + b for a, b in zip(alpha, beta)))
-        return BarycentricMonomials(products)
+        return BarycentricMonomialSet(products)
 
     def __pow__(self, n):
         result = self
@@ -198,7 +198,7 @@ def polynomials(sd, degree):
 
     A negative degree gives an empty set of monomials.
     """
-    return BarycentricMonomials(multiindex_equal(sd + 1, degree))
+    return BarycentricMonomialSet(multiindex_equal(sd + 1, degree))
 
 
 def bubble(sd, dim):
@@ -207,7 +207,7 @@ def bubble(sd, dim):
     The bubble of an entity is the product of the barycentric coordinates of
     its vertices.
     """
-    return BarycentricMonomials([(1,) * (dim + 1) + (0,) * (sd - dim)])
+    return BarycentricMonomialSet([(1,) * (dim + 1) + (0,) * (sd - dim)])
 
 
 def bernstein_db(points, ks, alpha=None):
