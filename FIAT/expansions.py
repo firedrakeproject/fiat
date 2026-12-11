@@ -664,9 +664,12 @@ class DubinerAxisExpansionSet(ExpansionSet):
     r"""The factors of the Dubiner expansion on one axis.
 
     On the unit interval, member :math:`i` is the normalized Jacobi
-    polynomial :math:`h_i(2\eta-1)`. Its weights depend on the axis
+    polynomial :math:`h_i(\eta)`. Its weights depend on the axis
     and the total degree of the preceding axes in the simplex. The
     first axis carries the overall scale and sign of the expansion.
+    The member is singular in Cartesian coordinates at the collapsed
+    vertex, but its product with the powers of :math:`1-\eta` on the
+    later axes is a polynomial.
 
     Parameters
     ----------
@@ -735,9 +738,9 @@ class DuffyExpansionSet(ExpansionSet):
 
     .. math:: \lambda_{q+1} = \eta_q \prod_{u > q} (1 - \eta_u).
 
-    On a tensor-product grid of collapsed coordinates, the lattice functions
-    :math:`b` are products of one-dimensional factors.  The members of the expansion set are
-    :math:`\phi = M b` with the sparse matrix :math:`M` from
+    On a tensor-product grid of collapsed coordinates, the lattice polynomials
+    :math:`\phi` are products of one-dimensional factors.  The members of the expansion set are
+    :math:`M \phi` with the sparse matrix :math:`M` from
     :meth:`get_duffy_map`.  This class implements the Dubiner basis.
     """
 

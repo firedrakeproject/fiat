@@ -1,4 +1,10 @@
-"""Sum-factorised tabulation of simplicial elements on collapsed point sets."""
+r"""Sum-factorised tabulation of simplicial elements on collapsed point sets.
+
+The collapsed coordinates :math:`\eta \in [0, 1]^d` map to the UFC simplex by
+:math:`x_k = \eta_k T_k` with :math:`T_k = \prod_{l > k} (1 - \eta_l)`. The
+inverse map is singular where :math:`T_k = 0`, so this module only tabulates
+polynomials in :math:`\eta`, and never computes :math:`\eta` from :math:`x`.
+"""
 
 
 import numpy
@@ -17,9 +23,9 @@ class DuffyElement:
     r"""Mixin for scalar elements whose expansion set factors on collapsed coordinates.
 
     On a :class:`~.CollapsedTensorProductPointSet`, the element tabulates the
-    lattice functions :math:`b` of its :class:`~FIAT.expansions.DuffyExpansionSet`
+    lattice polynomials :math:`\phi` of its :class:`~FIAT.expansions.DuffyExpansionSet`
     as sums of products of one-dimensional tables, and maps them to its basis
-    :math:`\phi = C b` with a sparse matrix :math:`C`.
+    :math:`\psi = C \phi` with a sparse matrix :math:`C`.
     """
 
     def basis_evaluation(self, order, ps, entity=None, coordinate_mapping=None):
@@ -97,8 +103,8 @@ class DuffyElement:
                 alpha = tuple(int(t == j) for t in range(sd))
                 tables[alpha] = sum((0.5 * A[k, j]) * g for k, g in enumerate(gradient))
 
-        # Each lattice function b_L is a product of one-dimensional tables,
-        # so the sum over L factorises.  The basis is phi_r = sum_L C[r, L] b_L.
+        # Each lattice polynomial phi_L is a product of one-dimensional tables,
+        # so the sum over L factorises.  The basis is psi_r = sum_L C[r, L] phi_L.
         # C is sparse: C[r, L] = sum_k w[L, k] Delta(r, dof[L, k]).
         C = scipy.sparse.csr_array(poly_set.get_coeffs()) @ expansion_set.get_duffy_map(n)
         dofs, weights = _sparse_rows(C.T.tocsr())
@@ -152,8 +158,10 @@ def _bernstein(axes: list[_CollapsedAxis], n: int, order: int) -> tuple[gem.Node
     .. math:: B^n_{pq}(\eta) = B^n_p(\eta_1) B^{n-p}_q(\eta_0).
 
     In general, the first axis is the last collapsed coordinate, and each
-    axis has the degree left over by the preceding axes.  The factors are
-    polynomials, so there is no singularity at the collapsed vertex.
+    axis has the degree left over by the preceding axes.  The gradient
+    :math:`\partial_{x_j} B^n_\alpha = n (B^{n-1}_{\alpha-e_{j+1}} - B^{n-1}_{\alpha-e_0})`
+    is a product of the same factors at degree :math:`n - 1`.  The factors
+    are polynomials, so there is no singularity at the collapsed vertex.
     """
     bernstein = BernsteinExpansionSet(ufc_simplex(1))
     values, lower, shifted = [], [], []
@@ -188,8 +196,11 @@ def _dubiner(axes: list[_CollapsedAxis], n: int, order: int, expansion: DuffyExp
     .. math:: \phi_{pq}(\eta) = h_p(\eta_0) (1-\eta_1)^p h^{(p)}_q(\eta_1).
 
     In general, axis :math:`t` has the table :math:`(1-\eta_t)^m h^{(m)}_i(\eta_t)`,
-    where :math:`m` is the total degree on the preceding axes.  The factors
-    are polynomials, so there is no singularity at the collapsed vertex.
+    where :math:`m` is the total degree on the preceding axes.  The chain rule
+    through :math:`\eta` divides by :math:`T`, so the gradient instead
+    differentiates Kirby's homogeneous :math:`H_i(x, T) = T^i h_i(x / T)` before
+    the collapse, which removes one power of :math:`1-\eta` on the later axes.
+    The tables are polynomials, so there is no singularity at the collapsed vertex.
     """
     ref_el = ufc_simplex(1)
     values, derivative, euler, reduced = [], [], [], []
