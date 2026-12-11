@@ -217,6 +217,11 @@ class TensorPointSet(AbstractPointSet):
 
     def __init__(self, factors):
         self.factors = tuple(factors)
+        # Each factor contributes the GEM indices of its points.  A factor
+        # that occurs twice would make both occurrences share one index.
+        if len(set(self.indices)) < len(self.indices):
+            raise ValueError("Factors of a product point set must not share point indices: "
+                             "pass a separate point set for each factor")
 
     def __repr__(self):
         return f"{type(self).__name__}({self.factors!r})"
@@ -284,6 +289,11 @@ class CollapsedTensorProductPointSet(AbstractPointSet):
             raise ValueError("Collapsed point sets need at least one factor")
         if any(ps.dimension != 1 for ps in self.factors):
             raise ValueError("Collapsed point sets need one-dimensional factors")
+        # Each factor contributes the GEM indices of its points.  A factor
+        # that occurs twice would make both occurrences share one index.
+        if len(set(self.indices)) < len(self.indices):
+            raise ValueError("Factors of a product point set must not share point indices: "
+                             "pass a separate point set for each factor")
 
     def __repr__(self):
         return f"{type(self).__name__}({self.factors!r})"

@@ -5,7 +5,8 @@ import gem
 from FIAT import ufc_cell
 from FIAT.reference_element import default_simplex
 from FIAT.quadrature_schemes import create_quadrature as fiat_scheme
-from finat.quadrature import make_quadrature
+from finat.quadrature import (CollapsedTensorProductQuadratureRule, TensorProductQuadratureRule,
+                              make_quadrature)
 
 
 @pytest.mark.parametrize(
@@ -48,3 +49,12 @@ def test_collapsed_quadrature(cell_name, degree):
 def test_collapsed_quadrature_rejects_nonunit_simplex(dimension):
     with pytest.raises(NotImplementedError, match="UFC simplices"):
         make_quadrature(default_simplex(dimension), 2, scheme="collapsed")
+
+
+@pytest.mark.parametrize("rule_type", [TensorProductQuadratureRule, CollapsedTensorProductQuadratureRule])
+def test_product_quadrature_rejects_repeated_factor(rule_type):
+    ref_cell = ufc_cell("interval")
+    factor = make_quadrature(ref_cell, 3)
+    rule = rule_type((factor, factor))
+    with pytest.raises(ValueError, match="share"):
+        rule.point_set
