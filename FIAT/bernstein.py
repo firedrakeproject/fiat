@@ -38,6 +38,9 @@ class BernsteinExpansionSet(DuffyExpansionSet):
             raise ValueError("Bernstein expansion sets require a simplex or macrocell")
         super().__init__(ref_el, scale=1.0)
 
+    def reconstruct(self, ref_el=None):
+        return type(self)(ref_el or self.ref_el)
+
     def get_duffy_map(self, n):
         sd = self.ref_el.get_spatial_dimension()
         return scipy.sparse.eye_array(math.comb(n + sd, sd), format="csr")
