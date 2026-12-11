@@ -8,7 +8,7 @@ import gem
 from gem.gem import jagged_lattice, one
 
 from FIAT.bernstein import BernsteinExpansionSet
-from FIAT.expansions import DubinerLineExpansionSet, DuffyExpansionSet
+from FIAT.expansions import DubinerAxisExpansionSet, DuffyExpansionSet
 from FIAT.reference_element import ufc_simplex
 from finat.point_set import CollapsedTensorProductPointSet, PointSet, PointSingleton
 
@@ -145,7 +145,7 @@ class _CollapsedAxis:
 
 
 def _bernstein(axes: list[_CollapsedAxis], n: int, order: int) -> tuple[gem.Node, list[gem.Node]]:
-    r"""Tabulate the Bernstein basis as products of line Bernstein polynomials.
+    r"""Tabulate the Bernstein basis as products of Bernstein polynomials on the interval.
 
     On a triangle, the Bernstein polynomial is
 
@@ -155,13 +155,13 @@ def _bernstein(axes: list[_CollapsedAxis], n: int, order: int) -> tuple[gem.Node
     axis has the degree left over by the preceding axes.  The factors are
     polynomials, so there is no singularity at the collapsed vertex.
     """
-    line_bernstein = BernsteinExpansionSet(ufc_simplex(1))
+    bernstein = BernsteinExpansionSet(ufc_simplex(1))
     values, lower, shifted = [], [], []
     for axis in axes:
         B = numpy.zeros((axis.num_rows + order, n + 1, len(axis.points)),
                         dtype=numpy.result_type(axis.points, 1.0))
         for m in range(min(n + 1, len(B))):
-            B[m, :n-m+1] = line_bernstein.tabulate(n - m, axis.points)
+            B[m, :n-m+1] = bernstein.tabulate(n - m, axis.points)
         values.append(axis.indexed(B[:axis.num_rows]))
         if order:
             # B_i^(n-1-m) and B_(i-1)^(n-1-m), with out-of-range modes zero.
@@ -181,7 +181,7 @@ def _bernstein(axes: list[_CollapsedAxis], n: int, order: int) -> tuple[gem.Node
 
 
 def _dubiner(axes: list[_CollapsedAxis], n: int, order: int, expansion: DuffyExpansionSet) -> tuple[gem.Node, list[gem.Node]]:
-    r"""Tabulate the Dubiner basis as products of line Jacobi polynomials.
+    r"""Tabulate the Dubiner basis as products of Jacobi polynomials on the interval.
 
     On a triangle, the Dubiner polynomial is
 
@@ -201,8 +201,8 @@ def _dubiner(axes: list[_CollapsedAxis], n: int, order: int, expansion: DuffyExp
         # This is the Dubiner recurrence of the simplex, restricted to axis t.
         scale = expansion.get_scale(n) if t == 0 else 1.0
         for m in range(axis.num_rows):
-            line = DubinerLineExpansionSet(ref_el, t, m, expansion.variant, scale)
-            jet = line.tabulate_jet(n - m, axis.points, order)
+            jacobi = DubinerAxisExpansionSet(ref_el, t, m, expansion.variant, scale)
+            jet = jacobi.tabulate_jet(n - m, axis.points, order)
             h[m, :n-m+1] = jet[0]
             if order:
                 dh[m, :n-m+1] = jet[1][..., 0]

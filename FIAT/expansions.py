@@ -196,9 +196,9 @@ def dubiner_recurrence(dim: int,
         'bubble' for integrated Jacobi polynomials,
         or 'dual' for the L2-duals of the integrated Jacobi polynomials.
     initial_axis : int, optional
-        Index of the first axis in the simplex when tabulating an interval factor.
+        The first collapsed axis to tabulate.
     initial_degree : int, optional
-        Sum of the basis indices on axes preceding that interval.
+        The total degree on the preceding axes.
 
     Returns
     -------
@@ -660,7 +660,7 @@ class ExpansionSet(object):
                 self.continuity == other.continuity)
 
 
-class DubinerLineExpansionSet(ExpansionSet):
+class DubinerAxisExpansionSet(ExpansionSet):
     r"""The Jacobi polynomials on one axis of the Dubiner expansion.
 
     On the unit interval, member :math:`i` is the normalized Jacobi
@@ -677,15 +677,16 @@ class DubinerLineExpansionSet(ExpansionSet):
     preceding_degree : int
         Total degree on earlier axes.
     variant : str, optional
-        Jacobi family (ordinary, integrated ``"bubble"``, or ``"dual"``).
+        The default (None) orthogonal basis, ``"bubble"`` for integrated Jacobi
+        polynomials, or ``"dual"`` for their L2-duals.
     scale : float, optional
-        Multiplier for every member of the interval family.
+        Multiplier for every member.
     """
 
     def __init__(self, ref_el: reference_element.Simplex, axis: int, preceding_degree: int,
                  variant: str | None = None, scale: float = 1.0) -> None:
         if ref_el.get_spatial_dimension() != 1:
-            raise ValueError("Dubiner interval factors require a one-dimensional cell")
+            raise ValueError("DubinerAxisExpansionSet requires a one-dimensional cell")
         super().__init__(ref_el, variant=variant, scale=scale)
         self.axis = axis
         self.preceding_degree = preceding_degree
@@ -696,8 +697,8 @@ class DubinerLineExpansionSet(ExpansionSet):
                 and self.preceding_degree == other.preceding_degree and self.variant == other.variant)
 
     def reconstruct(self, ref_el: reference_element.Simplex | None = None, scale: float | None = None,
-                    variant: str | None = None) -> "DubinerLineExpansionSet":
-        """Return the same interval family with the supplied parameter replacements.
+                    variant: str | None = None) -> "DubinerAxisExpansionSet":
+        """Return a copy with the given parameters replaced.
 
         Parameters
         ----------
@@ -706,11 +707,11 @@ class DubinerLineExpansionSet(ExpansionSet):
         scale : float, optional
             Multiplier for the basis.
         variant : str, optional
-            Jacobi family.
+            The Jacobi variant.
 
         Returns
         -------
-        DubinerLineExpansionSet
+        DubinerAxisExpansionSet
             The expansion set with the same axis and preceding degree.
         """
         return type(self)(self.ref_el if ref_el is None else ref_el, self.axis, self.preceding_degree,
