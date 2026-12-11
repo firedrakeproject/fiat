@@ -403,3 +403,11 @@ def test_barycentric_monomials_span_bubbles(dim):
     alphas = sorted(monomials.exponents)
     monomial_values = numpy.array([numpy.prod(bary ** numpy.array(alpha), axis=1) for alpha in alphas])
     assert rank(values) == len(values) == rank(numpy.vstack([values, monomial_values]))
+
+
+def test_barycentric_monomials_span_mixed_degrees():
+    """Adding a vertex power of degree k to P_(k-1) spans P_k."""
+    ref_el = ufc_simplex(1)
+    degree = 35
+    monomials = polynomials(1, degree - 1) + BarycentricMonomials([(degree, 0)])
+    assert len(monomials.span(ref_el)) == degree + 1

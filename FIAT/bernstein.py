@@ -175,15 +175,21 @@ class BarycentricMonomials:
                 # The monomial is a multiple of the Bernstein polynomial B_alpha of
                 # degree m, which we raise to the highest degree k as the sum of
                 # B_gamma with gamma = alpha + delta, |delta| = k - m.
+                # Scale B_alpha to unit mean square on its supporting cells.
+                scale = math.sqrt(
+                    math.comb(2*m, m) * math.comb(2*m + sd, sd)
+                    / math.prod(math.comb(2*a, a) for a in beta)
+                )
                 row = numpy.zeros((num_cells, len(local_alpha_ids)))
                 for cell, alpha in local_support:
                     for delta in multiindex_equal(sd + 1, degree - m):
                         gamma = tuple(a + d for a, d in zip(alpha, delta))
                         binomials = math.prod(math.comb(g, a) for g, a in zip(gamma, alpha))
-                        row[cell, local_alpha_ids[gamma]] = binomials / math.comb(degree, m)
+                        row[cell, local_alpha_ids[gamma]] = scale * (binomials / math.comb(degree, m))
                 rows.append(row)
 
-        coeffs = spanning_basis(numpy.array(rows).reshape(len(rows), -1))
+        rows = numpy.array(rows).reshape(len(rows), -1)
+        coeffs = spanning_basis(rows, rtol=numpy.finfo(rows.dtype).eps * max(rows.shape))
         return PolynomialSet(ref_el, degree, degree, BernsteinExpansionSet(ref_el), coeffs)
 
 
