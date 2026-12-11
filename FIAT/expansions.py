@@ -745,7 +745,7 @@ class DuffyExpansionSet(ExpansionSet):
     """
 
     def get_duffy_map(self, n):
-        r"""Return the matrix :math:`M` of the expansion set :math:`\phi = M b`.
+        r"""Return the matrix :math:`M` that maps the lattice polynomials :math:`\phi` to the members :math:`M \phi`.
 
         Parameters
         ----------
@@ -756,7 +756,7 @@ class DuffyExpansionSet(ExpansionSet):
         -------
         scipy.sparse.csr_array
             The matrix with a row for each member of the expansion set and a
-            column for each lattice function, in lexicographic order of the
+            column for each lattice polynomial, in lexicographic order of the
             lattice multi-index :math:`(i_0, \dots, i_{d-1})`.
         """
         sd = self.ref_el.get_spatial_dimension()
