@@ -56,9 +56,9 @@ def dubiner_weights(axis, m, variant):
         return 2 * m + axis, 0
 
 
-def dubiner_norm2(d, m, i, variant):
-    """Return the squared normalization of a Dubiner function on axis d - 1
-    with degree i after m preceding degrees."""
+def dubiner_norm2(axis, m, i, variant):
+    """Return the squared normalization of mode i on axis after m preceding degrees."""
+    d = axis + 1
     if variant is None:
         return (2 * (m + i) + d) / d
     shift = 1 if variant == "dual" else 0
@@ -226,9 +226,8 @@ def dubiner_recurrence(dim: int,
     phi = results[0]
     phi[0] = scale
     if dim == 0 or n == 0:
-        if initial_degree:
-            for d in range(initial_axis + 1, initial_axis + dim + 1):
-                phi[0] *= math.sqrt(dubiner_norm2(d, initial_degree, 0, variant))
+        for axis in range(initial_axis, initial_axis + dim):
+            phi[0] *= math.sqrt(dubiner_norm2(axis, initial_degree, 0, variant))
         return results
     if dim > 3 or dim < 0:
         raise ValueError("Invalid number of spatial dimensions")
@@ -238,6 +237,7 @@ def dubiner_recurrence(dim: int,
     idx = (lambda p: p, morton_index2, morton_index3)[dim-1]
     for codim in range(dim):
         # Extend the basis from codim to codim + 1
+        axis = initial_axis + codim
         fa, fb, fc, dfa, dfb, dfc = jacobi_factors(*X[codim:codim+3], *dX[codim:codim+3])
         ddfc = 2 * numpy.outer(dfb, dfb)
         for sub_index in reference_element.lattice_iter(0, n, codim):
@@ -245,7 +245,7 @@ def dubiner_recurrence(dim: int,
             icur = idx(*sub_index, 0)
             inext = idx(*sub_index, 1)
 
-            alpha, beta = dubiner_weights(initial_axis + codim, initial_degree + sum(sub_index), variant)
+            alpha, beta = dubiner_weights(axis, initial_degree + sum(sub_index), variant)
             a, b, _ = coefficients(alpha, beta, 0)
 
             fcur = a * fa - b * fb
@@ -279,10 +279,9 @@ def dubiner_recurrence(dim: int,
                     results[k][inext] += _product_derivative(fprev, dfprev, ddfprev, prev, k)
 
         # normalize
-        d = codim + 1
-        for index in reference_element.lattice_iter(0, n+1, d):
+        for index in reference_element.lattice_iter(0, n+1, codim + 1):
             icur = idx(*index)
-            scale = math.sqrt(dubiner_norm2(initial_axis + d, initial_degree + sum(index[:-1]), index[-1], variant))
+            scale = math.sqrt(dubiner_norm2(axis, initial_degree + sum(index[:-1]), index[-1], variant))
             for result in results:
                 result[icur] *= scale
     return results
@@ -400,7 +399,10 @@ class ExpansionSet(object):
                             scale=scale or self.scale,
                             variant=variant or self.variant)
 
-    def get_scale(self, n, cell=0):
+    def get_scale(self, n, cell=0, *, axis=0):
+        """Include the overall scale of the expansion on the first axis only."""
+        if axis:
+            return 1.0
         scale = self.scale
         sd = self.ref_el.get_spatial_dimension()
         if isinstance(scale, str):
@@ -411,16 +413,11 @@ class ExpansionSet(object):
             elif scale == "l2 piola":
                 scale = 1.0 / vol
         elif n == 0 and sd > 1 and len(self.affine_mappings) == 1:
-            # return 1 for n=0 to make regression tests pass
+            # Preserve the unit constant on an unsplit simplex.
             scale = 1
         if self.variant in ("bubble", "dual"):
-            factor = 2**sd / math.sqrt(math.prod(range(3, 2*sd + 2, 2)))
-            scale *= factor if self.variant == "bubble" else 1 / factor
-        if self.variant == "dual":
-            factor = (-1)**sd * 2**sd
-            if n > 0:
-                factor /= math.prod(range(3, 2 * sd + 2, 2))
-            scale *= factor
+            numerator = 2**sd if self.variant == "bubble" else (-1)**sd
+            scale *= numerator / math.sqrt(math.prod(range(3, 2*sd + 2, 2)))
         return scale
 
     def get_num_members(self, n):

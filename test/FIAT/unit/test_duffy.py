@@ -33,24 +33,22 @@ def test_duffy_reconstruction(cell: Simplex, degree: int, family: str | None) ->
     interval = ufc_simplex(1)
     sd = cell.get_spatial_dimension()
     eta = tuple(numpy.linspace(0, 1, 3 + q) for q in range(sd))
+    directions = range(sd)[::-1] if family == "bernstein" else range(sd)
     lattice = []
     for index in numpy.ndindex((degree + 1,) * sd):
         if sum(index) > degree:
             continue
-        factors = []
-        for t, i in enumerate(index):
-            m = sum(index[:t])
+        factors = [None] * sd
+        for t, j in enumerate(directions):
+            x = eta[j]
+            i, m = index[t], sum(index[:t])
             if family == "bernstein":
-                x = eta[sd-1-t]
                 factor = BernsteinExpansionSet(interval).tabulate(degree-m, x[:, None])[i]
             else:
-                x = eta[t]
-                scale = expansion.get_scale(degree) if t == 0 else 1
+                scale = expansion.get_scale(degree, axis=t)
                 dubiner = DubinerAxisExpansionSet(interval, t, m, family, scale)
                 factor = (1-x)**m * dubiner.tabulate(degree-m, x[:, None])[i]
-            factors.append(factor)
-        if family == "bernstein":
-            factors.reverse()
+            factors[j] = factor
         lattice.append(reduce(numpy.multiply.outer, factors).ravel())
 
     expected = expansion.tabulate(degree, collapsed_points(cell, eta))
@@ -66,6 +64,14 @@ def test_dubiner_axis_derivatives(axis: int, m: int, variant: str | None) -> Non
     for h, dh in zip(values, gradients[..., 0]):
         polynomial = numpy.polynomial.Polynomial.fit(x, h, deg=4)
         numpy.testing.assert_allclose(dh, polynomial.deriv()(x), atol=2e-12)
+
+
+@pytest.mark.parametrize("variant", [None, "bubble", "dual"])
+@pytest.mark.parametrize("axis", [0, 1, 2])
+def test_dubiner_constant_mode(axis, variant):
+    expansion = DubinerAxisExpansionSet(ufc_simplex(1), axis, 0, variant)
+    points = numpy.array([[0.5]])
+    numpy.testing.assert_allclose(expansion.tabulate(0, points), expansion.tabulate(1, points)[:1])
 
 
 @pytest.mark.parametrize("sd", [1, 2, 3])

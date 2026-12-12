@@ -42,11 +42,10 @@ class DuffyElement:
                        and factor.points.dtype != object for factor in ps.factors):
                 return self.point_evaluation(order, ps.expression, entity=entity,
                                              coordinate_mapping=coordinate_mapping)
-            sd = self.cell.get_spatial_dimension()
             if (order <= 1 and entity in {None, (self.cell.get_dimension(), 0)}
                     and isinstance(self._element.get_nodal_basis().get_expansion_set(), DuffyExpansionSet)
                     and not self.complex.is_macrocell()
-                    and numpy.allclose(self.cell.get_vertices(), ufc_simplex(sd).get_vertices())):
+                    and self.cell == ufc_simplex(ps.dimension)):
                 return self.duffy_evaluation(order, ps)
         return super().basis_evaluation(order, ps, entity=entity,
                                         coordinate_mapping=coordinate_mapping)
@@ -77,15 +76,15 @@ class DuffyElement:
             raise NotImplementedError("Collapsed tabulation supports values and first derivatives")
         if len(ps.factors) != sd:
             raise ValueError(f"Expected {sd} collapsed coordinates")
-        if self.complex.is_macrocell():
-            raise NotImplementedError("Collapsed tabulation requires a single simplex")
+        if self.complex.is_macrocell() or self.cell != ufc_simplex(sd):
+            raise NotImplementedError("Collapsed tabulation requires a single UFC simplex")
 
         bernstein = isinstance(expansion_set, BernsteinExpansionSet)
-        points = reversed(ps.factors) if bernstein else ps.factors
+        directions = range(sd)[::-1] if bernstein else range(sd)
         axes = []
         lattice = ()
-        for factor in points:
-            axis = _CollapsedAxis(n, lattice, factor)
+        for j in directions:
+            axis = _CollapsedAxis(n, lattice, ps.factors[j])
             axes.append(axis)
             lattice += (axis.index,)
 
@@ -95,13 +94,9 @@ class DuffyElement:
             value, gradient = _dubiner(axes, n, order, expansion_set)
 
         tabulations = {(0,) * sd: value}
-        if order:
-            # A maps the reference cell to FIAT's default simplex.
-            # The collapsed coordinates parameterise the unit simplex.
-            A, _ = expansion_set.affine_mappings[0]
-            for j in range(sd):
-                alpha = tuple(int(t == j) for t in range(sd))
-                tabulations[alpha] = sum((0.5 * A[k, j]) * g for k, g in enumerate(gradient))
+        for j, g in zip(directions, gradient):
+            alpha = tuple(int(t == j) for t in range(sd))
+            tabulations[alpha] = g
 
         # Each lattice polynomial phi_L is a product of one-dimensional tabulations,
         # so the sum over L factorises.  The basis is psi_r = sum_L C[r, L] phi_L.
@@ -182,7 +177,7 @@ def _bernstein(axes: list[_CollapsedAxis], n: int, order: int) -> tuple[gem.Node
     if order:
         # d_k B_alpha^n = n (B_(alpha-e_{k+1})^(n-1) - B_(alpha-e_0)^(n-1)).
         origin = gem.Product(*lower)
-        for t in reversed(range(len(axes))):
+        for t in range(len(axes)):
             vertex = gem.Product(*lower[:t], shifted[t], *values[t+1:])
             gradient.append(n * vertex - n * origin)
     return gem.Product(*values), gradient
@@ -210,7 +205,7 @@ def _dubiner(axes: list[_CollapsedAxis], n: int, order: int, expansion: DuffyExp
         if order:
             dh = numpy.zeros_like(h)
         # This is the Dubiner recurrence of the simplex, restricted to axis t.
-        scale = expansion.get_scale(n) if t == 0 else 1.0
+        scale = expansion.get_scale(n, axis=t)
         for m in range(axis.num_rows):
             dubiner = DubinerAxisExpansionSet(ref_el, t, m, expansion.variant, scale)
             jet = dubiner.tabulate_jet(n - m, axis.points, order)

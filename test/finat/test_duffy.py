@@ -115,6 +115,8 @@ def test_duffy_non_ufc_cell():
     assert numpy.allclose(ps.points, [[0.16, 0.20]])
     values = tabulate(fe.basis_evaluation(0, ps)[(0, 0)], ps)
     assert numpy.allclose(values, [[-0.18, 0.58, 0.60]])
+    with pytest.raises(NotImplementedError, match="UFC"):
+        fe.duffy_evaluation(1, ps)
 
 
 @pytest.mark.parametrize("sd", [2, 3])
