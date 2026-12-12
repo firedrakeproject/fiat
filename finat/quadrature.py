@@ -1,17 +1,20 @@
 import hashlib
 from abc import ABCMeta, abstractmethod
 from functools import cached_property
+from math import factorial
 
 import gem
 import numpy
 from FIAT.quadrature import GaussLegendreQuadratureLineRule
 from FIAT.quadrature_schemes import create_quadrature as fiat_scheme
-from FIAT.reference_element import HEXAHEDRON, LINE, QUADRILATERAL, TENSORPRODUCT
+from FIAT.reference_element import (HEXAHEDRON, LINE, QUADRILATERAL,
+                                    TENSORPRODUCT, ufc_simplex)
 from gem.utils import safe_repr
+from recursivenodes.quadrature import gaussjacobi
 
-from finat.point_set import (GaussLegendrePointSet, GaussLobattoLegendrePointSet,
-                             KMVPointSet, PointSet, PointSingleton,
-                             TensorPointSet)
+from finat.point_set import (CollapsedTensorProductPointSet,
+                             GaussLegendrePointSet, GaussLobattoLegendrePointSet,
+                             KMVPointSet, PointSet, PointSingleton, TensorPointSet)
 
 
 def make_quadrature(ref_el, degree, scheme="default"):
@@ -31,6 +34,7 @@ def make_quadrature(ref_el, degree, scheme="default"):
         "default" -> hard-coded scheme for low degree and collapsed Gauss scheme for high degree,
         "canonical" -> collapsed Gauss scheme,
         "KMV" -> spectral lumped scheme for low degree (<=6 on triangles, <=3 on tetrahedra).
+        "collapsed" -> collapsed Gauss-Jacobi scheme with tensor-product structure on UFC simplices.
     """
     if ref_el.get_shape() == TENSORPRODUCT:
         try:
@@ -48,6 +52,12 @@ def make_quadrature(ref_el, degree, scheme="default"):
 
     if degree < 0:
         raise ValueError("Need positive degree, not %d" % degree)
+
+    if scheme.lower() == "collapsed":
+        if ref_el.get_spatial_dimension() > 0:
+            return collapsed_gauss_jacobi_quadrature(ref_el, degree)
+        # A point has no collapsed coordinates
+        scheme = "default"
 
     if scheme.lower() in {"kmv", "lump"}:
         fiat_rule = fiat_scheme(ref_el, degree, "KMV")
@@ -71,6 +81,49 @@ def make_quadrature(ref_el, degree, scheme="default"):
             point_set = PointSet(fiat_rule.get_points())
 
     return QuadratureRule(point_set, fiat_rule.get_weights(), ref_el=ref_el, io_ornt_map_tuple=fiat_rule._intrinsic_orientation_permutation_map_tuple)
+
+
+def collapsed_gauss_jacobi_quadrature(ref_el, degree):
+    """Create a structured collapsed Gauss-Jacobi quadrature rule.
+
+    Parameters
+    ----------
+    ref_el : FIAT.reference_element.Cell
+        The UFC simplex to create the quadrature rule on.
+    degree : int
+        The degree of polynomial that the rule should integrate exactly.
+
+    Returns
+    -------
+    CollapsedTensorProductQuadratureRule
+        The structured quadrature rule.
+
+    Notes
+    -----
+    The Duffy map is
+    ``x_t = eta_t * prod(u > t) (1 - eta_u)``. The Jacobi weight
+    ``(1 - eta_u)**u`` absorbs the Duffy Jacobian on axis ``u``. The simplex
+    weights are products of the one-dimensional weights.
+
+    """
+    if ref_el.is_macrocell():
+        raise NotImplementedError("Collapsed quadrature is not supported on split cells")
+    dim = ref_el.get_spatial_dimension()
+    if ref_el != ufc_simplex(dim):
+        raise NotImplementedError("Collapsed quadrature requires UFC simplices")
+    num_points = (degree + 1 + 1) // 2  # exact integration
+    factors = []
+    for axis in range(dim):
+        xs, ws = gaussjacobi(num_points, axis, 0.0)
+        # Map from the biunit to the unit interval, folding the change of
+        # measure of the Jacobi weight into the quadrature weights
+        xs = (1.0 + xs) / 2.0
+        ws = ws / 2.0 ** (axis + 1)
+        if axis == 0:
+            # The Duffy map produces points on the unit simplex
+            ws = ws * (ref_el.volume() * factorial(dim))
+        factors.append(QuadratureRule(PointSet(xs[:, None]), ws))
+    return CollapsedTensorProductQuadratureRule(factors, ref_el=ref_el)
 
 
 class AbstractQuadratureRule(metaclass=ABCMeta):
@@ -182,3 +235,28 @@ class TensorProductQuadratureRule(AbstractQuadratureRule):
     @cached_property
     def weight_expression(self):
         return gem.Product(*(q.weight_expression for q in self.factors))
+
+
+class CollapsedTensorProductQuadratureRule(TensorProductQuadratureRule):
+    """Simplex quadrature rule with tensor-product structure in collapsed
+    coordinates, following Karniadakis & Sherwin.
+
+    Parameters
+    ----------
+    factors : tuple of QuadratureRule
+        One-dimensional quadrature rules of collapsed coordinates on the
+        unit interval, one per spatial dimension of the simplex, with the
+        Duffy Jacobian folded into the weights.
+    ref_el : FIAT.reference_element.Cell
+        The simplex the quadrature rule integrates over.
+
+    """
+
+    def __init__(self, factors, ref_el=None):
+        self.ref_el = ref_el
+        self.factors = tuple(factors)
+        self._intrinsic_orientation_permutation_map_tuple = (None,)
+
+    @cached_property
+    def point_set(self):
+        return CollapsedTensorProductPointSet([q.point_set for q in self.factors])

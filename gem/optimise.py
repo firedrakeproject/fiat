@@ -3,21 +3,23 @@ expressions."""
 
 from collections import Counter, OrderedDict, defaultdict
 from functools import lru_cache, singledispatch, partial
-from itertools import combinations, permutations, zip_longest
+from itertools import chain, combinations, permutations, zip_longest
 from math import prod
 from numbers import Integral
+import math
 
 import numpy
 
-from gem.cost import estimate_cost, index_space_literal, iteration_count
+from gem.cost import estimate_cost, index_space_literal
+from gem.jagged import index_components
 from gem.utils import groupby
 from gem.node import (Memoizer, MemoizerArg, reuse_if_untouched,
                       reuse_if_untouched_arg, traversal, traversal_children)
 from gem.gem import (Node, Failure, Identity, Constant, Literal, Zero,
                      Product, Sum, Comparison, Conditional, Division,
-                     Index, VariableIndex, Indexed, FlexiblyIndexed,
+                     Index, JaggedIndex, VariableIndex, Indexed, FlexiblyIndexed,
                      IndexSum, ComponentTensor, ListTensor, Delta,
-                     partial_indexed, one)
+                     jagged_lattice, partial_indexed, one)
 
 
 @singledispatch
@@ -483,7 +485,8 @@ def replace_unit_vectors(sum_indices, factors):
 
     :func:`delta_elimination` can then eliminate i.  Each i must be summed.
     If i were a free index of the result, its elimination would leave the
-    entries of the result at i != k unwritten.
+    entries of the result at i != k unwritten.  Keep indices that
+    define or depend on a jagged bound in the original sum.
 
     :arg sum_indices: free indices for contractions
     :arg factors: product factors
@@ -491,12 +494,15 @@ def replace_unit_vectors(sum_indices, factors):
     :returns: the factors, with each unit vector replaced
     """
     factors = list(factors)
+    domain = set(sum_indices).union(*(factor.free_indices for factor in factors))
+    parents = {parent for index in domain for parent in index.parents}
     for k, factor in enumerate(factors):
         if not isinstance(factor, Indexed) or len(factor.multiindex) != 1:
             continue
         index, = factor.multiindex
         table, = factor.children
-        if index in sum_indices and isinstance(table, Literal):
+        if (index in sum_indices and not index.parents and index not in parents
+                and isinstance(table, Literal)):
             entries = numpy.flatnonzero(table.array)
             if len(entries) == 1 and table.array[entries[0]] == 1:
                 factors[k] = Delta(index, int(entries[0]), dtype=factor.dtype)
@@ -705,11 +711,36 @@ def _plan_contraction(sum_indices, groups):
     :arg groups: product factors, grouped by free indices
     :returns: optimised GEM expression and its arithmetic cost
     """
+    # Rank trees by rectangular extents. The schedule determines which
+    # parent indices are in scope when a jagged loop runs.
+    indices = tuple(OrderedDict.fromkeys(chain(*(group.free_indices for group in groups))))
+    position = {index: n for n, index in enumerate(indices)}
+    tree, flops = _plan_product_tree(
+        tuple(tuple(position[i] for i in group.free_indices) for group in groups),
+        tuple(position[i] for i in sum_indices),
+        tuple(index.extent for index in indices))
+
+    def build(tree):
+        node, reduced = tree
+        expression = Product(*map(build, node)) if isinstance(node, tuple) else groups[node]
+        return IndexSum(expression, tuple(indices[i] for i in reduced)) if reduced else expression
+
+    return build(tree), flops
+
+
+@lru_cache(maxsize=1024)
+def _plan_product_tree(groups, sum_indices, extents):
+    """Plan a product tree for factors carrying the given index positions.
+
+    :arg groups: for each factor, the positions of its free indices
+    :arg sum_indices: positions of the contraction indices
+    :arg extents: extent of the index at each position
+    :returns: the tree, as nested (factor or (left, right), reduced indices)
+              pairs, and its arithmetic cost
+    """
     # The factors each contraction index occurs in, as a bit mask
-    incidence = {}
-    for index in sum_indices:
-        incidence[index] = sum(1 << n for n, group in enumerate(groups)
-                               if index in group.free_indices)
+    incidence = {index: sum(1 << n for n, group in enumerate(groups) if index in group)
+                 for index in sum_indices}
 
     full = (1 << len(groups)) - 1
     # Indices reducible once a subset of the factors has been multiplied
@@ -719,18 +750,17 @@ def _plan_contraction(sum_indices, groups):
                                       if not incidence[index] & ~subset)
 
     # Rank of each contraction index in the caller's ordering, to break ties.
-    position = {index: n for n, index in enumerate(sum_indices)}
+    rank = {index: n for n, index in enumerate(sum_indices)}
 
-    def order(indices):
-        """Sum out the widest index first, breaking ties reproducibly."""
-        return tuple(sorted(indices, key=lambda i: (-i.extent, position[i])))
+    def size(free):
+        return math.prod(extents[index] for index in free)
 
     def reduce_indices(free, indices):
         """Sum out indices, largest extent first, costing each reduction."""
         flops = 0
-        indices = order(indices)
+        indices = tuple(sorted(indices, key=lambda i: (-extents[i], rank[i])))
         for index in indices:
-            flops += iteration_count(free)
+            flops += size(free)
             free = free - {index}
         return free, flops, indices
 
@@ -738,9 +768,8 @@ def _plan_contraction(sum_indices, groups):
     plans = {}
     for n, group in enumerate(groups):
         subset = 1 << n
-        free = frozenset(group.free_indices)
-        free, flops, indices = reduce_indices(free, reducible[subset])
-        plans[subset] = (flops, group, free, indices)
+        free, flops, indices = reduce_indices(frozenset(group), reducible[subset])
+        plans[subset] = (flops, n, free, indices)
 
     for subset in range(1, full + 1):
         if subset in plans:
@@ -754,7 +783,7 @@ def _plan_contraction(sum_indices, groups):
                 other = subset ^ part
                 left, right = plans[part], plans[other]
                 free = left[2] | right[2]
-                flops = left[0] + right[0] + iteration_count(free)
+                flops = left[0] + right[0] + size(free)
                 indices = reducible[subset] - reducible[part] - reducible[other]
                 free, extra, indices = reduce_indices(free, indices)
                 candidate = (flops + extra, (part, other), free, indices)
@@ -763,13 +792,13 @@ def _plan_contraction(sum_indices, groups):
             part = (part - 1) & subset
         plans[subset] = best
 
-    def build(subset):
-        _, tree, _, indices = plans[subset]
-        expression = Product(*(build(part) for part in tree)) \
-            if isinstance(tree, tuple) else tree
-        return IndexSum(expression, indices) if indices else expression
+    def tree(subset):
+        _, node, _, indices = plans[subset]
+        if isinstance(node, tuple):
+            node = tuple(map(tree, node))
+        return (node, indices)
 
-    return build(full), plans[full][0]
+    return tree(full), plans[full][0]
 
 
 def _sum_factorise_connected(sum_indices, groups):
@@ -872,6 +901,10 @@ def make_renamer(rename_map):
         for i in incoming:
             j = i
             while j in current_set:
+                if isinstance(j, JaggedIndex) and j not in rename_map:
+                    # The parents of a jagged index are renamed with it.
+                    parents = tuple(rename_map[parent] for parent in j.parents)
+                    rename_map[j] = JaggedIndex(extent=j.extent, parents=parents)
                 j = rename_map[j]
             current_set.add(j)
             renamed.append(j)
@@ -985,6 +1018,85 @@ def traverse_sum(expression, stop_at=None):
         else:
             result.append(expr)
     return result
+
+
+def _distributed_indexsum_term(term, node):
+    """Preserve the contraction domain when a summand omits some indices."""
+    body, = node.children
+    indices = node.multiindex
+    if term.free_indices == body.free_indices:
+        return IndexSum(term, indices)
+
+    # Count the points projecting onto each tuple of retained indices.
+    # Keep free parents even when only another summand refers to them.
+    for group in index_components(body.free_indices):
+        if not any(i in indices for i in group) or all(i in term.free_indices for i in group):
+            continue
+        retained = tuple(i for i in group if i not in indices or i in term.free_indices)
+        if not retained:
+            factor = index_space_literal(group)
+        else:
+            points = jagged_lattice(group)
+            counts = numpy.zeros(tuple(i.extent for i in retained))
+            numpy.add.at(counts, tuple(points[:, group.index(i)] for i in retained), 1)
+            factor = Indexed(Literal(counts), retained)
+        term = Product(term, factor)
+    return IndexSum(term, tuple(i for i in indices if i in term.free_indices))
+
+
+def _separable_sum(node, indices):
+    """Whether distributing a sum exposes smaller index dependencies."""
+    if not isinstance(node, Sum):
+        return False
+    involved = indices.intersection(node.free_indices)
+    return bool(involved) and any(
+        any(indices.intersection(factor.free_indices) < involved
+            for factor in traverse_product(summand)[1])
+        for summand in traverse_sum(node))
+
+
+def distribute_sum(expr, predicate):
+    """Distribute selected sums through products and contractions.
+
+    Memoisation is by object identity, which reuses each node of the DAG once.
+
+    :arg expr: GEM expression to distribute
+    :arg predicate: predicate selecting the operations to distribute
+    :returns: the additive terms after distribution
+    """
+    results = {}
+    active = {}
+    stack = [(expr, False)]
+    while stack:
+        node, expanded = stack.pop()
+        key = id(node)
+        if key in results:
+            continue
+        if not expanded:
+            stack.append((node, True))
+            stack.extend((c, False) for c in node.children)
+            continue
+        active[key] = any(
+            active[id(child)] for child in node.children) or predicate(node)
+        if active[key] and isinstance(node, (Sum, IndexSum, Product)):
+            if isinstance(node, Sum):
+                results[key] = [
+                    term
+                    for child in node.children
+                    for term in results[id(child)]]
+            elif isinstance(node, IndexSum):
+                body, = node.children
+                results[key] = [
+                    _distributed_indexsum_term(term, node)
+                    for term in results[id(body)]]
+            else:  # Product
+                a, b = node.children
+                ta, tb = results[id(a)], results[id(b)]
+                results[key] = [node] if len(ta) == 1 and len(tb) == 1 \
+                    else [Product(x, y) for x in ta for y in tb]
+        else:
+            results[key] = [node]
+    return results[id(expr)]
 
 
 def is_linear_map(node, linear_indices):
@@ -1246,24 +1358,35 @@ def contraction(expression):
     # Eliminate annoying ComponentTensors
     expression = index_replacer(expression, ())
 
-    # Flatten product tree, eliminate deltas, sum factorise
-    def rebuild(expression):
-        root = expression
+    def flatten(root):
+        """Break the product tree at ``root`` up and cancel its Deltas."""
         # The contraction at the root is always broken up, as that is the
         # one being optimised
-        keep = repeated_contractions(expression)
+        keep = repeated_contractions(root)
         sum_indices, factors = traverse_product(
-            expression, index_replacer=index_replacer,
+            root, index_replacer=index_replacer,
             stop_at=lambda e: e is not root and e in keep)
         sum_indices, factors = pull_back_indirect_delta(
             sum_indices, factors, index_replacer)
         factors = replace_unit_vectors(sum_indices, factors)
         sum_indices, factors = delta_elimination(
             sum_indices, factors, index_replacer=index_replacer)
-        factors = [index_replacer(f, ()) for f in factors]
+        return sum_indices, [index_replacer(f, ()) for f in factors]
+
+    # Flatten product tree, eliminate deltas, sum factorise
+    def rebuild(expression):
+        sum_indices, factors = flatten(expression)
         result = sum_factorise(sum_indices, factors)
-        expanded = _contract_listtensor(root)
-        # Expanding tables trades loops for scalar expressions. Limit both
+        # A sum whose terms depend on fewer contracted indices hides the
+        # factors of each term.  Distribute it and factorise each term.
+        predicate = partial(_separable_sum, indices=frozenset(sum_indices))
+        terms = distribute_sum(make_product(factors, sum_indices), predicate=predicate)
+        if len(terms) > 1:
+            distributed = make_sum([sum_factorise(*flatten(term)) for term in terms])
+            if estimate_cost((distributed,)) < estimate_cost((result,)):
+                result = distributed
+        expanded = _contract_listtensor(expression)
+        # Expanding tabulations trades loops for scalar expressions. Limit both
         # storage and expression growth when reducing the arithmetic.
         old_cost, new_cost = estimate_cost((result,)), estimate_cost((expanded,))
         if all(new <= old for new, old in zip(new_cost, old_cost)):
@@ -1353,7 +1476,15 @@ _unroll_indexsum.register(Node)(reuse_if_untouched)
 
 @_unroll_indexsum.register(IndexSum)  # noqa
 def _(node, self):
-    unroll = tuple(filter(self.predicate, node.multiindex))
+    summand, = node.children
+    # Unrolling a sum over the entries of an indirect Delta would split
+    # the entries it selects into separate expressions.
+    indirect = {index
+                for delta in traversal((summand,)) if isinstance(delta, Delta)
+                for i in (delta.i, delta.j) if isinstance(i, VariableIndex)
+                for index in i.expression.free_indices}
+    unroll = tuple(index for index in node.multiindex
+                   if self.predicate(index) and index not in indirect)
     if unroll:
         # Unrolling
         summand = self(node.children[0])
@@ -1457,11 +1588,11 @@ def factorise_scalar_sums(expression):
 
 
 def _indirect_gathers(expression):
-    """Find the maps that an expression reads tables through.
+    """Find the maps that an expression reads tabulations through.
 
     :arg expression: the root of a scalar GEM expression
     :returns: an ordered mapping from each :class:`~.VariableIndex` that
-              indexes a table to the number of rows it selects from
+              indexes a tabulation to the number of rows it selects from
     """
     gathers = OrderedDict()
     for node in traversal((expression,)):
@@ -1474,17 +1605,17 @@ def _indirect_gathers(expression):
 
 
 def tabulate_indirect_contractions(expression):
-    """Evaluate a contraction one time for each row of its table.
+    """Evaluate a contraction one time for each row of its tabulation.
 
-    An expression can read a table through a map.  Each argument of the map
+    An expression can read a tabulation through a map.  Each argument of the map
     selects one row, and two arguments can select the same row.  A
-    contraction that reads the table through the map thus repeats work.
+    contraction that reads the tabulation through the map thus repeats work.
 
     This function evaluates the contraction for each row, then reads those
     results through the map.  The rewrite is correct only if the map does not
     change with the contracted indices, and no other part of the contraction
     uses the argument.  It is faster only when the gathers that share a
-    tabulation have more arguments between them than the table has rows.
+    tabulation have more arguments between them than the tabulation has rows.
 
     :arg expression: the root of a scalar GEM expression
     :returns: the expression with each such contraction evaluated one time
@@ -1519,8 +1650,8 @@ def tabulate_indirect_contractions(expression):
             row = row_indices.setdefault(nrows, Index(extent=nrows))
             per_row = MemoizerArg(rename)(body, (gather, row))
             if arguments.isdisjoint(per_row.free_indices):
-                table = ComponentTensor(IndexSum(per_row, node.multiindex), (row,))
-                candidates.setdefault(table, {})[node] = Indexed(table, (gather,))
+                tabulation = ComponentTensor(IndexSum(per_row, node.multiindex), (row,))
+                candidates.setdefault(tabulation, {})[node] = Indexed(tabulation, (gather,))
 
     for replacements in candidates.values():
         def replace(node, self):

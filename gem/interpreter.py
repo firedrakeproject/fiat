@@ -339,7 +339,14 @@ def _evaluate_indexsum(e, self):
     val = self(e.children[0])
     idx = tuple(map(val.fids.index, e.multiindex))
     rfids = tuple(fi for fi in val.fids if fi not in e.multiindex)
-    return Result(val.arr.sum(axis=idx), rfids)
+    # Restrict broadcast terms to the same bounds as the generated loops.
+    where = True
+    if any(i.parents for i in val.fids):
+        grid = numpy.indices(val.fshape, sparse=True)
+        for i, (extent, parents) in enumerate(gem.jagged_layout(val.fids)):
+            if parents:
+                where = where & (grid[i] + sum(grid[p] for p in parents) < extent)
+    return Result(val.arr.sum(axis=idx, where=where), rfids)
 
 
 @_evaluate.register(gem.ListTensor)

@@ -23,6 +23,9 @@ import pytest
 import numpy as np
 
 from FIAT import IntegratedLegendre, Lagrange, Legendre, make_quadrature, ufc_simplex
+from FIAT.finite_element import CiarletElement
+from FIAT.hierarchical import LegendreDual
+from FIAT.polynomial_set import ONPolynomialSet
 
 
 @pytest.mark.parametrize("dim", range(1, 4))
@@ -82,6 +85,34 @@ def test_hierarchical_sparsity(family, degree):
     for k, ennz in enumerate(expected):
         A = sum(moments(tab[alpha], tab[alpha]) for alpha in tab if sum(alpha) == k)
         assert nnz(A) == ennz
+
+
+@pytest.mark.parametrize("dim", range(1, 4))
+@pytest.mark.parametrize("degree", [1, 4])
+def test_legendre_nodal_basis(dim, degree):
+    """The members of the expansion set are the nodal basis of the Legendre element."""
+    s = ufc_simplex(dim)
+    fe = Legendre(s, degree)
+    coeffs = fe.get_nodal_basis().get_coeffs()
+    assert np.array_equal(coeffs, np.eye(len(coeffs)))
+
+    reference = CiarletElement(ONPolynomialSet(s, degree), LegendreDual(s, degree), degree)
+    points = make_quadrature(s, degree + 1).get_points()
+    expected = reference.tabulate(1, points)
+    result = fe.tabulate(1, points)
+    for alpha in expected:
+        assert np.allclose(result[alpha], expected[alpha], rtol=1E-12, atol=1E-12)
+
+
+@pytest.mark.parametrize("family", [Legendre, IntegratedLegendre])
+@pytest.mark.parametrize("dim", range(1, 4))
+def test_hierarchical_unisolvence(family, dim):
+    """The nodes are dual to the basis."""
+    fe = family(ufc_simplex(dim), 4)
+    poly_set = fe.get_nodal_basis()
+    riesz = fe.get_dual_set().to_riesz(poly_set)
+    V = np.dot(riesz.reshape(len(riesz), -1), poly_set.get_coeffs().reshape(len(poly_set), -1).T)
+    assert np.allclose(V, np.eye(len(V)), rtol=1E-12, atol=1E-12)
 
 
 if __name__ == '__main__':

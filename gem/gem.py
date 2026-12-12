@@ -16,7 +16,7 @@ indices.
 
 from abc import ABCMeta
 from itertools import chain, repeat
-from functools import partial, reduce
+from functools import lru_cache, partial, reduce
 from operator import attrgetter
 from numbers import Integral, Number
 
@@ -32,8 +32,9 @@ __all__ = ['Node', 'Identity', 'Literal', 'Zero', 'Failure',
            'Variable', 'Sum', 'Product', 'Division', 'FloorDiv', 'Remainder', 'Power',
            'MathFunction', 'MinValue', 'MaxValue', 'Comparison',
            'LogicalNot', 'LogicalAnd', 'LogicalOr', 'Conditional',
-           'Index', 'VariableIndex', 'Indexed', 'ComponentTensor',
-           'IndexSum', 'ListTensor', 'Concatenate', 'Delta', 'OrientationVariableIndex',
+           'Index', 'JaggedIndex', 'VariableIndex', 'Indexed', 'ComponentTensor',
+           'IndexSum', 'ListTensor', 'Concatenate', 'Delta',
+           'OrientationVariableIndex',
            'index_sum', 'partial_indexed', 'reshape', 'view',
            'indices', 'as_gem', 'sqrt', 'FlexiblyIndexed',
            'Inverse', 'Solve', 'extract_type', 'uint_type', 'Piecewise']
@@ -615,6 +616,10 @@ class Index(IndexBase):
     # Not true object count, just for naming purposes
     _count = 0
 
+    # Indices whose values reduce the iteration bound; JaggedIndex overrides
+    # this with a slot, so every index answers to `parents`.
+    parents = ()
+
     __slots__ = ('name', 'extent', 'count')
 
     def __init__(self, name=None, extent=None):
@@ -622,6 +627,22 @@ class Index(IndexBase):
         Index._count += 1
         self.count = Index._count
         self.extent = extent
+
+    def iteration_extent(self, parent_values):
+        """Return the loop extent at fixed parent-index values.
+
+        Parameters
+        ----------
+        parent_values : dict
+            Values of indices controlling this index.
+
+        Returns
+        -------
+        int
+            Number of admissible values.
+
+        """
+        return self.extent
 
     def set_extent(self, value):
         # Set extent, check for consistency
@@ -649,6 +670,48 @@ class Index(IndexBase):
 
     def __setstate__(self, state):
         self.name, self.extent, self.count = state
+
+
+class JaggedIndex(Index):
+    """Free index whose effective iteration bound depends on the values of
+    other (parent) free indices.
+
+    The iteration bound is ``0 <= i < extent - (p_1 + ... + p_k)`` for
+    parent indices ``p_1, ..., p_k``. The ``extent`` attribute is the static
+    upper bound. Sums use the reduced bound when all parents are in
+    scope. Otherwise they use the full extent, so the factors of a
+    contraction must vanish outside the lattice when multiplied together.
+
+    Parameters
+    ----------
+    name : str, optional
+        Name of the index.
+    extent : int, optional
+        Static (rectangular) upper bound of the index.
+    parents : tuple of Index
+        The indices whose values reduce the iteration bound.  Loops over
+        this index must nest inside the loops over its parents.
+
+    """
+
+    __slots__ = ('parents',)
+
+    def __init__(self, name=None, extent=None, parents=()):
+        super().__init__(name=name, extent=extent)
+        parents = tuple(parents)
+        assert all(isinstance(p, Index) for p in parents)
+        self.parents = parents
+
+    def iteration_extent(self, parent_values):
+        return self.extent - sum(
+            parent_values[parent] for parent in self.parents)
+
+    def __getstate__(self):
+        return super().__getstate__() + (self.parents,)
+
+    def __setstate__(self, state):
+        super().__setstate__(state[:-1])
+        self.parents = state[-1]
 
 
 class VariableIndex(IndexBase):
@@ -763,12 +826,7 @@ class Indexed(Scalar):
         self.multiindex = multiindex
         self.indirect_children = tuple(i.expression for i in self.multiindex if isinstance(i, VariableIndex))
 
-        new_indices = []
-        for i in multiindex:
-            if isinstance(i, Index):
-                new_indices.append(i)
-            elif isinstance(i, VariableIndex):
-                new_indices.extend(i.expression.free_indices)
+        new_indices = tuple(chain.from_iterable(map(_index_free_indices, multiindex)))
         self.free_indices = unique(aggregate.free_indices + tuple(new_indices))
 
         return self
@@ -780,13 +838,7 @@ class Indexed(Scalar):
 
     def index_ordering(self):
         """Running indices in the order of indexing in this node."""
-        free_indices = []
-        for i in self.multiindex:
-            if isinstance(i, Index):
-                free_indices.append(i)
-            elif isinstance(i, VariableIndex):
-                free_indices.extend(_index_ordering(i))
-        return tuple(free_indices)
+        return tuple(chain.from_iterable(map(_index_ordering, self.multiindex)))
 
 
 class FlexiblyIndexed(Scalar):
@@ -927,6 +979,38 @@ class ComponentTensor(Node):
         return self
 
 
+def jagged_layout(multiindex):
+    """Return a structural description of a jagged iteration domain.
+
+    Two multiindices with the same layout enumerate the same lattice, so the
+    layout is the cache key of `lattice_points`.
+    """
+    positions = {index: i for i, index in enumerate(multiindex)}
+    return tuple((index.extent, tuple(positions[p] for p in index.parents)
+                  if all(p in positions for p in index.parents) else ())
+                 for index in multiindex)
+
+
+@lru_cache(maxsize=128)
+def lattice_points(layout):
+    """Enumerate one structural jagged iteration domain."""
+    points = []
+    for alpha in numpy.ndindex(*(extent for extent, _ in layout)):
+        if all(alpha[position] < extent
+               - sum(alpha[parent] for parent in parents)
+               for position, (extent, parents) in enumerate(layout)):
+            points.append(alpha)
+    points = numpy.asarray(points).reshape(len(points), len(layout))
+    points.flags.writeable = False
+    return points
+
+
+def jagged_lattice(multiindex):
+    """All lattice points of ``multiindex``'s iteration domain, honouring
+    `JaggedIndex` bounds, as an integer array of shape (npoint, dim)."""
+    return lattice_points(jagged_layout(multiindex))
+
+
 class IndexSum(Scalar):
     __slots__ = ('children', 'multiindex')
     __back__ = ('multiindex',)
@@ -938,7 +1022,9 @@ class IndexSum(Scalar):
             return summand
 
         # Unroll singleton sums
-        unroll = tuple(index for index in multiindex if index.extent <= 1)
+        unroll = tuple(
+            index for index in multiindex
+            if index.extent <= 1 and not index.parents)
         if unroll:
             assert numpy.prod([index.extent for index in unroll]) == 1
             summand = Indexed(ComponentTensor(summand, unroll),

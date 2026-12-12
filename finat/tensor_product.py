@@ -12,7 +12,8 @@ import gem
 from gem.utils import cached_property
 
 from finat.finiteelementbase import FiniteElementBase
-from finat.point_set import FacetPointSet, PointSingleton, PointSet, TensorPointSet
+from finat.point_set import (CollapsedTensorProductPointSet, FacetPointSet, PointSingleton,
+                             PointSet, TensorPointSet)
 
 
 class TensorProductElement(FiniteElementBase):
@@ -352,7 +353,7 @@ def factor_point_set(product_cell, product_dim, point_set):
     slices = TensorProductCell._split_slices(point_dims)
     if isinstance(point_set, PointSingleton):
         return [PointSingleton(point_set.point[s]) for s in slices]
-    elif isinstance(point_set, (PointSet, TensorPointSet)):
+    elif isinstance(point_set, (PointSet, TensorPointSet, CollapsedTensorProductPointSet)):
         # Use the same point index for the new point sets.
         result = []
         for s in slices:

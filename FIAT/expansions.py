@@ -9,6 +9,7 @@ to allow users to get coordinates that they want."""
 
 import numpy
 import math
+import scipy.sparse
 from FIAT import reference_element, jacobi
 from FIAT.precision import calibrate_tolerance
 
@@ -23,6 +24,8 @@ def morton_index3(p, q=0, r=0):
 
 def jrc(a, b, n):
     """Jacobi recurrence coefficients"""
+    if n == 0:
+        return 0.5 * (a + b) + 1.0, 0.5 * (a - b), 0.0
     an = (2*n+1+a+b)*(2*n+2+a+b) / (2*(n+1)*(n+1+a+b))
     bn = (a+b)*(a-b)*(2*n+1+a+b) / (2*(n+1)*(n+1+a+b)*(2*n+a+b))
     cn = (n+a)*(n+b)*(2*n+2+a+b) / ((n+1)*(n+1+a+b)*(2*n+a+b))
@@ -31,13 +34,40 @@ def jrc(a, b, n):
 
 def integrated_jrc(a, b, n):
     """Integrated Jacobi recurrence coefficients"""
-    if n == 1:
+    if n == 0:
+        an = bn = -0.5
+        cn = 0.0
+    elif n == 1:
         an = (a + b + 2) / 2
         bn = (a - 3*b - 2) / 2
         cn = 0.0
     else:
         an, bn, cn = jrc(a-1, b+1, n-1)
     return an, bn, cn
+
+
+def dubiner_weights(axis, m, variant):
+    """Return the Jacobi weights (alpha, beta) of a Dubiner axis after m preceding degrees."""
+    if variant == "bubble":
+        return 2 * m, 0
+    elif variant == "dual":
+        return 2 * m + 2 * axis + 1, 1
+    else:
+        return 2 * m + axis, 0
+
+
+def dubiner_norm2(axis, m, i, variant):
+    """Return the squared normalization of mode i on axis after m preceding degrees."""
+    d = axis + 1
+    if variant is None:
+        return (2 * (m + i) + d) / d
+    shift = 1 if variant == "dual" else 0
+    p = i + shift
+    alpha = 2 * (m + d * shift) - 1
+    norm2 = (0.5 + d) / d
+    if p > 0 and p + alpha > 0:
+        norm2 *= (p + alpha) * (2*p + alpha) / p
+    return norm2
 
 
 def pad_coordinates(ref_pts, embedded_dim):
@@ -143,7 +173,8 @@ def dubiner_recurrence(dim: int,
                        ref_pts: numpy.ndarray,
                        Jinv: numpy.ndarray,
                        scale: float,
-                       variant: str | None = None) -> list[numpy.ndarray]:
+                       variant: str | None = None,
+                       *, initial_axis: int = 0, initial_degree: int = 0) -> list[numpy.ndarray]:
     """Tabulate a Dubiner expansion set using the recurrence from (Kirby 2010).
 
     Parameters
@@ -164,6 +195,10 @@ def dubiner_recurrence(dim: int,
         Choose between the default (None) orthogonal basis,
         'bubble' for integrated Jacobi polynomials,
         or 'dual' for the L2-duals of the integrated Jacobi polynomials.
+    initial_axis : int, optional
+        The first collapsed axis to tabulate.
+    initial_degree : int, optional
+        The total degree on the preceding axes.
 
     Returns
     -------
@@ -173,7 +208,7 @@ def dubiner_recurrence(dim: int,
     """
     if variant not in [None, "bubble", "dual"]:
         raise ValueError(f"Invalid variant {variant}")
-    if variant == "bubble":
+    if variant == "bubble" and initial_axis == 0:
         scale = -scale
 
     num_members = math.comb(n + dim, dim)
@@ -191,16 +226,18 @@ def dubiner_recurrence(dim: int,
     phi = results[0]
     phi[0] = scale
     if dim == 0 or n == 0:
+        for axis in range(initial_axis, initial_axis + dim):
+            phi[0] *= math.sqrt(dubiner_norm2(axis, initial_degree, 0, variant))
         return results
     if dim > 3 or dim < 0:
         raise ValueError("Invalid number of spatial dimensions")
 
-    beta = 1 if variant == "dual" else 0
     coefficients = integrated_jrc if variant == "bubble" else jrc
     X = pad_coordinates(ref_pts, pad_dim)
     idx = (lambda p: p, morton_index2, morton_index3)[dim-1]
     for codim in range(dim):
         # Extend the basis from codim to codim + 1
+        axis = initial_axis + codim
         fa, fb, fc, dfa, dfb, dfc = jacobi_factors(*X[codim:codim+3], *dX[codim:codim+3])
         ddfc = 2 * numpy.outer(dfb, dfb)
         for sub_index in reference_element.lattice_iter(0, n, codim):
@@ -208,15 +245,8 @@ def dubiner_recurrence(dim: int,
             icur = idx(*sub_index, 0)
             inext = idx(*sub_index, 1)
 
-            if variant == "bubble":
-                alpha = 2 * sum(sub_index)
-                a = b = -0.5
-            else:
-                alpha = 2 * sum(sub_index) + len(sub_index)
-                if variant == "dual":
-                    alpha += 1 + len(sub_index)
-                a = 0.5 * (alpha + beta) + 1.0
-                b = 0.5 * (alpha - beta)
+            alpha, beta = dubiner_weights(axis, initial_degree + sum(sub_index), variant)
+            a, b, _ = coefficients(alpha, beta, 0)
 
             fcur = a * fa - b * fb
             phi[inext] = phi[icur] * fcur
@@ -249,19 +279,9 @@ def dubiner_recurrence(dim: int,
                     results[k][inext] += _product_derivative(fprev, dfprev, ddfprev, prev, k)
 
         # normalize
-        d = codim + 1
-        shift = 1 if variant == "dual" else 0
-        for index in reference_element.lattice_iter(0, n+1, d):
+        for index in reference_element.lattice_iter(0, n+1, codim + 1):
             icur = idx(*index)
-            if variant is not None:
-                p = index[-1] + shift
-                alpha = 2 * (sum(index[:-1]) + d * shift) - 1
-                norm2 = (0.5 + d) / d
-                if p > 0 and p + alpha > 0:
-                    norm2 *= (p + alpha) * (2*p + alpha) / p
-            else:
-                norm2 = (2*sum(index) + d) / d
-            scale = math.sqrt(norm2)
+            scale = math.sqrt(dubiner_norm2(axis, initial_degree + sum(index[:-1]), index[-1], variant))
             for result in results:
                 result[icur] *= scale
     return results
@@ -379,7 +399,10 @@ class ExpansionSet(object):
                             scale=scale or self.scale,
                             variant=variant or self.variant)
 
-    def get_scale(self, n, cell=0):
+    def get_scale(self, n, cell=0, *, axis=0):
+        """Include the overall scale of the expansion on the first axis only."""
+        if axis:
+            return 1.0
         scale = self.scale
         sd = self.ref_el.get_spatial_dimension()
         if isinstance(scale, str):
@@ -390,16 +413,11 @@ class ExpansionSet(object):
             elif scale == "l2 piola":
                 scale = 1.0 / vol
         elif n == 0 and sd > 1 and len(self.affine_mappings) == 1:
-            # return 1 for n=0 to make regression tests pass
+            # Preserve the unit constant on an unsplit simplex.
             scale = 1
         if self.variant in ("bubble", "dual"):
-            factor = 2**sd / math.sqrt(math.prod(range(3, 2*sd + 2, 2)))
-            scale *= factor if self.variant == "bubble" else 1 / factor
-        if self.variant == "dual":
-            factor = (-1)**sd * 2**sd
-            if n > 0:
-                factor /= math.prod(range(3, 2 * sd + 2, 2))
-            scale *= factor
+            numerator = 2**sd if self.variant == "bubble" else (-1)**sd
+            scale *= numerator / math.sqrt(math.prod(range(3, 2*sd + 2, 2)))
         return scale
 
     def get_num_members(self, n):
@@ -579,9 +597,9 @@ class ExpansionSet(object):
         return jumps
 
     def get_dmats(self, degree, cell=0):
-        """Returns a numpy array with the expansion coefficients dmat[k, j, i]
+        """Returns a numpy array with the expansion coefficients dmat[k, i, j]
         of the gradient of each member of the expansion set:
-            d/dx_k phi_j = sum_i dmat[k, j, i] phi_i.
+            d/dx_k phi_j = sum_i dmat[k, i, j] phi_i.
         """
         from FIAT.polynomial_set import mis
         key = (degree, cell)
@@ -639,6 +657,117 @@ class ExpansionSet(object):
                 self.continuity == other.continuity)
 
 
+class DubinerAxisExpansionSet(ExpansionSet):
+    r"""The factors of the Dubiner expansion on one axis.
+
+    On the unit interval, member :math:`i` is the normalized Jacobi
+    polynomial :math:`h_i(\eta)`. Its weights depend on the axis
+    and the total degree of the preceding axes in the simplex. The
+    first axis carries the overall scale and sign of the expansion.
+    The member is singular in Cartesian coordinates at the collapsed
+    vertex, but its product with the powers of :math:`1-\eta` on the
+    later axes is a polynomial.
+
+    Parameters
+    ----------
+    ref_el : Simplex
+        Reference interval.
+    axis : int
+        Zero-based axis in the collapsed coordinates.
+    preceding_degree : int
+        Total degree on earlier axes.
+    variant : str, optional
+        The default (None) orthogonal basis, ``"bubble"`` for integrated Jacobi
+        polynomials, or ``"dual"`` for their L2-duals.
+    scale : float, optional
+        Multiplier for every member.
+    """
+
+    def __init__(self, ref_el: reference_element.Simplex, axis: int, preceding_degree: int,
+                 variant: str | None = None, scale: float = 1.0) -> None:
+        if ref_el.get_spatial_dimension() != 1:
+            raise ValueError("DubinerAxisExpansionSet requires a one-dimensional cell")
+        super().__init__(ref_el, variant=variant, scale=scale)
+        self.axis = axis
+        self.preceding_degree = preceding_degree
+        self.continuity = None
+
+    def __eq__(self, other: object) -> bool:
+        return (super().__eq__(other) and self.axis == other.axis and self.scale == other.scale
+                and self.preceding_degree == other.preceding_degree and self.variant == other.variant)
+
+    def reconstruct(self, ref_el: reference_element.Simplex | None = None, scale: float | None = None,
+                    variant: str | None = None) -> "DubinerAxisExpansionSet":
+        """Return a copy with the given parameters replaced.
+
+        Parameters
+        ----------
+        ref_el : Simplex, optional
+            Reference interval.
+        scale : float, optional
+            Multiplier for the basis.
+        variant : str, optional
+            The Jacobi variant.
+
+        Returns
+        -------
+        DubinerAxisExpansionSet
+            The expansion set with the same axis and preceding degree.
+        """
+        return type(self)(self.ref_el if ref_el is None else ref_el, self.axis, self.preceding_degree,
+                          self.variant if variant is None else variant, self.scale if scale is None else scale)
+
+    def _tabulate_on_cell(self, n: int, pts: numpy.ndarray, order: int = 0, cell: int = 0,
+                          direction: numpy.ndarray | None = None) -> dict[tuple[int, ...], numpy.ndarray]:
+        A, b = self.affine_mappings[cell]
+        s = (pts @ A.T + b).T
+        Jinv = A if direction is None else (A @ direction)[:, None]
+        jet = dubiner_recurrence(1, n, order, s, Jinv, self.scale, self.variant,
+                                 initial_axis=self.axis, initial_degree=self.preceding_degree)
+        return {(r,): hr[:, 0] for r, hr in enumerate(jet)}
+
+
+class DuffyExpansionSet(ExpansionSet):
+    r"""An expansion set whose members factor on collapsed coordinates.
+
+    The collapsed coordinates :math:`\eta \in [0, 1]^d` map to the point
+    with barycentric coordinates
+
+    .. math:: \lambda_{q+1} = \eta_q \prod_{u > q} (1 - \eta_u).
+
+    On a tensor-product grid of collapsed coordinates, the lattice polynomials
+    :math:`\phi` are products of one-dimensional factors.  The members of the expansion set are
+    :math:`M \phi` with the sparse matrix :math:`M` from
+    :meth:`get_duffy_map`.  This class implements the Dubiner basis.
+    """
+
+    def get_duffy_map(self, n):
+        r"""Return the matrix :math:`M` that maps the lattice polynomials :math:`\phi` to the members :math:`M \phi`.
+
+        Parameters
+        ----------
+        n : int
+            The polynomial degree.
+
+        Returns
+        -------
+        scipy.sparse.csr_array
+            The matrix with a row for each member of the expansion set and a
+            column for each lattice polynomial, in lexicographic order of the
+            lattice multi-index :math:`(i_0, \dots, i_{d-1})`.
+        """
+        sd = self.ref_el.get_spatial_dimension()
+        idx = (lambda p: p, morton_index2, morton_index3)[sd-1]
+        lattice = [i for i in numpy.ndindex((n + 1,) * sd) if sum(i) <= n]
+        rows = [idx(*i) for i in lattice]
+        M = scipy.sparse.csr_array((numpy.ones(len(rows)), (rows, range(len(rows)))))
+        if self.continuity == "C0":
+            # C0_basis returns the members, in hierarchical order, as rows of combinations of the expansion set
+            R, = C0_basis(self.base_ref_el.get_topology(), n, [scipy.sparse.eye(len(rows), format="lil")])
+            M = scipy.sparse.csr_array(R) @ M
+        return M
+
+
 class PointExpansionSet(ExpansionSet):
     """Evaluates the point basis on a point reference element."""
     def __init__(self, ref_el, **kwargs):
@@ -653,7 +782,7 @@ class PointExpansionSet(ExpansionSet):
         return {(): numpy.ones((1, len(pts)))}
 
 
-class LineExpansionSet(ExpansionSet):
+class LineExpansionSet(DuffyExpansionSet):
     """Evaluates the Legendre basis on a line reference element."""
     def __init__(self, ref_el, **kwargs):
         if ref_el.get_spatial_dimension() != 1:
@@ -682,7 +811,7 @@ class LineExpansionSet(ExpansionSet):
         return results
 
 
-class TriangleExpansionSet(ExpansionSet):
+class TriangleExpansionSet(DuffyExpansionSet):
     """Evaluates the orthonormal Dubiner basis on a triangular
     reference element."""
     def __init__(self, ref_el, **kwargs):
@@ -691,7 +820,7 @@ class TriangleExpansionSet(ExpansionSet):
         super().__init__(ref_el, **kwargs)
 
 
-class TetrahedronExpansionSet(ExpansionSet):
+class TetrahedronExpansionSet(DuffyExpansionSet):
     """Collapsed orthonormal polynomial expansion on a tetrahedron."""
     def __init__(self, ref_el, **kwargs):
         if ref_el.get_spatial_dimension() != 3:
