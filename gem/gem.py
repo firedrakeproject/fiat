@@ -1304,7 +1304,7 @@ def view(expression, *slices):
 
 
 # Static one object for quicker constant folding
-one = Literal(1)
+one = Literal(1.0)
 
 
 # Syntax sugar
