@@ -22,8 +22,8 @@ import math
 import numpy
 import pytest
 
-from FIAT.reference_element import ufc_simplex
-from FIAT.bernstein import Bernstein, BernsteinPolynomialSet
+from FIAT.reference_element import default_simplex, ufc_simplex
+from FIAT.bernstein import Bernstein, BernsteinExpansionSet, BernsteinPolynomialSet
 from FIAT.barycentric_interpolation import get_lagrange_points
 from FIAT.finite_element import CiarletElement
 from FIAT.hct import HCTDualSet, HsiehCloughTocher
@@ -384,3 +384,22 @@ def test_bernstein_degree_zero_dict():
     ref_el = AlfeldSplit(ufc_simplex(2))
     order = {1: dict.fromkeys(ref_el.get_interior_facets(1), 1)}
     assert BernsteinPolynomialSet(ref_el, 0, order=order).get_num_members() == 1
+
+
+@pytest.mark.parametrize("cell", [ufc_simplex(2), ufc_simplex(3), default_simplex(2), AlfeldSplit(ufc_simplex(2))],
+                         ids=["triangle", "tetrahedron", "default", "alfeld"])
+def test_bernstein_dmats_lower_degree(cell):
+    """The gradient of each member is a combination of the members of one degree lower."""
+    degree = 4
+    sd = cell.get_spatial_dimension()
+    expansion_set = BernsteinExpansionSet(cell)
+    rng = numpy.random.default_rng(4)
+    for c, subcell in enumerate(cell.get_topology()[sd].values()):
+        points = rng.dirichlet(numpy.ones(sd + 1), 5) @ numpy.asarray(cell.get_vertices_of_subcomplex(subcell))
+        # On a macrocell, the members of each cell form one block.
+        lower = expansion_set.tabulate(degree - 1, points).reshape(-1, math.comb(degree - 1 + sd, sd), len(points))[c]
+        _, gradient = expansion_set.tabulate_jet(degree, points, 1)
+        gradient = gradient.reshape(-1, math.comb(degree + sd, sd), len(points), sd)[c]
+        dmats = expansion_set.get_dmats(degree, cell=c)
+        for k, dmat in enumerate(dmats):
+            assert numpy.allclose(dmat.T @ lower, gradient[..., k], rtol=1e-12, atol=1e-12)

@@ -12,10 +12,11 @@ import scipy.sparse
 
 import gem
 from gem.gem import jagged_lattice, one
+from gem.optimise import make_sum
 
 from FIAT.bernstein import BernsteinExpansionSet
 from FIAT.expansions import DubinerAxisExpansionSet, DuffyExpansionSet
-from FIAT.reference_element import ufc_simplex
+from FIAT.reference_element import make_affine_mapping, ufc_simplex
 from finat.point_set import CollapsedTensorProductPointSet, PointSet, PointSingleton
 
 
@@ -81,45 +82,88 @@ class DuffyElement:
 
         bernstein = isinstance(expansion_set, BernsteinExpansionSet)
         directions = range(sd)[::-1] if bernstein else range(sd)
-        axes = []
-        lattice = ()
-        for j in directions:
-            axis = _CollapsedAxis(n, lattice, ps.factors[j])
-            axes.append(axis)
-            lattice += (axis.index,)
-
+        factors = [ps.factors[j] for j in directions]
+        lattice, axes = _collapse(n, factors)
+        coeffs = scipy.sparse.csr_array(poly_set.get_coeffs())
         if bernstein:
-            value, gradient = _bernstein(axes, n, order)
+            value, = _lattice_sums(coeffs @ expansion_set.get_duffy_map(n), lattice, [_bernstein(axes, n)])
+            gradient = []
+            if order:
+                # The barycentric derivatives of the members are members of
+                # degree n - 1, with one nonzero coefficient each.
+                lower_lattice, lower_axes = _collapse(n - 1, factors)
+                lower = _bernstein(lower_axes, n - 1)
+                M = expansion_set.get_duffy_map(n - 1)
+                r = gem.Index(extent=coeffs.shape[0])
+                partials = [gem.Indexed(_lattice_sums(coeffs @ scipy.sparse.csr_array(dmat.T) @ M,
+                                                      lower_lattice, [lower])[0], (r,))
+                            for dmat in expansion_set.get_barycentric_dmats(n)]
+                # The chain rule through the barycentric coordinates gives the gradient.
+                dlambda, _ = make_affine_mapping(self.cell.get_vertices(), numpy.eye(sd + 1))
+                gradient = [gem.ComponentTensor(make_sum([gem.Literal(c) * p for c, p in zip(column, partials) if c != 0]), (r,))
+                            for column in dlambda.T]
         else:
             value, gradient = _dubiner(axes, n, order, expansion_set)
+            value, *gradient = _lattice_sums(coeffs @ expansion_set.get_duffy_map(n), lattice, [value, *gradient])
 
         tabulations = {(0,) * sd: value}
-        for j, g in zip(directions, gradient):
-            alpha = tuple(int(t == j) for t in range(sd))
-            tabulations[alpha] = g
+        for j, g in enumerate(gradient):
+            tabulations[tuple(int(t == j) for t in range(sd))] = g
+        return tabulations
 
-        # Each lattice polynomial phi_L is a product of one-dimensional tabulations,
-        # so the sum over L factorises.  The basis is psi_r = sum_L C[r, L] phi_L.
-        # C is sparse: C[r, L] = sum_k w[L, k] Delta(r, dof[L, k]).
-        C = scipy.sparse.csr_array(poly_set.get_coeffs()) @ expansion_set.get_duffy_map(n)
-        dofs, weights = _sparse_rows(C.T.tocsr())
-        points = tuple(jagged_lattice(lattice).T)
-        shape = tuple(index.extent for index in lattice) + dofs.shape[1:]
-        dof_table = numpy.zeros(shape, dtype=gem.uint_type)
-        dof_table[points] = dofs
-        k = gem.Index(extent=dofs.shape[1])
-        r = gem.Index(extent=C.shape[0])
-        dof = gem.VariableIndex(gem.Indexed(gem.Literal(dof_table, dtype=gem.uint_type), (*lattice, k)))
-        if numpy.all(weights == 1):
-            # The lattice functions vanish outside the lattice.
-            weight = one
-        else:
-            weight_table = numpy.zeros(shape)
-            weight_table[points] = weights
-            weight = gem.Indexed(gem.Literal(weight_table), (*lattice, k))
-        entry = gem.IndexSum(gem.Product(weight, gem.Delta(r, dof)), (k,))
-        return {alpha: gem.ComponentTensor(gem.IndexSum(gem.Product(entry, tabulation), lattice), (r,))
-                for alpha, tabulation in tabulations.items()}
+
+def _collapse(n: int, factors: list[PointSet | PointSingleton]) -> tuple[tuple[gem.JaggedIndex, ...], list["_CollapsedAxis"]]:
+    """Return the lattice indices of degree n and the axes that tabulate them."""
+    axes = []
+    lattice = ()
+    for factor in factors:
+        axis = _CollapsedAxis(n, lattice, factor)
+        axes.append(axis)
+        lattice += (axis.index,)
+    return lattice, axes
+
+
+def _lattice_sums(C: scipy.sparse.csr_array, lattice: tuple[gem.JaggedIndex, ...], tabulations: list[gem.Node]) -> list[gem.Node]:
+    r"""Map each tabulation of the lattice polynomials :math:`\phi` to :math:`\psi = C \phi`.
+
+    Each lattice polynomial :math:`\phi_L` is a product of one-dimensional
+    tabulations, so the sum over :math:`L` factorises.  :math:`C` is sparse:
+    :math:`C_{rL} = \sum_k w_{Lk} \delta_{r, c_{Lk}}`, where row :math:`L` of
+    the tables :math:`c` and :math:`w` holds the column indices and the
+    values of the nonzeros of column :math:`L` of :math:`C`.
+
+    Parameters
+    ----------
+    C
+        The matrix with a column for each point of the lattice.
+    lattice
+        The lattice indices.
+    tabulations
+        GEM expressions with the free indices ``lattice``.
+
+    Returns
+    -------
+    list[gem.Node]
+        The tabulations of :math:`\psi`, each with shape ``(C.shape[0],)``.
+    """
+    dofs, weights = _sparse_rows(C.T.tocsr())
+    points = tuple(jagged_lattice(lattice).T)
+    shape = tuple(index.extent for index in lattice) + dofs.shape[1:]
+    dof_table = numpy.zeros(shape, dtype=gem.uint_type)
+    dof_table[points] = dofs
+    k = gem.Index(extent=dofs.shape[1])
+    r = gem.Index(extent=C.shape[0])
+    dof = gem.VariableIndex(gem.Indexed(gem.Literal(dof_table, dtype=gem.uint_type), (*lattice, k)))
+    if numpy.all(weights == 1):
+        # The lattice functions vanish outside the lattice.
+        weight = one
+    else:
+        weight_table = numpy.zeros(shape)
+        weight_table[points] = weights
+        weight = gem.Indexed(gem.Literal(weight_table), (*lattice, k))
+    entry = gem.IndexSum(gem.Product(weight, gem.Delta(r, dof)), (k,))
+    return [gem.ComponentTensor(gem.IndexSum(gem.Product(entry, tabulation), lattice), (r,))
+            for tabulation in tabulations]
 
 
 class _CollapsedAxis:
@@ -145,7 +189,7 @@ class _CollapsedAxis:
         return gem.Literal(tabulation)[self.indices]
 
 
-def _bernstein(axes: list[_CollapsedAxis], n: int, order: int) -> tuple[gem.Node, list[gem.Node]]:
+def _bernstein(axes: list[_CollapsedAxis], n: int) -> gem.Node:
     r"""Tabulate the Bernstein basis as products of Bernstein polynomials on the interval.
 
     On a triangle, the Bernstein polynomial is
@@ -153,34 +197,18 @@ def _bernstein(axes: list[_CollapsedAxis], n: int, order: int) -> tuple[gem.Node
     .. math:: B^n_{pq}(\eta) = B^n_p(\eta_1) B^{n-p}_q(\eta_0).
 
     In general, the first axis is the last collapsed coordinate, and each
-    axis has the degree left over by the preceding axes.  The gradient
-    :math:`\partial_{x_j} B^n_\alpha = n (B^{n-1}_{\alpha-e_{j+1}} - B^{n-1}_{\alpha-e_0})`
-    is a product of the same factors at degree :math:`n - 1`.  The factors
-    are polynomials, so there is no singularity at the collapsed vertex.
+    axis has the degree left over by the preceding axes.  The factors are
+    polynomials, so there is no singularity at the collapsed vertex.
     """
     bernstein = BernsteinExpansionSet(ufc_simplex(1))
-    values, lower, shifted = [], [], []
+    values = []
     for axis in axes:
-        B = numpy.zeros((axis.num_rows + order, n + 1, len(axis.points)),
+        B = numpy.zeros((axis.num_rows, n + 1, len(axis.points)),
                         dtype=numpy.result_type(axis.points, 1.0))
-        for m in range(min(n + 1, len(B))):
+        for m in range(axis.num_rows):
             B[m, :n-m+1] = bernstein.tabulate(n - m, axis.points)
-        values.append(axis.indexed(B[:axis.num_rows]))
-        if order:
-            # B_i^(n-1-m) and B_(i-1)^(n-1-m), with out-of-range modes zero.
-            lower.append(axis.indexed(B[1:]))
-            shift = numpy.zeros_like(B[1:])
-            shift[:, 1:] = B[1:, :-1]
-            shifted.append(axis.indexed(shift))
-
-    gradient = []
-    if order:
-        # d_k B_alpha^n = n (B_(alpha-e_{k+1})^(n-1) - B_(alpha-e_0)^(n-1)).
-        origin = gem.Product(*lower)
-        for t in range(len(axes)):
-            vertex = gem.Product(*lower[:t], shifted[t], *values[t+1:])
-            gradient.append(n * vertex - n * origin)
-    return gem.Product(*values), gradient
+        values.append(axis.indexed(B))
+    return gem.Product(*values)
 
 
 def _dubiner(axes: list[_CollapsedAxis], n: int, order: int, expansion: DuffyExpansionSet) -> tuple[gem.Node, list[gem.Node]]:

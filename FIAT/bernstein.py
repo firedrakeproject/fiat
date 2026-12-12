@@ -16,7 +16,7 @@ from FIAT.expansions import DuffyExpansionSet
 from FIAT.finite_element import CiarletElement
 from FIAT.lagrange import LagrangeDualSet
 from FIAT.polynomial_set import PolynomialSet, mis
-from FIAT.reference_element import multiindex_equal
+from FIAT.reference_element import make_affine_mapping, multiindex_equal
 
 
 class BernsteinExpansionSet(DuffyExpansionSet):
@@ -44,6 +44,67 @@ class BernsteinExpansionSet(DuffyExpansionSet):
     def get_duffy_map(self, n):
         sd = self.ref_el.get_spatial_dimension()
         return scipy.sparse.eye_array(math.comb(n + sd, sd), format="csr")
+
+    def get_barycentric_dmats(self, degree: int) -> numpy.ndarray:
+        r"""Return the coefficients of the barycentric derivatives of each member in the members of degree :math:`n - 1`.
+
+        The derivative of a Bernstein polynomial of degree :math:`n` along
+        the barycentric coordinate :math:`\lambda_i` is a single Bernstein
+        polynomial of degree :math:`n - 1` (Ainsworth et al. 2011),
+
+        .. math:: \frac{\partial B^n_\alpha}{\partial \lambda_i} = n B^{n-1}_{\alpha - e_i},
+
+        where a member with a negative exponent is zero.
+
+        Parameters
+        ----------
+        degree : int
+            The polynomial degree :math:`n` of the members that are differentiated.
+
+        Returns
+        -------
+        numpy.ndarray
+            The array ``dmat`` with shape ``(sd + 1, N(n - 1), N(n))``, where
+            :math:`N(m)` is the number of members of degree :math:`m`, and
+            :math:`\partial B^n_j / \partial \lambda_k = \sum_i \mathrm{dmat}[k, i, j] B^{n-1}_i`.
+            Each column of ``dmat[k]`` has at most one nonzero.
+        """
+        sd = self.ref_el.get_spatial_dimension()
+        members = {alpha: j for j, alpha in enumerate(multiindex_equal(sd + 1, degree))}
+        dmats = numpy.zeros((sd + 1, math.comb(degree - 1 + sd, sd), len(members)))
+        for i, beta in enumerate(multiindex_equal(sd + 1, degree - 1)):
+            for k in range(sd + 1):
+                alpha = tuple(b + (m == k) for m, b in enumerate(beta))
+                dmats[k, i, members[alpha]] = degree
+        return dmats
+
+    def get_dmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
+        r"""Return the coefficients of the gradient of each member in the members of degree :math:`n - 1`.
+
+        The chain rule through the barycentric coordinates :math:`\lambda` gives
+
+        .. math:: \partial_{x_k} B^n_\alpha = \sum_i \frac{\partial \lambda_i}{\partial x_k} \frac{\partial B^n_\alpha}{\partial \lambda_i},
+
+        with the barycentric derivatives from :meth:`get_barycentric_dmats`.
+
+        Parameters
+        ----------
+        degree : int
+            The polynomial degree :math:`n` of the members that are differentiated.
+        cell : int
+            The cell of a macrocell.
+
+        Returns
+        -------
+        numpy.ndarray
+            The array ``dmat`` with shape ``(sd, N(n - 1), N(n))``, where
+            :math:`N(m)` is the number of members of degree :math:`m`, and
+            :math:`\partial_{x_k} B^n_j = \sum_i \mathrm{dmat}[k, i, j] B^{n-1}_i`.
+        """
+        sd = self.ref_el.get_spatial_dimension()
+        vertices = self.ref_el.get_vertices_of_subcomplex(self.ref_el.get_topology()[sd][cell])
+        dlambda, _ = make_affine_mapping(vertices, numpy.eye(sd + 1))
+        return numpy.tensordot(dlambda, self.get_barycentric_dmats(degree), axes=(0, 0))
 
     def _tabulate_on_cell(self, n, pts, order=0, cell=0, direction=None):
         """Tabulate the expansion set and its derivatives on one cell."""
