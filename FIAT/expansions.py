@@ -597,9 +597,9 @@ class ExpansionSet(object):
         return jumps
 
     def get_dmats(self, degree, cell=0):
-        """Returns a numpy array with the expansion coefficients dmat[k, j, i]
+        """Returns a numpy array with the expansion coefficients dmat[k, i, j]
         of the gradient of each member of the expansion set:
-            d/dx_k phi_j = sum_i dmat[k, j, i] phi_i.
+            d/dx_k phi_j = sum_i dmat[k, i, j] phi_i.
         """
         from FIAT.polynomial_set import mis
         key = (degree, cell)
