@@ -21,7 +21,7 @@ import warnings
 
 from numpy import asarray
 
-from FIAT.kong_mulder_veldhuizen import KongMulderVeldhuizenMonomials
+from FIAT.kong_mulder_veldhuizen import KongMulderVeldhuizenMonomialSet
 from ufl.cell import Cell, TensorProductCell
 from ufl.sobolevspace import H1, H2, H3, L2, HCurl, HDiv, HDivDiv, HCurlDiv, HEin, HInf
 from ufl.utils.formatting import istr
@@ -475,7 +475,7 @@ def canonical_element_description(family, cell, order, form_degree):
     embedded_degree = order
     if family == "Kong-Mulder-Veldhuizen":
         if tdim is not None and order is not None:
-            embedded_degree = KongMulderVeldhuizenMonomials(tdim, order).degree
+            embedded_degree = KongMulderVeldhuizenMonomialSet(tdim, order).degree
     elif family == "Mardal-Tai-Winther":
         embedded_degree = tdim + 1
     elif family == "Bernardi-Raugel" and order is not None:

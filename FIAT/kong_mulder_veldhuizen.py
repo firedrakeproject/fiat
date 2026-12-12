@@ -15,7 +15,7 @@ from functools import partial, reduce
 from operator import add
 
 
-def KongMulderVeldhuizenMonomials(sd, degree):
+def KongMulderVeldhuizenMonomialSet(sd, degree):
     """Return the barycentric monomials of the KMV space of a given degree.
 
     The space is made of the polynomials of a given degree enriched with
@@ -42,7 +42,7 @@ def KongMulderVeldhuizenMonomials(sd, degree):
 def KongMulderVeldhuizenSpace(ref_el, degree):
     """Return the KMV space of a given degree on a reference simplex."""
     sd = ref_el.get_spatial_dimension()
-    return KongMulderVeldhuizenMonomials(sd, degree).span(ref_el)
+    return KongMulderVeldhuizenMonomialSet(sd, degree).span(ref_el)
 
 
 class KongMulderVeldhuizenDualSet(dual_set.DualSet):
