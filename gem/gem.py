@@ -678,10 +678,9 @@ class JaggedIndex(Index):
 
     The iteration bound is ``0 <= i < extent - (p_1 + ... + p_k)`` for
     parent indices ``p_1, ..., p_k``. The ``extent`` attribute is the static
-    upper bound. Every parent index is zero at this bound. Consumers can
-    treat this as a plain :class:`Index` of extent ``extent``. Expressions
-    indexed by a :class:`JaggedIndex` must evaluate to zero outside the
-    jagged bounds. The jagged bounds only optimize the generated loops.
+    upper bound. Sums use the reduced bound when all parents are in
+    scope. Otherwise they use the full extent, so the factors of a
+    contraction must vanish outside the lattice when multiplied together.
 
     Parameters
     ----------
@@ -986,13 +985,10 @@ def jagged_layout(multiindex):
     Two multiindices with the same layout enumerate the same lattice, so the
     layout is the cache key of `lattice_points`.
     """
-    positions = {}
-    layout = []
-    for position, index in enumerate(multiindex):
-        parents = tuple(positions[parent] for parent in index.parents)
-        layout.append((index.extent, parents))
-        positions[index] = position
-    return tuple(layout)
+    positions = {index: i for i, index in enumerate(multiindex)}
+    return tuple((index.extent, tuple(positions[p] for p in index.parents)
+                  if all(p in positions for p in index.parents) else ())
+                 for index in multiindex)
 
 
 @lru_cache(maxsize=128)

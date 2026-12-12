@@ -475,6 +475,15 @@ def test_domain_size_counts_lattice_points():
     assert cost.domain_size((i, j, m, n)) == 100
     # Without its parent, an index runs to its rectangular bound.
     assert cost.domain_size((j,)) == 4
+    k = gem.JaggedIndex(extent=4, parents=(i, j))
+    assert cost.domain_size((i, k)) == i.extent * k.extent
+
+
+def test_empty_product_counts_lattice_points():
+    i = gem.Index(extent=4)
+    j = gem.JaggedIndex(extent=4, parents=(i,))
+    result, = evaluate([sum_factorise((i, j), ())])
+    assert result.arr == 4 + 3 + 2 + 1
 
 
 def test_list_tensor_broadcast_reduction():

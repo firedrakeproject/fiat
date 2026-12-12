@@ -222,31 +222,12 @@ def test_sum_factorise_jagged_distribution():
     parent = gem.JaggedIndex(extent=3)
     child = gem.JaggedIndex(extent=3, parents=(parent,))
 
-    def unit(index):
-        """Return a unit vector carrying one free index.
-
-        Parameters
-        ----------
-        index
-            Free index of the vector.
-
-        Returns
-        -------
-        gem.Node
-            Indexed unit vector.
-        """
-        return gem.Indexed(gem.Literal(numpy.ones(3)), (index,))
-
-    triangle = numpy.fromfunction(
-        lambda i, j: j < 3 - i, (3, 3), dtype=int)
-    factor = gem.Sum(
-        unit(parent), gem.Indexed(gem.Literal(triangle), (parent, child)))
-    expression = gem.IndexSum(factor, (parent, child))
-    terms = distribute_sum(
-        expression, predicate=lambda node: isinstance(node, gem.Sum))
-    expression = gem.Sum(*terms)
-    value, = evaluate([expression])
-    assert value.arr == 12
+    a = gem.Literal(numpy.ones(3))[parent]
+    b = gem.Literal(numpy.tri(3)[::-1])[parent, child]
+    expression = gem.IndexSum(a + b, (parent, child))
+    terms = distribute_sum(expression, predicate=lambda node: isinstance(node, gem.Sum))
+    for result in evaluate([expression, gem.Sum(*terms)]):
+        assert result.arr == 2 * (3 + 2 + 1)
 
 
 def test_rename_index_under_variable_index():
@@ -287,16 +268,17 @@ def test_product_of_sums_over_one_index():
     assert numpy.isclose(result.arr, (1.0 + 2.0 + 3.0) ** 2)
 
 
-def test_distribute_sum_conditions_on_free_parent():
+@pytest.mark.parametrize("all_parents", [True, False])
+def test_distribute_sum_conditions_on_free_parent(all_parents):
     s = gem.Index(extent=3)
-    k = gem.JaggedIndex(extent=3, parents=(s,))
-    triangle = gem.Literal(numpy.fromfunction(lambda i, j: i + j < 3, (3, 3)))
-    b = gem.Indexed(triangle, (s, k))
-    a = gem.Indexed(gem.Literal(numpy.ones(3)), (s,))
+    parents = (s,) if all_parents else (s, gem.Index(extent=3))
+    k = gem.JaggedIndex(extent=3, parents=parents)
+    a = gem.Literal(numpy.ones(3))[s]
+    b = gem.Literal(numpy.ones(3))[k]
     expression = gem.IndexSum(a + b, (k,))
     distributed = gem.Sum(*distribute_sum(expression, lambda node: isinstance(node, gem.Sum)))
-    actual, = evaluate([distributed])
-    assert numpy.array_equal(actual.arr, [6., 4., 2.])
+    for result in evaluate([expression, distributed]):
+        assert numpy.array_equal(result.arr, [6, 4, 2] if all_parents else [6, 6, 6])
 
 
 @pytest.mark.parametrize('kind', ['abs', 'mixed'])

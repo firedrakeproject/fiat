@@ -11,6 +11,7 @@ import math
 import numpy
 
 from gem.cost import estimate_cost, index_space_literal
+from gem.jagged import index_components
 from gem.utils import groupby
 from gem.node import (Memoizer, MemoizerArg, reuse_if_untouched,
                       reuse_if_untouched_arg, traversal, traversal_children)
@@ -710,8 +711,8 @@ def _plan_contraction(sum_indices, groups):
     :arg groups: product factors, grouped by free indices
     :returns: optimised GEM expression and its arithmetic cost
     """
-    # The plan only depends on which factors carry which indices, and on
-    # their extents, so it is computed on the positions of the indices.
+    # Rank trees by rectangular extents. The schedule determines which
+    # parent indices are in scope when a jagged loop runs.
     indices = tuple(OrderedDict.fromkeys(chain(*(group.free_indices for group in groups))))
     position = {index: n for n, index in enumerate(indices)}
     tree, flops = _plan_product_tree(
@@ -1019,41 +1020,28 @@ def traverse_sum(expression, stop_at=None):
     return result
 
 
-def _distributed_indexsum_term(term, indices):
-    """Preserve a joint contraction domain after distributing one term."""
-    active = tuple(index for index in indices if index in term.free_indices)
-    missing = tuple(index for index in indices if index not in active)
-    if not missing:
+def _distributed_indexsum_term(term, node):
+    """Preserve the contraction domain when a summand omits some indices."""
+    body, = node.children
+    indices = node.multiindex
+    if term.free_indices == body.free_indices:
         return IndexSum(term, indices)
 
-    domain = OrderedDict()
-
-    def include(index):
-        for parent in index.parents:
-            include(parent)
-        domain.setdefault(index)
-
-    for index in indices:
-        include(index)
-    parents = {parent for index in domain for parent in index.parents}
-    if all(not index.parents and index not in parents for index in missing):
-        return IndexSum(Product(term, index_space_literal(missing)), active)
-
-    retained = set(domain).difference(indices).union(active)
-    for index in reversed(domain):
-        if index in retained:
-            retained.update(index.parents)
-    retained = tuple(index for index in domain if index in retained)
-    points = jagged_lattice(tuple(domain))
-    if retained:
-        positions = tuple(tuple(domain).index(index) for index in retained)
-        multiplicity = numpy.zeros(tuple(index.extent for index in retained))
-        numpy.add.at(multiplicity, tuple(points[:, p] for p in positions), 1)
-        factor = Indexed(Literal(multiplicity), retained)
-    else:
-        factor = Literal(float(len(points)))
-    active = tuple(index for index in retained if index in indices)
-    return IndexSum(Product(term, factor), active)
+    # Count the points projecting onto each tuple of retained indices.
+    # Keep free parents even when only another summand refers to them.
+    for group in index_components(body.free_indices):
+        if not any(i in indices for i in group) or all(i in term.free_indices for i in group):
+            continue
+        retained = tuple(i for i in group if i not in indices or i in term.free_indices)
+        if not retained:
+            factor = index_space_literal(group)
+        else:
+            points = jagged_lattice(group)
+            counts = numpy.zeros(tuple(i.extent for i in retained))
+            numpy.add.at(counts, tuple(points[:, group.index(i)] for i in retained), 1)
+            factor = Indexed(Literal(counts), retained)
+        term = Product(term, factor)
+    return IndexSum(term, tuple(i for i in indices if i in term.free_indices))
 
 
 def _separable_sum(node, indices):
@@ -1099,7 +1087,7 @@ def distribute_sum(expr, predicate):
             elif isinstance(node, IndexSum):
                 body, = node.children
                 results[key] = [
-                    _distributed_indexsum_term(term, node.multiindex)
+                    _distributed_indexsum_term(term, node)
                     for term in results[id(body)]]
             else:  # Product
                 a, b = node.children

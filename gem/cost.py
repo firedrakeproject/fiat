@@ -12,7 +12,8 @@ from functools import singledispatch
 
 from gem.gem import (Comparison, ComponentTensor, Division, IndexSum, Inverse, Literal,
                      MathFunction, MaxValue, MinValue, Power, Product,
-                     Solve, Sum, lattice_points)
+                     Solve, Sum, jagged_lattice)
+from gem.jagged import index_components
 from gem.node import traversal
 
 
@@ -92,32 +93,14 @@ def domain_size(indices):
     :returns: the number of executions of the operation
     """
     indices = tuple(dict.fromkeys(indices))
-    present = frozenset(indices)
-
-    def root(index):
-        """The outermost present index bounding ``index``."""
-        parents = [parent for parent in index.parents if parent in present]
-        return root(parents[0]) if parents else index
-
-    lattices = {}
-    for index in indices:
-        lattices.setdefault(root(index), set()).add(index)
-    count = 1
-    for members in lattices.values():
-        lattice = [index for index in indices if index in members]
-        if len(lattice) == 1:
-            count *= lattice[0].extent
-            continue
-        positions = {index: position for position, index in enumerate(lattice)}
-        layout = tuple((index.extent, tuple(positions[parent] for parent in index.parents
-                                            if parent in positions))
-                       for index in lattice)
-        count *= len(lattice_points(layout))
-    return int(count)
+    if not any(index.parents for index in indices):
+        return iteration_count(indices)
+    return math.prod(group[0].extent if len(group) == 1 else len(jagged_lattice(group))
+                     for group in index_components(indices))
 
 
 def index_space_literal(indices):
-    """The cardinality of a rectangular index space, as a scalar.
+    """The cardinality of the iteration domain, as a scalar.
 
     The empty product is one, so contracting it counts the tuples in the
     index space.
@@ -125,7 +108,7 @@ def index_space_literal(indices):
     :arg indices: indices spanning the space
     :returns: the number of points, as a floating point literal
     """
-    return Literal(float(iteration_count(indices)))
+    return Literal(float(domain_size(indices)))
 
 
 def operation_count(node):

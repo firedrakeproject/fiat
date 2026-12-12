@@ -5,16 +5,15 @@ from functools import lru_cache
 import numpy
 
 from gem.gem import JaggedIndex, jagged_lattice, jagged_layout, lattice_points, uint_type
-from gem.cost import iteration_count
 
 
-def _index_components(indices):
+def index_components(indices):
     """Partition indices into connected parent domains."""
     index_set = frozenset(indices)
     neighbours = {index: set() for index in indices}
     for index in indices:
-        for parent in index.parents:
-            if parent in index_set:
+        if all(parent in index_set for parent in index.parents):
+            for parent in index.parents:
                 neighbours[index].add(parent)
                 neighbours[parent].add(index)
 
@@ -70,7 +69,7 @@ def compact_index_layout(indices):
     """
     shape = []
     layout = []
-    for component in _index_components(indices):
+    for component in index_components(indices):
         points = _compact_extent(component)
         if points is None:
             shape.extend(index.extent for index in component)
@@ -88,12 +87,9 @@ def _compact_extent(component):
     the rank lookup would just be the identity.
 
     """
-    if not _is_simplex_lattice(component):
+    if len(component) == 1 or component[0].extent == 1 or not _is_simplex_lattice(component):
         return None
-    points = len(jagged_lattice(component))
-    if points >= iteration_count(component):
-        return None
-    return points
+    return len(jagged_lattice(component))
 
 
 @lru_cache(maxsize=128)
