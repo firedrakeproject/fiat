@@ -16,8 +16,7 @@ from operator import add
 
 
 def KongMulderVeldhuizenMonomialSet(sd, degree):
-    """Return the barycentric monomials of the KMV space of a given degree.
-    """
+    """Return the barycentric monomials of the KMV space of a given degree."""
     P = partial(polynomials, sd)
     if sd == 1:
         return P(degree)
