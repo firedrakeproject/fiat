@@ -17,10 +17,6 @@ from operator import add
 
 def KongMulderVeldhuizenMonomialSet(sd, degree):
     """Return the barycentric monomials of the KMV space of a given degree.
-
-    The space is made of the polynomials of a given degree enriched with
-    bubbles, as in the references.  The ``degree`` attribute of the result is
-    the embedded superdegree of the space.
     """
     P = partial(polynomials, sd)
     if sd == 1:
