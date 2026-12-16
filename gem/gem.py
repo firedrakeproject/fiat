@@ -1111,6 +1111,11 @@ class Inverse(Node):
 
         return self
 
+    @property
+    def tensor(self):
+        ten, = self.children
+        return ten
+
 
 class Solve(Node):
     """Solution of a square matrix equation with (potentially) multiple right hand sides.
