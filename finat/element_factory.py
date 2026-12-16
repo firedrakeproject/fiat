@@ -175,6 +175,7 @@ defelement_names = {
     "Reduced-Arnold-Qin": None,
     "Reduced-Hermite": None,
     "Reduced-Hsieh-Clough-Tocher": "reduced-hsieh-clough-tocher",
+    "Reduced Johnson-Mercier": None,
     "Reduced-Walkington": None,
     "Regge": "regge",
     "Rotated-Bernardi-Raugel": None,
