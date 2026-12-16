@@ -358,10 +358,16 @@ elements = [
     "Hermite(I, 4)",
     "Hermite(T)",
     "Hermite(S)",
+    "Hermite(T, reduced=True)",
+    "Hermite(S, reduced=True)",
+    "Walkington(S)",
+    "Walkington(S, reduced=True)",
     "Morley(T)",
     "Morley(S)",
     "BernardiRaugel(T)",
+    "BernardiRaugel(T, rotated=True)",
     "BernardiRaugel(S)",
+    "BernardiRaugel(S, 2)",
     "MardalTaiWinther(T, 1)",
     "MardalTaiWinther(S, 1)",
     "MardalTaiWinther(S, 2)",
@@ -659,6 +665,8 @@ def test_error_point_high_order(element):
     'Lagrange(T, 1)',
     'Bernstein(I, 1)',
     'Bernstein(T, 1)',
+    'EnrichedElement(Lagrange(I, 1), Bubble(I, 2))',
+    'EnrichedElement(Lagrange(T, 1), Bubble(T, 3))',
 ])
 def test_single_point_tabulation(element):
     L = eval(element)

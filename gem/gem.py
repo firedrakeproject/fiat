@@ -89,7 +89,7 @@ class Node(NodeBase, metaclass=NodeMeta):
         return Indexed(self, indices)
 
     def __neg__(self):
-        return componentwise(Product, minus, self)
+        return componentwise(Product, as_gem(-1, dtype=self.dtype), self)
 
     def __add__(self, other):
         return componentwise(Sum, self, as_gem(other, dtype=self.dtype))
@@ -309,12 +309,12 @@ class Literal(Constant):
     def is_equal(self, other):
         if type(self) is not type(other):
             return False
-        if self.shape != other.shape:
+        if self.shape != other.shape or self.dtype != other.dtype:
             return False
         return numpy.array_equal(self.array, other.array)
 
     def get_hash(self):
-        return hash((type(self), self.shape, tuple(self.array.flat)))
+        return hash((type(self), self.shape, self.dtype, tuple(self.array.flat)))
 
     @property
     def value(self):
@@ -329,9 +329,7 @@ class Literal(Constant):
         return bool(self.value)
 
 
-class Variable(Terminal):
-    """Symbolic variable tensor"""
-
+class Tensor(Terminal):
     __slots__ = ('name', 'shape')
     __front__ = ('name', 'shape')
     __back__ = ('dtype',)
@@ -340,6 +338,14 @@ class Variable(Terminal):
         self.name = name
         self.shape = shape
         self._dtype = dtype
+
+
+class Variable(Tensor):
+    """Symbolic tensor that is a kernel argument."""
+
+
+class Temporary(Tensor):
+    """Symbolic tensor that only exists inside a kernel."""
 
 
 class Sum(Scalar):
@@ -744,6 +750,11 @@ class Indexed(Scalar):
 
         return self
 
+    @property
+    def aggregate(self):
+        agg, = self.children
+        return agg
+
     def index_ordering(self):
         """Running indices in the order of indexing in this node."""
         free_indices = []
@@ -832,6 +843,11 @@ class FlexiblyIndexed(Scalar):
                 if isinstance(stride, Node):
                     indirect_children.append(stride)
         self.indirect_children = tuple(indirect_children)
+
+    @property
+    def variable(self):
+        var, = self.children
+        return var
 
     def index_ordering(self):
         """Running indices in the order of indexing in this node."""
@@ -1287,7 +1303,6 @@ def view(expression, *slices):
 
 # Static one object for quicker constant folding
 one = Literal(1)
-minus = Literal(-1, dtype=int)
 
 
 # Syntax sugar

@@ -21,7 +21,7 @@ class Context(object):
         return self.expr_name[expr]
 
     def expression(self, expr):
-        assert isinstance(expr, gem.Node)
+        assert isinstance(expr, gem.Node | gem.Index)
         return self.expr_name.get(expr)
 
     def index(self, index):
@@ -99,6 +99,11 @@ def _to_str_node(node, ctx, prec):
     back_args = [repr(getattr(node, name)) for name in node.__back__]
     children = [to_str(child, ctx) for child in node.children]
     return "%s(%s)" % (type(node).__name__, ", ".join(front_args + children + back_args))
+
+
+@_to_str.register(gem.Index)
+def _to_str_index(index, ctx, prec):
+    return str(index)
 
 
 @_to_str.register(gem.Zero)
