@@ -1,8 +1,11 @@
+from itertools import combinations
+
 from FIAT import finite_element, dual_set, macro, polynomial_set
 from FIAT.check_format_variant import parse_quadrature_scheme
-from FIAT.functional import (FrobeniusIntegralMoment, IntegralMomentOfDivergenceStrain,
-                             IntegralMomentOfTractionStrain, TensorBidirectionalIntegralMoment)
+from FIAT.functional import (FrobeniusIntegralMoment, IntegralMomentOfTensorDivergence,
+                             TensorBidirectionalIntegralMoment)
 from FIAT.quadrature import FacetQuadratureRule
+from FIAT.quadrature_schemes import create_quadrature
 import numpy
 
 
@@ -85,15 +88,12 @@ class ReducedJohnsonMercierDualSet(dual_set.DualSet):
         Q = parse_quadrature_scheme(ref_facet, degree+1, quad_scheme)
         P1 = polynomial_set.ONPolynomialSet(ref_facet, degree, scale="orthonormal")
         P1_at_qpts = P1.tabulate(Q.get_points())[(0,)*(sd - 1)]
-        # The facet strain of a linear traction is constant
-        Q0 = parse_quadrature_scheme(ref_facet, 0, quad_scheme)
-        if sd == 3:
-            # Position relative to the facet barycenter, sum_i t_i mu_i
-            bary = ref_facet.compute_barycentric_coordinates(Q.get_points()).T
-            mu = bary[1:] - 1/sd
+        bary = ref_facet.compute_barycentric_coordinates(Q.get_points()).T
+        # Position relative to the facet barycenter, sum_i t_i mu_i
+        mu = bary[1:] - 1/sd
 
         # Facet degrees of freedom
-        strains = {}
+        constraints = {}
         for f in sorted(top[sd-1]):
             cur = len(nodes)
             n = ref_el.compute_scaled_normal(f)
@@ -112,22 +112,30 @@ class ReducedJohnsonMercierDualSet(dual_set.DualSet):
                 nodes.append(FrobeniusIntegralMoment(ref_el, Qf, rot[:, None, :] * n[None, :, None]))
             entity_ids[sd-1][f].extend(range(cur, len(nodes)))
 
-            # The facet strain of the traction vanishes exactly when its
-            # tangential part lies in RM(F)
-            strains[f] = [IntegralMomentOfTractionStrain(ref_el, f, Q0, numpy.outer(thats[i], thats[j]) + numpy.outer(thats[j], thats[i]))
-                          for i in range(sd-1) for j in range(i, sd-1)]
+            # The moments against t_e (lambda_j - lambda_i) for each edge e = (i, j)
+            # of the facet vanish exactly when the tangential traction lies in RM(F)
+            verts = numpy.asarray(ref_el.get_vertices_of_subcomplex(top[sd-1][f]))
+            phis = [numpy.multiply.outer(numpy.outer(verts[j] - verts[i], n), bary[j] - bary[i])
+                    for i, j in combinations(range(sd), 2)]
+            constraints[f] = [FrobeniusIntegralMoment(ref_el, Qf, phi) for phi in phis]
 
+        # Facet constraints
         for f in sorted(top[sd-1]):
             cur = len(nodes)
-            nodes.extend(strains[f])
+            nodes.extend(constraints[f])
             entity_ids[sd-1][f].extend(range(cur, len(nodes)))
 
-        # Interior degrees of freedom: the strain of I_T div(sigma), which vanishes
-        # exactly when div(sigma) lies in P_T RM(T)
+        # Interior constraints: the moments of div(sigma) against t_e (chi_j - chi_i)
+        # for each edge e = (i, j) of the cell, where chi_i is the characteristic
+        # function of the subcell opposite to vertex i.  They vanish exactly when
+        # div(sigma) lies in P_T RM(T)
         cur = len(nodes)
-        I = numpy.eye(sd)
-        nodes.extend(IntegralMomentOfDivergenceStrain(ref_complex, numpy.outer(I[i], I[j]) + numpy.outer(I[j], I[i]))
-                     for i in range(sd) for j in range(i, sd))
+        Q = create_quadrature(ref_complex, degree-1)
+        opposite = numpy.argmin(ref_el.compute_barycentric_coordinates(Q.get_points()), axis=1)
+        chi = numpy.equal.outer(sorted(top[0]), opposite).astype(float)
+        verts = numpy.asarray(ref_el.get_vertices())
+        phis = [numpy.outer(verts[j] - verts[i], chi[j] - chi[i]) for i, j in combinations(sorted(top[0]), 2)]
+        nodes.extend(IntegralMomentOfTensorDivergence(ref_el, Q, phi) for phi in phis)
         entity_ids[sd][0].extend(range(cur, len(nodes)))
         super().__init__(nodes, ref_el, entity_ids)
 

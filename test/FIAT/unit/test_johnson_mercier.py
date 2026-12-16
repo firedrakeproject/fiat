@@ -126,3 +126,36 @@ def test_reduced_johnson_mercier_traction(cell):
 
     tractions = numpy.concatenate(tractions, axis=-1).reshape(space_dim, -1)
     assert numpy.linalg.matrix_rank(tractions, tol=tol) == space_dim
+
+
+def test_reduced_johnson_mercier_facet_dofs(cell):
+    # test that Sigma^R is dual to the moments of sigma n on each facet F
+    # against n P1(F), and against the translations and the rotation of F
+    sd = cell.get_spatial_dimension()
+    JM = ReducedJohnsonMercier(cell)
+    space_dim = reduced_space_dimension(cell)
+    ndofs = space_dim // (sd + 1)
+
+    ref_facet = cell.construct_subelement(sd-1)
+    Qref = create_quadrature(ref_facet, 4)
+    P1 = polynomial_set.ONPolynomialSet(ref_facet, 1, scale="orthonormal")
+    P1_at_qpts = P1.tabulate(Qref.get_points())[(0,) * (sd-1)]
+
+    moments = []
+    for f in sorted(cell.get_topology()[sd-1]):
+        assert JM.entity_dofs()[sd-1][f][:ndofs] == list(range(f * ndofs, (f + 1) * ndofs))
+        Qf = FacetQuadratureRule(cell, sd-1, f, Qref, avg=True)
+        qpts = numpy.asarray(Qf.get_points())
+        n = cell.compute_scaled_normal(f)
+        tangents = cell.compute_tangents(sd-1, f)
+
+        rms = [numpy.outer(t if sd == 2 else numpy.cross(n, t), P1_at_qpts[0]) for t in tangents]
+        if sd == 3:
+            y = qpts - numpy.mean(cell.get_vertices_of_subcomplex(cell.get_topology()[sd-1][f]), axis=0)
+            rms.append(numpy.cross(numpy.cross(*tangents), y).T)
+        tests = numpy.array([*(numpy.outer(n, p) for p in P1_at_qpts), *rms])
+
+        sig = JM.tabulate(0, qpts)[(0,) * sd][:space_dim]
+        sig_n = numpy.tensordot(sig, n, axes=(2, 0))
+        moments.append(numpy.tensordot(tests * Qf.get_weights(), sig_n, axes=((1, 2), (1, 2))))
+    assert numpy.allclose(numpy.concatenate(moments), numpy.eye(space_dim))
