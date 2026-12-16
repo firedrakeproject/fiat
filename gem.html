@@ -1840,29 +1840,6 @@ is split along its own Concatenate nodes rather than sliced.</p>
 </section>
 <section id="module-gem.utils">
 <span id="gem-utils-module"></span><h2>gem.utils module<a class="headerlink" href="#module-gem.utils" title="Link to this heading">¶</a></h2>
-<dl class="py class">
-<dt class="sig sig-object py" id="gem.utils.DynamicallyScoped">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.utils.</span></span><span class="sig-name descname"><span class="pre">DynamicallyScoped</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">default_value</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;object</span> <span class="pre">object&gt;</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/utils.html#DynamicallyScoped"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.utils.DynamicallyScoped" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
-<p>A dynamically scoped variable.</p>
-<dl class="py method">
-<dt class="sig sig-object py" id="gem.utils.DynamicallyScoped.let">
-<span class="sig-name descname"><span class="pre">let</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/utils.html#DynamicallyScoped.let"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.utils.DynamicallyScoped.let" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="gem.utils.DynamicallyScoped.value">
-<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">value</span></span><a class="headerlink" href="#gem.utils.DynamicallyScoped.value" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-</dd></dl>
-
-<dl class="py exception">
-<dt class="sig sig-object py" id="gem.utils.UnsetVariableError">
-<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">gem.utils.</span></span><span class="sig-name descname"><span class="pre">UnsetVariableError</span></span><a class="reference internal" href="_modules/gem/utils.html#UnsetVariableError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.utils.UnsetVariableError" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#LookupError" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">LookupError</span></code></a></p>
-</dd></dl>
-
 <dl class="py function">
 <dt class="sig sig-object py" id="gem.utils.groupby">
 <span class="sig-prename descclassname"><span class="pre">gem.utils.</span></span><span class="sig-name descname"><span class="pre">groupby</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">iterable</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/utils.html#groupby"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.utils.groupby" title="Link to this definition">¶</a></dt>
@@ -1876,20 +1853,6 @@ is split along its own Concatenate nodes rather than sliced.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>list of (group key, list of group members) pairs</p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="gem.utils.make_proxy_class">
-<span class="sig-prename descclassname"><span class="pre">gem.utils.</span></span><span class="sig-name descname"><span class="pre">make_proxy_class</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cls</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/gem/utils.html#make_proxy_class"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#gem.utils.make_proxy_class" title="Link to this definition">¶</a></dt>
-<dd><p>Constructs a proxy class for a given class.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>name</strong> – name of the new proxy class</p></li>
-<li><p><strong>cls</strong> – the wrapee class to create a proxy for</p></li>
-</ul>
 </dd>
 </dl>
 </dd></dl>
@@ -2235,14 +2198,7 @@ is split along its own Concatenate nodes rather than sliced.</p>
 </ul>
 </li>
 <li><a class="reference internal" href="#module-gem.utils">gem.utils module</a><ul>
-<li><a class="reference internal" href="#gem.utils.DynamicallyScoped"><code class="docutils literal notranslate"><span class="pre">DynamicallyScoped</span></code></a><ul>
-<li><a class="reference internal" href="#gem.utils.DynamicallyScoped.let"><code class="docutils literal notranslate"><span class="pre">DynamicallyScoped.let()</span></code></a></li>
-<li><a class="reference internal" href="#gem.utils.DynamicallyScoped.value"><code class="docutils literal notranslate"><span class="pre">DynamicallyScoped.value</span></code></a></li>
-</ul>
-</li>
-<li><a class="reference internal" href="#gem.utils.UnsetVariableError"><code class="docutils literal notranslate"><span class="pre">UnsetVariableError</span></code></a></li>
 <li><a class="reference internal" href="#gem.utils.groupby"><code class="docutils literal notranslate"><span class="pre">groupby()</span></code></a></li>
-<li><a class="reference internal" href="#gem.utils.make_proxy_class"><code class="docutils literal notranslate"><span class="pre">make_proxy_class()</span></code></a></li>
 <li><a class="reference internal" href="#gem.utils.safe_repr"><code class="docutils literal notranslate"><span class="pre">safe_repr()</span></code></a></li>
 </ul>
 </li>
