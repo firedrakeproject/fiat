@@ -47,9 +47,8 @@ def test_johnson_mercier_divergence_rigid_body_motions(cell, reduced):
     L = numpy.tensordot(div, ells, axes=((1, 2), (1, 2)))
 
     edofs = JM.entity_dofs()
-    idofs = list(edofs[sd][0])
-    L = L[idofs].reshape(len(idofs), -1)
-    assert numpy.allclose(L, 0)
+    idofs = edofs[sd][0]
+    assert numpy.allclose(L[idofs], 0)
 
 
 def reduced_space_dimension(cell):

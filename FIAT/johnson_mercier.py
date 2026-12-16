@@ -89,11 +89,8 @@ class ReducedJohnsonMercierDualSet(dual_set.DualSet):
         P1 = polynomial_set.ONPolynomialSet(ref_facet, degree, scale="orthonormal")
         P1_at_qpts = P1.tabulate(Q.get_points())[(0,)*(sd - 1)]
         bary = ref_facet.compute_barycentric_coordinates(Q.get_points()).T
-        # Position relative to the facet barycenter, sum_i t_i mu_i
-        mu = bary[1:] - 1/sd
 
         # Facet degrees of freedom
-        constraints = {}
         for f in sorted(top[sd-1]):
             cur = len(nodes)
             n = ref_el.compute_scaled_normal(f)
@@ -107,22 +104,23 @@ class ReducedJohnsonMercierDualSet(dual_set.DualSet):
             taus = numpy.cross(n, thats) if sd == 3 else thats
             nodes.extend(TensorBidirectionalIntegralMoment(ref_el, n, tau, Qf, P1_at_qpts[0]) for tau in taus)
             if sd == 3:
-                y = numpy.dot(thats.T, mu)
+                # Position relative to the facet barycenter
+                y = numpy.dot(thats.T, bary[1:] - 1/sd)
                 rot = numpy.cross(numpy.cross(*thats)[:, None], y, axis=0)
                 nodes.append(FrobeniusIntegralMoment(ref_el, Qf, rot[:, None, :] * n[None, :, None]))
             entity_ids[sd-1][f].extend(range(cur, len(nodes)))
 
-            # The moments against t_e (lambda_j - lambda_i) for each edge e = (i, j)
-            # of the facet vanish exactly when the tangential traction lies in RM(F)
-            verts = numpy.asarray(ref_el.get_vertices_of_subcomplex(top[sd-1][f]))
-            phis = [numpy.multiply.outer(numpy.outer(verts[j] - verts[i], n), bary[j] - bary[i])
-                    for i, j in combinations(range(sd), 2)]
-            constraints[f] = [FrobeniusIntegralMoment(ref_el, Qf, phi) for phi in phis]
-
-        # Facet constraints
+        # Facet constraints: the moments against t_e (lambda_j - lambda_i) for each
+        # edge e = (i, j) of the facet.  They vanish exactly when the tangential
+        # traction lies in RM(F)
         for f in sorted(top[sd-1]):
             cur = len(nodes)
-            nodes.extend(constraints[f])
+            n = ref_el.compute_scaled_normal(f)
+            Qf = FacetQuadratureRule(ref_el, sd-1, f, Q, avg=True)
+            edge_tangents = ref_el.compute_face_edge_tangents(sd-1, f)
+            phis = [numpy.multiply.outer(numpy.outer(t, n), bary[j] - bary[i])
+                    for t, (i, j) in zip(edge_tangents, combinations(range(sd), 2))]
+            nodes.extend(FrobeniusIntegralMoment(ref_el, Qf, phi) for phi in phis)
             entity_ids[sd-1][f].extend(range(cur, len(nodes)))
 
         # Interior constraints: the moments of div(sigma) against t_e (chi_j - chi_i)
@@ -133,8 +131,9 @@ class ReducedJohnsonMercierDualSet(dual_set.DualSet):
         Q = create_quadrature(ref_complex, degree-1)
         opposite = numpy.argmin(ref_el.compute_barycentric_coordinates(Q.get_points()), axis=1)
         chi = numpy.equal.outer(sorted(top[0]), opposite).astype(float)
-        verts = numpy.asarray(ref_el.get_vertices())
-        phis = [numpy.outer(verts[j] - verts[i], chi[j] - chi[i]) for i, j in combinations(sorted(top[0]), 2)]
+        edge_tangents = ref_el.compute_face_edge_tangents(sd, 0)
+        phis = [numpy.outer(t, chi[j] - chi[i])
+                for t, (i, j) in zip(edge_tangents, combinations(sorted(top[0]), 2))]
         nodes.extend(IntegralMomentOfTensorDivergence(ref_el, Q, phi) for phi in phis)
         entity_ids[sd][0].extend(range(cur, len(nodes)))
         super().__init__(nodes, ref_el, entity_ids)
