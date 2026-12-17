@@ -1,5 +1,6 @@
 import pytest
 import numpy
+import FIAT
 import ufl
 import finat.ufl
 
@@ -62,3 +63,14 @@ def test_symmetry(domain, family):
         symmetry = S.symmetry()
         assert isinstance(symmetry, dict)
         assert len(symmetry) == symmetry_size
+
+
+@pytest.mark.parametrize("cell,degrees", [(ufl.interval, range(1, 5)),
+                                          (ufl.triangle, range(1, 7)),
+                                          (ufl.tetrahedron, range(1, 5))])
+def test_kmv_embedded_superdegree(cell, degrees):
+    """The UFL KMV element reports the degree of the FIAT KMV space."""
+    ref_el = FIAT.ufc_simplex(cell.topological_dimension)
+    for degree in degrees:
+        element = finat.ufl.FiniteElement("KMV", cell, degree)
+        assert element.embedded_superdegree == FIAT.KongMulderVeldhuizen(ref_el, degree).degree()
