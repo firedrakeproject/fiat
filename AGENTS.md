@@ -1,114 +1,108 @@
-# AGENTS.md for FIAT
+# FIAT
 
-This document outlines the guidelines and architectural context for AI agents assisting with the FIAT codebase, functioning as a core component within the broader Firedrake ecosystem. 
+This repository holds FIAT, FInAT and GEM. FIAT implements finite elements from the literature:
+each element follows the paper that defines its polynomial space and its degrees of freedom. FIAT
+tabulates the basis functions on reference cells, FInAT maps them to physical cells as GEM
+expressions, and TSFC compiles GEM.
+Reviewers read every line of a pull request, so each change should be easy to follow and easy to
+justify. Firedrake numbers the closure of each cell in the FIAT entity order, so a change to the
+entity numbering of a reference cell changes Firedrake meshes.
 
----
+## Core Working Rules
 
-## AI Contribution Policy
+* Reuse or extend `CiarletElement`, `PolynomialSet`, the expansion sets, `DualSet`, `Functional`
+  and the quadrature schemes.
+* Fix bugs at their root cause, in the component where the cause is (FIAT, FInAT, GEM, UFL or
+  Firedrake). Fix an inconsistency of an element in the element, not in the code that uses it.
+* Avoid branching on the cell, degree, element family or dimension.
+* Check in one place the cells and degrees for which the paper defines the element, and raise an
+  exception for the other cases.
+* Start a new element from the nearest existing element with the same cell, mapping, continuity
+  and tensor-product structure.
+* Debug a failure by comparison with the nearest existing element that works.
+* Fix the bugs that you find when the fix is obvious. Flag the others for the human contributor.
+* Read the signature of an API in the installed source before you call it.
+* Describe the current code in comments and docstrings, not earlier versions of it.
 
-When assisting with contributions to FIAT and the Firedrake project, AI agents and their human counterparts must adhere to the following strict policies:
+## New Abstractions
 
-* The use of AI tools must be explicitly declared alongside the specific tool used.
-* A human developer must lead the Pull Request.
-* The human contributor must understand every change made to the codebase.
-* Reviewer questions must be answered directly by the human, rather than acting as a relay to the AI.
-* Any generated code must be executed locally to verify that it functions correctly.
-* AI tools must not be used to resolve issues that are labeled as 'good first issue'.
+Apply each rule below to each new abstraction before the pull request is ready.
 
----
+* Write each new abstraction in the notation of the papers that define the elements, so that a
+  reader can check the code against those papers.
+* Write a formula from a paper as a formula, not as a table of its values.
+* Put each new abstraction in the module that owns the mathematical object that it builds, not in
+  the module of its first caller.
+* Make the interface of each new abstraction state only the mathematical object. Keep the basis,
+  the normalization and the ordering in the implementation.
+* Give each function one job, and use the existing helper for each job.
+* Use each new abstraction in at least two places. Rewrite the existing code that does the same
+  mathematics by hand. If only one caller can use the new code, put the code in that caller.
+* Make each new abstraction accept every cell dimension, simplicial complex from `FIAT.macro` and
+  degree, or raise an exception.
+* Compute each derived value, such as a degree or a dimension, from the object that defines it,
+  not again in another module.
 
-## FIAT's Role in the Architecture
+## Coding Style
 
-FIAT operates within Firedrake's automated system for solving partial differential equations via the finite element method. Its specific architectural responsibilities include:
+* Raise `ValueError` for invalid input and `NotImplementedError` for a valid case that is not
+  implemented, with a message that tells the user what went wrong.
+* Initialize attributes in `__init__`, or use `functools.cached_property`. Do not use `hasattr` or
+  `getattr(obj, "x", None)` to find attributes.
+* Operate on arrays of points with NumPy, not with Python loops.
+* Add type hints and numpydoc docstrings to new functions outside tests. Use Sphinx-resolvable
+  types, for example `collections.abc.Iterable | None`.
+* In the docstring of each element class, cite the paper that defines the element, and the table
+  or equation in that paper.
+* Write comments in ASD-STE100 and in the imperative mood: "Return the dual set".
 
-* FIAT provides compile-time pre-tabulated basis functions.
-* These basis functions are utilized when the Two-Stage Form Compiler (TSFC) lowers Unified Form Language (UFL) into the GEM tensor language.
-* The resulting GEM expressions represent mathematical operations over quadrature points.
-* Mesh-topology bookkeeping routines within the ecosystem rely on FIAT ordering, such as the `create_cell_closure()` loop which builds a FIAT-ordered closure map necessary for subsequent code generation.
+## Testing
 
----
+* Compare against an exact or independently computed value, so that the test fails without the
+  fix. Do not hardcode numbers copied from a previous run.
+* Test through `tabulate`, `dual_basis`, `entity_dofs` and the quadrature rules, not through
+  internal helpers.
+* Check one property in each test, and name the test after it. Use one `parametrize` decorator for
+  each parameter.
+* Add tests to the existing file for the module, for example `test/FIAT/unit/test_<module>.py`.
 
-## Environment and Setup
+## Pull Requests
 
-Bugs can exist within Firedrake or any of its component packages, explicitly including FIAT. To effectively develop and debug FIAT:
+1. Read the full diff and check it against this file.
+2. Run `make lint` and the test file for the changed module. When the change alters a tabulation or
+   an entity numbering, also run the Firedrake tests that use it, after `firedrake-clean`.
+3. Before you report a test failure, record the branch and commit of FIAT, UFL and Firedrake.
+4. Target `release` for bug fixes and documentation, and `main` for new features.
+5. Declare the AI tool that you used, and add the `LLM used` label. A human contributor leads the
+   pull request, understands every change and answers the reviewers. Do not use AI tools for issues
+   labelled `good first issue`.
 
-* Developers should use editable installs for subpackages like FIAT so that source code edits take effect without requiring a full reinstallation.
-* The active branch or commit of each component must be verified before assuming a bug originates in the top-level Firedrake package.
+## Anti-Patterns
 
----
+### A Table Of Cases Instead Of The Formula
 
-## Core Coding Rules
+```python
+# WRONG
+ENRICHMENT = {(2, 3): [(2, 1, 1)], (2, 4): [(2, 1, 1), (2, 2, 1)]}
+# RIGHT
+space = P(degree) + bubbles * P(degree - 2)
+```
 
-Agents modifying FIAT code must follow these fundamental development principles:
+### Mathematics Written By Hand In The Element Module
 
-* Bug fixes must target the underlying mathematical or architectural root cause.
-* Developers must avoid merely patching specific failing test cases or edge cases.
-* Code complexity should be minimized by favoring the mathematical generality of finite elements over complicated special-case logic.
-* Memorized API shapes must not be trusted.
-* APIs across the ecosystem evolve, meaning properties can become methods, arguments can be renamed, and signatures can be deprecated.
-* Agents must verify current API signatures by reading the installed source code instead of relying on outdated training data.
-* Code documentation and comments must explain the present, correct code.
-* Comments must not detail what a removed or incorrect approach previously did.
+```python
+# WRONG: wuxu.py projects b_T P_1 onto P_k with its own quadrature rule
+bubble_coeffs[:dimp1, :] = numpy.dot(bT_at_qpts * p1_at_qpts * Qwts, pk_at_qpts.T)
+# RIGHT: bernstein.py owns the construction
+monomials = polynomials(sd, 3) + bubble(sd, sd) * polynomials(sd, 1)
+```
 
----
+### A Derived Value Written Again
 
-## Element Implementations
-
-* Reuse FIAT's `CiarletElement`, `PolynomialSet`, `DualSet`, and `Functional`
-  APIs. Do not hand-roll basis transforms or dual-matrix logic.
-* Before adding custom element or dual-set infrastructure, identify the
-  specific limitation in those APIs; fix it generically rather than adding an
-  element-specific workaround.
-* Avoid one-off helper collections and duplicated degree-of-freedom
-  definitions. Keep reusable mathematics in shared modules and element code
-  focused on spaces and functionals.
-* Test unisolvence through the public element and dual APIs.
-
----
-
-## Pattern Matching and Mathematical Reasoning
-
-When designing or debugging FIAT, FInAT, and GEM changes, use the existing codebase as a library of
-mathematical patterns rather than starting from ad hoc special cases:
-
-* Match new element constructions against the nearest existing family with the same structural
-  decomposition. Tensor-product, restricted, physically mapped, and enriched elements usually share
-  a factorization pattern that should be reused explicitly.
-* When a feature seems to require a special case, test whether the same mathematics already appears in
-  another element family or mapping path. The right answer is often a more general basis
-  transformation, not a new branch.
-* Separate reference-space reasoning from physical-space reasoning. In FIAT and FInAT, derive basis
-  transformations from the element map and continuity requirements first, then encode that structure
-  in GEM expressions.
-* Treat tensor-product spaces as tensor-product mathematics. Look for Kronecker-style factorization
-  in basis matrices, coordinate mappings, and dual evaluations before introducing custom assembly
-  logic.
-* For extruded or vertically constant factors, identify the dimension that is geometrically active
-  and the dimension that is algebraically passive. The passive factor should usually contribute a
-  simple constant, identity, or lower-dimensional pullback rather than a new geometric rule.
-* Debug by matching the failing object against a known neighboring case: compare the cell, element
-  family, mapping type, continuity class, and tensor structure before changing code.
-* In GEM, inspect whether an expression should factor, broadcast, or propagate a coordinate mapping.
-  If the expression is not matching the expected shape, the bug is often in the way indices or
-  subexpressions are assembled, not in the downstream optimizer.
-* Use the mathematical continuity target as a design constraint. For finite elements, ask what
-  inter-element continuity the space must satisfy, then derive the local basis and transformation
-  rules from that requirement.
-* Prefer proofs by structure over proofs by example. A construction is correct when the pullback,
-  restriction, and tensor-product algebra agree with the element's continuity and approximation
-  properties, not when one or two test cases happen to pass.
-
-## Style and Conventions
-
-When writing Python code for FIAT, maintain the ecosystem's structural and stylistic integrity:
-
-* Class attributes must be declared in one visible location.
-* Attributes must be initialized in the `__init__` constructor or declared as a `functools.cached_property` if they are expensive to compute.
-* Ad hoc lazy initialization discovering attributes via `hasattr`, `setattr`, or `getattr` scattered across methods is strictly prohibited.
-* Boolean attributes must be used to record initialization intent and state instead of probing for the presence of state built by an initialization function.
-* New code must include type hints on all function and method signatures.
-* Public-facing APIs must include properly formatted `numpydoc`-style docstrings.
-* Lint before finishing a change: `make srclint` runs `flake8`, `make doclint` runs `pydocstyle`
-  (see the `[flake8]` and `[pydocstyle]` sections of `setup.cfg` for the active ignore lists), and
-  `make lint` runs both. CI runs the same targets, and a clean `srclint` pass does not imply a clean
-  `doclint` pass, so run both.
+```python
+# WRONG: finat/ufl/elementlist.py
+if tdim == 2 and order < 5:
+    embedded_degree = order + 1
+# RIGHT
+embedded_degree = KongMulderVeldhuizenMonomials(tdim, order).degree
+```

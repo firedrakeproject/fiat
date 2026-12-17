@@ -15,20 +15,18 @@
 # You should have received a copy of the GNU Lesser General Public License
 # along with FIAT. If not, see <http://www.gnu.org/licenses/>.
 
-from FIAT import expansions, polynomial_set, dual_set, finite_element
+from FIAT import dual_set, finite_element
+from FIAT.bernstein import bubble, polynomials
 from FIAT.functional import (IntegralMomentOfDerivative,
                              PointDerivative, PointEvaluation)
 from FIAT.quadrature import FacetQuadratureRule
 from FIAT.quadrature_schemes import create_quadrature
-from FIAT.polynomial_set import mis
-from FIAT.bubble import Bubble
-from FIAT.lagrange import Lagrange
+from FIAT.polynomial_set import PolynomialSet, mis
+from FIAT.reference_element import Cell
 import numpy
 
-polydim = expansions.polynomial_dimension
 
-
-def WuXuH3NCSpace(ref_el, robust=False):
+def WuXuH3NCSpace(ref_el: Cell, robust: bool = False) -> PolynomialSet:
     """Constructs a basis for the the Wu Xu H^3 nonconforming spaces
 
     P^{(3,1)}(T) = P_3(T) + b_T P_1(T), if robust = False
@@ -36,56 +34,13 @@ def WuXuH3NCSpace(ref_el, robust=False):
     P^{(3,2)}(T) = P_3(T) + b_T P_1(T) + b_T^2 P_1(T), if robust = True
 
     where b_T is the standard cubic bubble."""
-
     sd = ref_el.get_spatial_dimension()
     assert sd == 2
 
-    # Unfortunately,  b_T^2 P_1 has degree 7 (cubic squared times a linear)
-    # so we need a high embedded degree!
-    embedded_degree = 7 if robust else 4
-    pk = polynomial_set.ONPolynomialSet(ref_el, embedded_degree)
-
-    dimp1 = polydim(ref_el, 1)
-    dimp3 = polydim(ref_el, 3)
-    dimpk = polydim(ref_el, embedded_degree)
-
-    # Here's the first bit we'll work with.  It's already expressed in terms
-    # of the ON basis for Pk, so we're golden.
-    p3frompk = pk.take(list(range(dimp3)))
-
-    # Rather than creating the barycentric coordinates ourself, let's
-    # reuse the existing bubble functionality
-    bT = Bubble(ref_el, 3)
-    p1 = Lagrange(ref_el, 1)
-
-    # next, we'll have to project b_T P1 and b_T^2 P1 onto Pk
-    Q = create_quadrature(ref_el, 2*embedded_degree)
-    Qpts = numpy.array(Q.get_points())
-    Qwts = numpy.array(Q.get_weights())
-
-    # it's just one bubble function: let's get a 1d array!
-    bT_at_qpts = bT.tabulate(0, Qpts)[(0,)*sd][0, :]
-    p1_at_qpts = p1.tabulate(0, Qpts)[(0,)*sd]
-
-    # Note: difference in signature because bT, p1 are FE and pk is a
-    # polynomial set
-    pk_at_qpts = pk.tabulate(Qpts)[(0,)*sd]
-
-    bubble_coeffs = numpy.zeros((6, dimpk), "d")
-
-    # first three: bT P1, last three will be bT^2 P1
-    foo = bT_at_qpts * p1_at_qpts * Qwts
-    bubble_coeffs[:dimp1, :] = numpy.dot(foo, pk_at_qpts.T)
-
-    if robust:
-        foo = bT_at_qpts * foo
-        bubble_coeffs[dimp1:2*dimp1, :] = numpy.dot(foo, pk_at_qpts.T)
-
-    bubbles = polynomial_set.PolynomialSet(ref_el, 3, embedded_degree,
-                                           pk.get_expansion_set(),
-                                           bubble_coeffs)
-
-    return polynomial_set.polynomial_set_union_normalized(p3frompk, bubbles)
+    bT = bubble(sd, sd)
+    bubbles = bT + bT**2 if robust else bT
+    monomials = polynomials(sd, 3) + bubbles * polynomials(sd, 1)
+    return monomials.span(ref_el)
 
 
 class WuXuRobustH3NCDualSet(dual_set.DualSet):
