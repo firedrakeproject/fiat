@@ -81,6 +81,12 @@ class Node(NodeBase, metaclass=NodeMeta):
             self.children = other.children
         return result
 
+    def __str__(self, /) -> str:
+        import gem.pprint
+
+        ctx = gem.pprint.Context()
+        return gem.pprint.to_str(self, ctx)
+
     def __getitem__(self, indices):
         try:
             indices = tuple(indices)
@@ -388,9 +394,9 @@ class Product(Scalar):
         if isinstance(a, Zero) or isinstance(b, Zero):
             return Zero()
 
-        if a == one:
+        if isinstance(a, Literal) and a.value == 1:
             return b
-        if b == one:
+        if isinstance(b, Literal) and b.value == 1:
             return a
 
         if isinstance(a, Constant) and isinstance(b, Constant):
@@ -900,6 +906,11 @@ class ComponentTensor(Node):
 
         return self
 
+    @property
+    def expression(self):
+        expr, = self.children
+        return expr
+
 
 class IndexSum(Scalar):
     __slots__ = ('children', 'multiindex')
@@ -1133,6 +1144,16 @@ class Solve(Node):
 
         self.children = (A, B)
         self.shape = A.shape[1:] + B.shape[1:]
+
+    @property
+    def A(self):
+        a, _ = self.children
+        return a
+
+    @property
+    def B(self):
+        _, b = self.children
+        return b
 
 
 class OrientationVariableIndex(VariableIndex, FIATOrientation):

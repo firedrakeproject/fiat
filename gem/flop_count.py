@@ -21,7 +21,7 @@ def flops_failure(expr, temporaries):
     raise ValueError("Not expecting a Failure node")
 
 
-@flops.register(gem.Variable)
+@flops.register(gem.Tensor)
 @flops.register(gem.Identity)
 @flops.register(gem.Delta)
 @flops.register(gem.Zero)
