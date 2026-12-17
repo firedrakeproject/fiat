@@ -70,6 +70,9 @@
 <span class="c1"># First added:  2011-04-19</span>
 <span class="c1"># Last changed: 2011-04-19</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Sequence</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">itertools</span><span class="w"> </span><span class="kn">import</span> <span class="n">permutations</span>
+
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.quadrature</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">FacetQuadratureRule</span><span class="p">,</span>
@@ -98,7 +101,7 @@
 <span class="sd">    :kwarg scheme: The quadrature scheme, can be choosen from ["default", "canonical", "KMV"]</span>
 <span class="sd">        "default" -&gt; hard-coded scheme for low degree and collapsed Gauss scheme for high degree,</span>
 <span class="sd">        "canonical" -&gt; collapsed Gauss scheme,</span>
-<span class="sd">        "KMV" -&gt; spectral lumped scheme for low degree (&lt;=6 on triangles, &lt;=3 on tetrahedra).</span>
+<span class="sd">        "KMV" -&gt; spectral lumped scheme for low degree (&lt;=6 on triangles, &lt;=4 on tetrahedra).</span>
 <span class="sd">    :kwarg entity: A tuple of entity dimension and entity id specifying the</span>
 <span class="sd">        integration domain. If not provided, the domain is the entire cell.</span>
 <span class="sd">    """</span>
@@ -157,8 +160,35 @@
     <span class="k">return</span> <span class="n">make_quadrature</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">num_points_per_axis</span><span class="p">)</span>
 
 
+<div class="viewcode-block" id="simplex_barycentric_orbit">
+<a class="viewcode-back" href="../../FIAT.html#FIAT.quadrature_schemes.simplex_barycentric_orbit">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">simplex_barycentric_orbit</span><span class="p">(</span><span class="n">barycentric</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return the orbit of a barycentric tuple under the simplex symmetries.</span>
+
+<span class="sd">    The affine maps of a simplex onto itself permute its barycentric</span>
+<span class="sd">    coordinates, so the orbit is the set of distinct permutations of the</span>
+<span class="sd">    tuple. Symmetric quadrature rules assign the same weight to every</span>
+<span class="sd">    point in an orbit.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    barycentric : Sequence</span>
+<span class="sd">        A tuple with one entry per vertex of the simplex, such as the</span>
+<span class="sd">        barycentric coordinates of a point or the exponents of a</span>
+<span class="sd">        barycentric monomial.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    list[tuple]</span>
+<span class="sd">        The distinct permutations of ``barycentric``, in lexicographic</span>
+<span class="sd">        order.</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">permutations</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="n">barycentric</span><span class="p">))))</span></div>
+
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_kmv_lump_scheme</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Specialized quadrature schemes for P &lt; 6 for KMV simplical elements."""</span>
+<span class="w">    </span><span class="sd">"""Specialized quadrature schemes for KMV simplicial elements (P &lt;= 6 on triangles, P &lt;= 4 on tetrahedra)."""</span>
 
     <span class="n">sd</span> <span class="o">=</span> <span class="n">ref_el</span><span class="o">.</span><span class="n">get_spatial_dimension</span><span class="p">()</span>
     <span class="k">if</span> <span class="n">sd</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
@@ -167,193 +197,127 @@
     <span class="k">elif</span> <span class="n">sd</span> <span class="o">&gt;</span> <span class="mi">3</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Dimension not supported"</span><span class="p">)</span>
 
+    <span class="c1"># Each weight is shared by the orbit of a barycentric point under the</span>
+    <span class="c1"># symmetries of the simplex</span>
     <span class="n">T</span> <span class="o">=</span> <span class="n">ufc_simplex</span><span class="p">(</span><span class="n">sd</span><span class="p">)</span>
-    <span class="n">x</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">T</span><span class="o">.</span><span class="n">vertices</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">degree</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
-        <span class="n">w</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="p">),),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">numpy</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
-        <span class="n">w</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">T</span><span class="o">.</span><span class="n">volume</span><span class="p">()</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
-    <span class="k">elif</span> <span class="n">degree</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
-        <span class="c1"># entity barycenter</span>
-        <span class="k">for</span> <span class="n">dim</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">sd</span><span class="o">+</span><span class="mi">1</span><span class="p">):</span>
-            <span class="k">for</span> <span class="n">entity</span> <span class="ow">in</span> <span class="n">T</span><span class="o">.</span><span class="n">topology</span><span class="p">[</span><span class="n">dim</span><span class="p">]:</span>
-                <span class="n">x</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">T</span><span class="o">.</span><span class="n">make_points</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="n">entity</span><span class="p">,</span> <span class="n">dim</span><span class="o">+</span><span class="mi">1</span><span class="p">))</span>
-        <span class="n">w</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="p">),),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">numpy</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">sd</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">0</span><span class="p">:</span><span class="mi">3</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">/</span> <span class="mf">40.0</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">3</span><span class="p">:</span><span class="mi">6</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">/</span> <span class="mf">15.0</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">6</span><span class="p">]</span> <span class="o">=</span> <span class="mf">9.0</span> <span class="o">/</span> <span class="mf">40.0</span>
-        <span class="k">elif</span> <span class="n">sd</span> <span class="o">==</span> <span class="mi">3</span><span class="p">:</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">0</span><span class="p">:</span><span class="mi">4</span><span class="p">]</span> <span class="o">=</span> <span class="mf">17.0</span> <span class="o">/</span> <span class="mf">5040.0</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">4</span><span class="p">:</span><span class="mi">10</span><span class="p">]</span> <span class="o">=</span> <span class="mf">2.0</span> <span class="o">/</span> <span class="mf">315.0</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">10</span><span class="p">:</span><span class="mi">14</span><span class="p">]</span> <span class="o">=</span> <span class="mf">9.0</span> <span class="o">/</span> <span class="mf">560.0</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">14</span><span class="p">]</span> <span class="o">=</span> <span class="mf">16.0</span> <span class="o">/</span> <span class="mf">315.0</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Dimension not supported"</span><span class="p">)</span>
-
-    <span class="k">elif</span> <span class="n">sd</span> <span class="o">==</span> <span class="mi">3</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">degree</span> <span class="o">&gt;</span> <span class="mi">3</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Degree not supported"</span><span class="p">)</span>
-
-        <span class="n">x</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
-            <span class="p">[</span>
-                <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.685789657581967</span><span class="p">,</span> <span class="mf">0.314210342418033</span><span class="p">),</span>
-                <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.314210342418033</span><span class="p">,</span> <span class="mf">0.685789657581967</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.314210342418033</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.685789657581967</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.685789657581967</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.314210342418033</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.685789657581967</span><span class="p">,</span> <span class="mf">0.314210342418033</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.314210342418033</span><span class="p">,</span> <span class="mf">0.685789657581967</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span>
-                <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.685789657581967</span><span class="p">),</span>
-                <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.314210342418033</span><span class="p">),</span>
-                <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.314210342418033</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span>
-                <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.685789657581967</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.314210342418033</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.685789657581967</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span>
-            <span class="p">]</span>
-        <span class="p">)</span>  <span class="c1"># 12 points on edges of facets (0--&gt;1--&gt;2)</span>
-
-        <span class="n">x</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
-            <span class="p">[</span>
-                <span class="p">(</span><span class="mf">0.21548220313557542</span><span class="p">,</span> <span class="mf">0.5690355937288492</span><span class="p">,</span> <span class="mf">0.21548220313557542</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.21548220313557542</span><span class="p">,</span> <span class="mf">0.21548220313557542</span><span class="p">,</span> <span class="mf">0.5690355937288492</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.5690355937288492</span><span class="p">,</span> <span class="mf">0.21548220313557542</span><span class="p">,</span> <span class="mf">0.21548220313557542</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.5690355937288492</span><span class="p">,</span> <span class="mf">0.21548220313557542</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.21548220313557542</span><span class="p">,</span> <span class="mf">0.5690355937288492</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.21548220313557542</span><span class="p">,</span> <span class="mf">0.21548220313557542</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.5690355937288492</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.21548220313557542</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.21548220313557542</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.5690355937288492</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.21548220313557542</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.21548220313557542</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.5690355937288492</span><span class="p">,</span> <span class="mf">0.21548220313557542</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.21548220313557542</span><span class="p">,</span> <span class="mf">0.5690355937288492</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.21548220313557542</span><span class="p">,</span> <span class="mf">0.21548220313557542</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span>
-            <span class="p">]</span>
-        <span class="p">)</span>  <span class="c1"># 12 points (3 points on each facet, 1st two parallel to edge 0)</span>
-        <span class="n">alpha</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">/</span> <span class="mi">6</span>
-        <span class="n">x</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
-            <span class="p">[</span>
-                <span class="p">(</span><span class="n">alpha</span><span class="p">,</span> <span class="n">alpha</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">),</span>
-                <span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">alpha</span><span class="p">,</span> <span class="n">alpha</span><span class="p">),</span>
-                <span class="p">(</span><span class="n">alpha</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="n">alpha</span><span class="p">),</span>
-                <span class="p">(</span><span class="n">alpha</span><span class="p">,</span> <span class="n">alpha</span><span class="p">,</span> <span class="n">alpha</span><span class="p">),</span>
-            <span class="p">]</span>
-        <span class="p">)</span>  <span class="c1"># 4 points inside the cell</span>
-        <span class="n">w</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="p">),),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">numpy</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
-        <span class="n">w</span><span class="p">[</span><span class="mi">0</span><span class="p">:</span><span class="mi">4</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.00068688236002531922325120561367839</span>
-        <span class="n">w</span><span class="p">[</span><span class="mi">4</span><span class="p">:</span><span class="mi">16</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0015107814913526136472998739890272</span>
-        <span class="n">w</span><span class="p">[</span><span class="mi">16</span><span class="p">:</span><span class="mi">28</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0050062894680040258624242888174649</span>
-        <span class="n">w</span><span class="p">[</span><span class="mi">28</span><span class="p">:</span><span class="mi">32</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.021428571428571428571428571428571</span>
+        <span class="n">orbits</span> <span class="o">=</span> <span class="p">[((</span><span class="mi">1</span><span class="p">,)</span> <span class="o">+</span> <span class="p">(</span><span class="mi">0</span><span class="p">,)</span> <span class="o">*</span> <span class="n">sd</span><span class="p">,</span> <span class="n">T</span><span class="o">.</span><span class="n">volume</span><span class="p">()</span> <span class="o">/</span> <span class="p">(</span><span class="n">sd</span> <span class="o">+</span> <span class="mi">1</span><span class="p">))]</span>
 
     <span class="k">elif</span> <span class="n">sd</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">degree</span> <span class="o">==</span> <span class="mi">3</span><span class="p">:</span>
-            <span class="n">alphas</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.2934695559090401</span><span class="p">]</span>
-            <span class="n">betas</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.2073451756635909</span><span class="p">]</span>
-            <span class="n">gammas</span> <span class="o">=</span> <span class="p">[]</span>
-            <span class="n">deltas</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">if</span> <span class="n">degree</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="n">orbits</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mi">1</span> <span class="o">/</span> <span class="mi">40</span><span class="p">),</span>
+                <span class="p">((</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mi">1</span> <span class="o">/</span> <span class="mi">15</span><span class="p">),</span>
+                <span class="p">((</span><span class="mi">1</span> <span class="o">/</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">1</span> <span class="o">/</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">1</span> <span class="o">/</span> <span class="mi">3</span><span class="p">),</span> <span class="mi">9</span> <span class="o">/</span> <span class="mi">40</span><span class="p">),</span>
+            <span class="p">]</span>
+        <span class="k">elif</span> <span class="n">degree</span> <span class="o">==</span> <span class="mi">3</span><span class="p">:</span>
+            <span class="n">a</span> <span class="o">=</span> <span class="mf">0.2934695559090401</span>
+            <span class="n">b</span> <span class="o">=</span> <span class="mf">0.2073451756635909</span>
+            <span class="n">orbits</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">0.007436456512410291</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">a</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">a</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">0.02442084061702551</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">b</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">b</span><span class="p">),</span> <span class="mf">0.1103885289202054</span><span class="p">),</span>
+            <span class="p">]</span>
         <span class="k">elif</span> <span class="n">degree</span> <span class="o">==</span> <span class="mi">4</span><span class="p">:</span>
-            <span class="n">alphas</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.2113248654051871</span><span class="p">]</span>  <span class="c1"># 0.2113248654051871</span>
-            <span class="n">betas</span> <span class="o">=</span> <span class="p">[</span>
-                <span class="mf">0.4247639617258106</span><span class="p">,</span>
-                <span class="mf">0.130791593829745</span>
+            <span class="n">a</span> <span class="o">=</span> <span class="mf">0.2113248654051871</span>
+            <span class="n">b1</span> <span class="o">=</span> <span class="mf">0.4247639617258106</span>
+            <span class="n">b2</span> <span class="o">=</span> <span class="mf">0.130791593829745</span>
+            <span class="n">orbits</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">0.003174603174603175</span><span class="p">),</span>
+                <span class="p">((</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">0.0126984126984127</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">a</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">a</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">0.01071428571428571</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">b1</span><span class="p">,</span> <span class="n">b1</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">b1</span><span class="p">),</span> <span class="mf">0.07878121446939182</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">b2</span><span class="p">,</span> <span class="n">b2</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">b2</span><span class="p">),</span> <span class="mf">0.05058386489568756</span><span class="p">),</span>
             <span class="p">]</span>
-            <span class="n">gammas</span> <span class="o">=</span> <span class="p">[]</span>
-            <span class="n">deltas</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">elif</span> <span class="n">degree</span> <span class="o">==</span> <span class="mi">5</span><span class="p">:</span>
-            <span class="n">alphas</span> <span class="o">=</span> <span class="p">[</span>
-                <span class="mf">0.3632980741536860e-00</span><span class="p">,</span>
-                <span class="mf">0.1322645816327140e-00</span>
+            <span class="n">a1</span> <span class="o">=</span> <span class="mf">0.3632980741536860</span>
+            <span class="n">a2</span> <span class="o">=</span> <span class="mf">0.1322645816327140</span>
+            <span class="n">b1</span> <span class="o">=</span> <span class="mf">0.4578368380791611</span>
+            <span class="n">b2</span> <span class="o">=</span> <span class="mf">0.2568591072619591</span>
+            <span class="n">b3</span> <span class="o">=</span> <span class="mf">0.5752768441141011e-01</span>
+            <span class="n">c</span> <span class="o">=</span> <span class="mf">0.7819258362551702e-01</span>
+            <span class="n">d</span> <span class="o">=</span> <span class="mf">0.2210012187598900</span>
+            <span class="n">orbits</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">0.7094239706792450e-03</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">a1</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">a1</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">0.6190565003676629e-02</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">a2</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">a2</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">0.3480578640489211e-02</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">b1</span><span class="p">,</span> <span class="n">b1</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">b1</span><span class="p">),</span> <span class="mf">0.3453043037728279e-01</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">b2</span><span class="p">,</span> <span class="n">b2</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">b2</span><span class="p">),</span> <span class="mf">0.4590123763076286e-01</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">b3</span><span class="p">,</span> <span class="n">b3</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">b3</span><span class="p">),</span> <span class="mf">0.1162613545961757e-01</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">c</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">c</span> <span class="o">-</span> <span class="n">d</span><span class="p">),</span> <span class="mf">0.2727857596999626e-01</span><span class="p">),</span>
             <span class="p">]</span>
-            <span class="n">betas</span> <span class="o">=</span> <span class="p">[</span>
-                <span class="mf">0.4578368380791611e-00</span><span class="p">,</span>
-                <span class="mf">0.2568591072619591e-00</span><span class="p">,</span>
-                <span class="mf">0.5752768441141011e-01</span>
-            <span class="p">]</span>
-            <span class="n">gammas</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.7819258362551702e-01</span><span class="p">]</span>
-            <span class="n">deltas</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.2210012187598900e-00</span><span class="p">]</span>
         <span class="k">elif</span> <span class="n">degree</span> <span class="o">==</span> <span class="mi">6</span><span class="p">:</span>
-            <span class="n">alphas</span> <span class="o">=</span> <span class="p">[</span>
-                <span class="mf">8.29411811106452e-2</span><span class="p">,</span>
-                <span class="mf">2.68649695592714e-1</span><span class="p">,</span>
-            <span class="p">]</span>
-            <span class="n">betas</span> <span class="o">=</span> <span class="p">[</span>
-                <span class="mf">4.68059729056814e-1</span><span class="p">,</span>
-                <span class="mf">7.93088545089875e-2</span><span class="p">,</span>
-                <span class="mf">3.92931636618867e-1</span><span class="p">,</span>
-            <span class="p">]</span>
-            <span class="n">gammas</span> <span class="o">=</span> <span class="p">[</span>
-                <span class="mf">2.48172758709406e-1</span><span class="p">,</span>
-                <span class="mf">1.56582066033687e-1</span><span class="p">,</span>
-            <span class="p">]</span>
-            <span class="n">deltas</span> <span class="o">=</span> <span class="p">[</span>
-                <span class="mf">6.99812197147049e-1</span><span class="p">,</span>
-                <span class="mf">2.43089592364562e-1</span><span class="p">,</span>
+            <span class="n">a1</span> <span class="o">=</span> <span class="mf">8.29411811106452e-2</span>
+            <span class="n">a2</span> <span class="o">=</span> <span class="mf">2.68649695592714e-1</span>
+            <span class="n">b1</span> <span class="o">=</span> <span class="mf">4.68059729056814e-1</span>
+            <span class="n">b2</span> <span class="o">=</span> <span class="mf">7.93088545089875e-2</span>
+            <span class="n">b3</span> <span class="o">=</span> <span class="mf">3.92931636618867e-1</span>
+            <span class="n">c1</span> <span class="o">=</span> <span class="mf">2.48172758709406e-1</span>
+            <span class="n">c2</span> <span class="o">=</span> <span class="mf">1.56582066033687e-1</span>
+            <span class="n">d1</span> <span class="o">=</span> <span class="mf">6.99812197147049e-1</span>
+            <span class="n">d2</span> <span class="o">=</span> <span class="mf">2.43089592364562e-1</span>
+            <span class="n">orbits</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">5.35113520281665e-4</span><span class="p">),</span>
+                <span class="p">((</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">4.29435346026293e-3</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">a1</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">a1</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">3.02990950926060e-3</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">a2</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">a2</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">3.16396316646563e-3</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">b1</span><span class="p">,</span> <span class="n">b1</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">b1</span><span class="p">),</span> <span class="mf">2.43035184285235e-2</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">b2</span><span class="p">,</span> <span class="n">b2</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">b2</span><span class="p">),</span> <span class="mf">1.66312091329395e-2</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">b3</span><span class="p">,</span> <span class="n">b3</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">b3</span><span class="p">),</span> <span class="mf">3.42178857644876e-2</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">c1</span><span class="p">,</span> <span class="n">d1</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">c1</span> <span class="o">-</span> <span class="n">d1</span><span class="p">),</span> <span class="mf">1.73480160090330e-2</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">c2</span><span class="p">,</span> <span class="n">d2</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">c2</span> <span class="o">-</span> <span class="n">d2</span><span class="p">),</span> <span class="mf">1.98004044953264e-2</span><span class="p">),</span>
             <span class="p">]</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Degree not supported"</span><span class="p">)</span>
 
-        <span class="k">if</span> <span class="n">degree</span> <span class="o">%</span> <span class="mi">2</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
-            <span class="c1"># edge midpoints for even degree</span>
-            <span class="k">for</span> <span class="n">entity</span> <span class="ow">in</span> <span class="n">T</span><span class="o">.</span><span class="n">topology</span><span class="p">[</span><span class="mi">1</span><span class="p">]:</span>
-                <span class="n">x</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">T</span><span class="o">.</span><span class="n">make_points</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">entity</span><span class="p">,</span> <span class="mi">2</span><span class="p">))</span>
-        <span class="k">for</span> <span class="n">alpha</span> <span class="ow">in</span> <span class="n">alphas</span><span class="p">:</span>
-            <span class="n">x</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
-                <span class="p">[</span>
-                    <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">alpha</span><span class="p">,</span> <span class="n">alpha</span><span class="p">),</span>
-                    <span class="p">(</span><span class="n">alpha</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">alpha</span><span class="p">),</span>
-                    <span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">alpha</span><span class="p">),</span>
-                    <span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">alpha</span><span class="p">),</span>
-                    <span class="p">(</span><span class="n">alpha</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span>
-                    <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">alpha</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span>
-                <span class="p">]</span>  <span class="c1"># edge points (sets of class 3 points)</span>
-            <span class="p">)</span>
-        <span class="k">for</span> <span class="n">beta</span> <span class="ow">in</span> <span class="n">betas</span><span class="p">:</span>
-            <span class="n">x</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
-                <span class="p">[</span>
-                    <span class="p">(</span><span class="n">beta</span><span class="p">,</span> <span class="n">beta</span><span class="p">),</span>
-                    <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">beta</span><span class="p">,</span> <span class="n">beta</span><span class="p">),</span>
-                    <span class="p">(</span><span class="n">beta</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">beta</span><span class="p">)</span>
-                <span class="p">]</span>  <span class="c1"># interior points on bisector (sets of class 5 points)</span>
-            <span class="p">)</span>
-        <span class="k">for</span> <span class="n">gamma</span><span class="p">,</span> <span class="n">delta</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">gammas</span><span class="p">,</span> <span class="n">deltas</span><span class="p">):</span>
-            <span class="n">x</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
-                <span class="p">[</span>
-                    <span class="p">(</span><span class="n">gamma</span><span class="p">,</span> <span class="n">delta</span><span class="p">),</span>
-                    <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">gamma</span> <span class="o">-</span> <span class="n">delta</span><span class="p">,</span> <span class="n">delta</span><span class="p">),</span>
-                    <span class="p">(</span><span class="n">gamma</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">gamma</span> <span class="o">-</span> <span class="n">delta</span><span class="p">),</span>
-                    <span class="p">(</span><span class="n">delta</span><span class="p">,</span> <span class="n">gamma</span><span class="p">),</span>
-                    <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">gamma</span> <span class="o">-</span> <span class="n">delta</span><span class="p">,</span> <span class="n">gamma</span><span class="p">),</span>
-                    <span class="p">(</span><span class="n">delta</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">gamma</span> <span class="o">-</span> <span class="n">delta</span><span class="p">),</span>
-                <span class="p">]</span>  <span class="c1"># interior points (sets of class 6 points)</span>
-            <span class="p">)</span>
-        <span class="n">w</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="p">),),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">numpy</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">degree</span> <span class="o">==</span> <span class="mi">3</span><span class="p">:</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">0</span><span class="p">:</span><span class="mi">3</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.007436456512410291</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">3</span><span class="p">:</span><span class="mi">9</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.02442084061702551</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">9</span><span class="p">:</span><span class="mi">12</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.1103885289202054</span>
+    <span class="k">elif</span> <span class="n">sd</span> <span class="o">==</span> <span class="mi">3</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">degree</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="n">orbits</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mi">17</span> <span class="o">/</span> <span class="mi">5040</span><span class="p">),</span>
+                <span class="p">((</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mi">2</span> <span class="o">/</span> <span class="mi">315</span><span class="p">),</span>
+                <span class="p">((</span><span class="mi">1</span> <span class="o">/</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">1</span> <span class="o">/</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">1</span> <span class="o">/</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mi">9</span> <span class="o">/</span> <span class="mi">560</span><span class="p">),</span>
+                <span class="p">((</span><span class="mf">0.25</span><span class="p">,</span> <span class="mf">0.25</span><span class="p">,</span> <span class="mf">0.25</span><span class="p">,</span> <span class="mf">0.25</span><span class="p">),</span> <span class="mi">16</span> <span class="o">/</span> <span class="mi">315</span><span class="p">),</span>
+            <span class="p">]</span>
+        <span class="k">elif</span> <span class="n">degree</span> <span class="o">==</span> <span class="mi">3</span><span class="p">:</span>
+            <span class="n">a</span> <span class="o">=</span> <span class="mf">0.21548220313557542</span>
+            <span class="n">orbits</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">0.00068688236002531922325120561367839</span><span class="p">),</span>
+                <span class="p">((</span><span class="mf">0.685789657581967</span><span class="p">,</span> <span class="mf">0.314210342418033</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">0.0015107814913526136472998739890272</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">a</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="mf">0.5690355937288492</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">0.0050062894680040258624242888174649</span><span class="p">),</span>
+                <span class="p">((</span><span class="mi">1</span> <span class="o">/</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">1</span> <span class="o">/</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">1</span> <span class="o">/</span> <span class="mi">6</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">),</span> <span class="mf">0.021428571428571428571428571428571</span><span class="p">),</span>
+            <span class="p">]</span>
         <span class="k">elif</span> <span class="n">degree</span> <span class="o">==</span> <span class="mi">4</span><span class="p">:</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">0</span><span class="p">:</span><span class="mi">3</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.003174603174603175</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">3</span><span class="p">:</span><span class="mi">6</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0126984126984127</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">6</span><span class="p">:</span><span class="mi">12</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.01071428571428571</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">12</span><span class="p">:</span><span class="mi">15</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.07878121446939182</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">15</span><span class="p">:</span><span class="mi">18</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.05058386489568756</span>
-        <span class="k">elif</span> <span class="n">degree</span> <span class="o">==</span> <span class="mi">5</span><span class="p">:</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">0</span><span class="p">:</span><span class="mi">3</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.7094239706792450e-03</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">3</span><span class="p">:</span><span class="mi">9</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.6190565003676629e-02</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">9</span><span class="p">:</span><span class="mi">15</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.3480578640489211e-02</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">15</span><span class="p">:</span><span class="mi">18</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.3453043037728279e-01</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">18</span><span class="p">:</span><span class="mi">21</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.4590123763076286e-01</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">21</span><span class="p">:</span><span class="mi">24</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.1162613545961757e-01</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">24</span><span class="p">:</span><span class="mi">30</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.2727857596999626e-01</span>
+            <span class="c1"># Geevers, Mulder and van der Vegt, Table 3 (65 nodes)</span>
+            <span class="n">a</span> <span class="o">=</span> <span class="mf">0.1724919407749086</span>
+            <span class="n">b1</span> <span class="o">=</span> <span class="mf">0.1474177969013686</span>
+            <span class="n">b2</span> <span class="o">=</span> <span class="mf">0.4540395272271067</span>
+            <span class="n">c1</span> <span class="o">=</span> <span class="mf">0.1282209316290979</span>
+            <span class="n">c2</span> <span class="o">=</span> <span class="mf">0.3124061452070811</span>
+            <span class="n">d</span> <span class="o">=</span> <span class="mf">0.08742182088664353</span>
+            <span class="n">orbits</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="mf">0.0001216042545112321</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">a</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">a</span><span class="p">),</span> <span class="mf">0.0004704124198744411</span><span class="p">),</span>
+                <span class="p">((</span><span class="mf">0.5</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">),</span> <span class="mf">0.0001767065925083475</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">b1</span><span class="p">,</span> <span class="n">b1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">b1</span><span class="p">),</span> <span class="mf">0.001974748586596177</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">b2</span><span class="p">,</span> <span class="n">b2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">b2</span><span class="p">),</span> <span class="mf">0.001192465311769701</span><span class="p">),</span>
+                <span class="p">((</span><span class="mi">1</span> <span class="o">/</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">1</span> <span class="o">/</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span> <span class="o">/</span> <span class="mi">3</span><span class="p">),</span> <span class="mf">0.001044697597634123</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">c1</span><span class="p">,</span> <span class="n">c1</span><span class="p">,</span> <span class="n">c1</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="mi">3</span> <span class="o">*</span> <span class="n">c1</span><span class="p">),</span> <span class="mf">0.008841425190569096</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">d</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="mf">0.5</span> <span class="o">-</span> <span class="n">d</span><span class="p">,</span> <span class="mf">0.5</span> <span class="o">-</span> <span class="n">d</span><span class="p">),</span> <span class="mf">0.006891012924401557</span><span class="p">),</span>
+                <span class="p">((</span><span class="n">c2</span><span class="p">,</span> <span class="n">c2</span><span class="p">,</span> <span class="n">c2</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="mi">3</span> <span class="o">*</span> <span class="n">c2</span><span class="p">),</span> <span class="mf">0.007499563520517103</span><span class="p">),</span>
+                <span class="p">((</span><span class="mf">0.25</span><span class="p">,</span> <span class="mf">0.25</span><span class="p">,</span> <span class="mf">0.25</span><span class="p">,</span> <span class="mf">0.25</span><span class="p">),</span> <span class="mf">0.01057967149339721</span><span class="p">),</span>
+            <span class="p">]</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">0</span><span class="p">:</span><span class="mi">3</span><span class="p">]</span> <span class="o">=</span> <span class="mf">5.35113520281665e-4</span>  <span class="c1"># class 1 points (vertices)</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">3</span><span class="p">:</span><span class="mi">6</span><span class="p">]</span> <span class="o">=</span> <span class="mf">4.29435346026293e-3</span>  <span class="c1"># class 2 points</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">6</span><span class="p">:</span><span class="mi">12</span><span class="p">]</span> <span class="o">=</span> <span class="mf">3.02990950926060e-3</span>  <span class="c1"># class 3 points</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">12</span><span class="p">:</span><span class="mi">18</span><span class="p">]</span> <span class="o">=</span> <span class="mf">3.16396316646563e-3</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">18</span><span class="p">:</span><span class="mi">21</span><span class="p">]</span> <span class="o">=</span> <span class="mf">2.43035184285235e-2</span>  <span class="c1"># class 5 points</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">21</span><span class="p">:</span><span class="mi">24</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.66312091329395e-2</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">24</span><span class="p">:</span><span class="mi">27</span><span class="p">]</span> <span class="o">=</span> <span class="mf">3.42178857644876e-2</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">27</span><span class="p">:</span><span class="mi">33</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.73480160090330e-2</span>  <span class="c1"># class 6 points</span>
-            <span class="n">w</span><span class="p">[</span><span class="mi">33</span><span class="p">:</span><span class="mi">39</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.98004044953264e-2</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Degree not supported"</span><span class="p">)</span>
+
     <span class="k">else</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Dimension not supported"</span><span class="p">)</span>
+
+    <span class="n">x</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">w</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">barycentric</span><span class="p">,</span> <span class="n">weight</span> <span class="ow">in</span> <span class="n">orbits</span><span class="p">:</span>
+        <span class="n">points</span> <span class="o">=</span> <span class="n">simplex_barycentric_orbit</span><span class="p">(</span><span class="n">barycentric</span><span class="p">)</span>
+        <span class="n">x</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">numpy</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">points</span><span class="p">,</span> <span class="n">T</span><span class="o">.</span><span class="n">vertices</span><span class="p">))</span>
+        <span class="n">w</span><span class="o">.</span><span class="n">extend</span><span class="p">([</span><span class="n">weight</span><span class="p">]</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">points</span><span class="p">))</span>
 
     <span class="c1"># Return scheme</span>
     <span class="n">x</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>

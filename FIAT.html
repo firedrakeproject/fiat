@@ -694,6 +694,44 @@ numbered first, followed by facet and interior bubbles.</p>
 <section id="module-FIAT.bernstein">
 <span id="fiat-bernstein-module"></span><h2>FIAT.bernstein module<a class="headerlink" href="#module-FIAT.bernstein" title="Link to this heading">¶</a></h2>
 <dl class="py class">
+<dt class="sig sig-object py" id="FIAT.bernstein.BarycentricMonomialSet">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">FIAT.bernstein.</span></span><span class="sig-name descname"><span class="pre">BarycentricMonomialSet</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">exponents</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/bernstein.html#BarycentricMonomialSet"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.bernstein.BarycentricMonomialSet" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
+<p>A set of barycentric monomials preserved by the simplex symmetries.</p>
+<p>A monomial <span class="math notranslate nohighlight">\(\lambda^\alpha = \prod_i \lambda_i^{\alpha_i}\)</span> is stored
+as its exponents <span class="math notranslate nohighlight">\(\alpha\)</span>, one per vertex of the simplex.  The
+symmetries of the simplex permute the barycentric coordinates, so the set
+holds every permutation of the exponents it receives.  The sum of two sets
+holds the monomials of both, and the product of two sets holds the
+products of their monomials.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>exponents</strong> – An iterable of exponent tuples.</p>
+</dd>
+<dt class="field-even">Variables<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>exponents</strong> – The frozenset of exponent tuples, closed under permutation.</p>
+</dd>
+</dl>
+<dl class="py property">
+<dt class="sig sig-object py" id="FIAT.bernstein.BarycentricMonomialSet.degree">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">degree</span></span><a class="headerlink" href="#FIAT.bernstein.BarycentricMonomialSet.degree" title="Link to this definition">¶</a></dt>
+<dd><p>The highest degree of the monomials, which is the embedded superdegree of their span.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="FIAT.bernstein.BarycentricMonomialSet.span">
+<span class="sig-name descname"><span class="pre">span</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref_el</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/bernstein.html#BarycentricMonomialSet.span"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.bernstein.BarycentricMonomialSet.span" title="Link to this definition">¶</a></dt>
+<dd><p>Return the span of the monomials on a simplex or simplicial complex.</p>
+<p>A monomial lives on the entity spanned by the vertices with positive
+exponents.  On a simplicial complex, the monomial takes the barycentric
+coordinates of each cell that contains its entity, and it vanishes on
+the other cells, so the span is continuous.  The basis is
+expanded in the Bernstein polynomials of the highest monomial degree.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="FIAT.bernstein.Bernstein">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">FIAT.bernstein.</span></span><span class="sig-name descname"><span class="pre">Bernstein</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref_el</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">degree</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">variant</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'gll'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/bernstein.html#Bernstein"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.bernstein.Bernstein" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <a class="reference internal" href="#FIAT.finite_element.CiarletElement" title="FIAT.finite_element.CiarletElement"><code class="xref py py-class docutils literal notranslate"><span class="pre">CiarletElement</span></code></a></p>
@@ -784,6 +822,21 @@ points.</p>
 <dd class="field-even"><p>array of Bernstein polynomial values at given points.</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="FIAT.bernstein.bubble">
+<span class="sig-prename descclassname"><span class="pre">FIAT.bernstein.</span></span><span class="sig-name descname"><span class="pre">bubble</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sd</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dim</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/bernstein.html#bubble"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.bernstein.bubble" title="Link to this definition">¶</a></dt>
+<dd><p>Return the bubbles of the entities of a given dimension.</p>
+<p>The bubble of an entity is the product of the barycentric coordinates of
+its vertices.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="FIAT.bernstein.polynomials">
+<span class="sig-prename descclassname"><span class="pre">FIAT.bernstein.</span></span><span class="sig-name descname"><span class="pre">polynomials</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sd</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">degree</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/bernstein.html#polynomials"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.bernstein.polynomials" title="Link to this definition">¶</a></dt>
+<dd><p>Return the barycentric monomials spanning the polynomials of a given degree.</p>
+<p>A negative degree gives an empty set of monomials.</p>
 </dd></dl>
 
 </section>
@@ -3359,14 +3412,15 @@ W. A. MULDER</p>
 </dd></dl>
 
 <dl class="py function">
-<dt class="sig sig-object py" id="FIAT.kong_mulder_veldhuizen.KongMulderVeldhuizenSpace">
-<span class="sig-prename descclassname"><span class="pre">FIAT.kong_mulder_veldhuizen.</span></span><span class="sig-name descname"><span class="pre">KongMulderVeldhuizenSpace</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref_el</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">deg</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/kong_mulder_veldhuizen.html#KongMulderVeldhuizenSpace"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.kong_mulder_veldhuizen.KongMulderVeldhuizenSpace" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
+<dt class="sig sig-object py" id="FIAT.kong_mulder_veldhuizen.KongMulderVeldhuizenMonomialSet">
+<span class="sig-prename descclassname"><span class="pre">FIAT.kong_mulder_veldhuizen.</span></span><span class="sig-name descname"><span class="pre">KongMulderVeldhuizenMonomialSet</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sd</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">degree</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/kong_mulder_veldhuizen.html#KongMulderVeldhuizenMonomialSet"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.kong_mulder_veldhuizen.KongMulderVeldhuizenMonomialSet" title="Link to this definition">¶</a></dt>
+<dd><p>Return the barycentric monomials of the KMV space of a given degree.</p>
+</dd></dl>
 
 <dl class="py function">
-<dt class="sig sig-object py" id="FIAT.kong_mulder_veldhuizen.bump">
-<span class="sig-prename descclassname"><span class="pre">FIAT.kong_mulder_veldhuizen.</span></span><span class="sig-name descname"><span class="pre">bump</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">T</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">deg</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/kong_mulder_veldhuizen.html#bump"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.kong_mulder_veldhuizen.bump" title="Link to this definition">¶</a></dt>
-<dd><p>Return a tuple with the degree raise for each codimension</p>
+<dt class="sig sig-object py" id="FIAT.kong_mulder_veldhuizen.KongMulderVeldhuizenSpace">
+<span class="sig-prename descclassname"><span class="pre">FIAT.kong_mulder_veldhuizen.</span></span><span class="sig-name descname"><span class="pre">KongMulderVeldhuizenSpace</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref_el</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">degree</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/kong_mulder_veldhuizen.html#KongMulderVeldhuizenSpace"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.kong_mulder_veldhuizen.KongMulderVeldhuizenSpace" title="Link to this definition">¶</a></dt>
+<dd><p>Return the KMV space of a given degree on a reference simplex.</p>
 </dd></dl>
 
 </section>
@@ -4890,12 +4944,39 @@ of the subcells.</p>
 <li><p><strong>scheme</strong> – The quadrature scheme, can be choosen from [“default”, “canonical”, “KMV”]
 “default” -&gt; hard-coded scheme for low degree and collapsed Gauss scheme for high degree,
 “canonical” -&gt; collapsed Gauss scheme,
-“KMV” -&gt; spectral lumped scheme for low degree (&lt;=6 on triangles, &lt;=3 on tetrahedra).</p></li>
+“KMV” -&gt; spectral lumped scheme for low degree (&lt;=6 on triangles, &lt;=4 on tetrahedra).</p></li>
 <li><p><strong>entity</strong> – A tuple of entity dimension and entity id specifying the
 integration domain. If not provided, the domain is the entire cell.</p></li>
 </ul>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="FIAT.quadrature_schemes.simplex_barycentric_orbit">
+<span class="sig-prename descclassname"><span class="pre">FIAT.quadrature_schemes.</span></span><span class="sig-name descname"><span class="pre">simplex_barycentric_orbit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">barycentric</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence" title="(in Python v3.15)"><span class="pre">Sequence</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/FIAT/quadrature_schemes.html#simplex_barycentric_orbit"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.quadrature_schemes.simplex_barycentric_orbit" title="Link to this definition">¶</a></dt>
+<dd><p>Return the orbit of a barycentric tuple under the simplex symmetries.</p>
+<p>The affine maps of a simplex onto itself permute its barycentric
+coordinates, so the orbit is the set of distinct permutations of the
+tuple. Symmetric quadrature rules assign the same weight to every
+point in an orbit.</p>
+<section id="id29">
+<h3>Parameters<a class="headerlink" href="#id29" title="Link to this heading">¶</a></h3>
+<dl class="simple">
+<dt>barycentric<span class="classifier">Sequence</span></dt><dd><p>A tuple with one entry per vertex of the simplex, such as the
+barycentric coordinates of a point or the exponents of a
+barycentric monomial.</p>
+</dd>
+</dl>
+</section>
+<section id="id30">
+<h3>Returns<a class="headerlink" href="#id30" title="Link to this heading">¶</a></h3>
+<dl class="simple">
+<dt>list[tuple]</dt><dd><p>The distinct permutations of <code class="docutils literal notranslate"><span class="pre">barycentric</span></code>, in lexicographic
+order.</p>
+</dd>
+</dl>
+</section>
 </dd></dl>
 
 <dl class="py function">
@@ -5010,15 +5091,15 @@ specified by subelement dimension.</p>
 <dt class="sig sig-object py" id="FIAT.reference_element.Cell.extract_extrinsic_orientation">
 <span class="sig-name descname"><span class="pre">extract_extrinsic_orientation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">o</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/reference_element.html#Cell.extract_extrinsic_orientation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.reference_element.Cell.extract_extrinsic_orientation" title="Link to this definition">¶</a></dt>
 <dd><p>Extract extrinsic orientation.</p>
-<section id="id29">
-<h3>Parameters<a class="headerlink" href="#id29" title="Link to this heading">¶</a></h3>
+<section id="id31">
+<h3>Parameters<a class="headerlink" href="#id31" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>o<span class="classifier">Orientation</span></dt><dd><p>Total orientation.</p>
 </dd>
 </dl>
 </section>
-<section id="id30">
-<h3>Returns<a class="headerlink" href="#id30" title="Link to this heading">¶</a></h3>
+<section id="id32">
+<h3>Returns<a class="headerlink" href="#id32" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>Orientation</dt><dd><p>Extrinsic orientation.</p>
 </dd>
@@ -5030,8 +5111,8 @@ specified by subelement dimension.</p>
 <dt class="sig sig-object py" id="FIAT.reference_element.Cell.extract_intrinsic_orientation">
 <span class="sig-name descname"><span class="pre">extract_intrinsic_orientation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">o</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">axis</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/reference_element.html#Cell.extract_intrinsic_orientation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.reference_element.Cell.extract_intrinsic_orientation" title="Link to this definition">¶</a></dt>
 <dd><p>Extract intrinsic orientation.</p>
-<section id="id31">
-<h3>Parameters<a class="headerlink" href="#id31" title="Link to this heading">¶</a></h3>
+<section id="id33">
+<h3>Parameters<a class="headerlink" href="#id33" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>o<span class="classifier">Orientation</span></dt><dd><p>Total orientation.</p>
 </dd>
@@ -5039,8 +5120,8 @@ specified by subelement dimension.</p>
 </dd>
 </dl>
 </section>
-<section id="id32">
-<h3>Returns<a class="headerlink" href="#id32" title="Link to this heading">¶</a></h3>
+<section id="id34">
+<h3>Returns<a class="headerlink" href="#id34" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>Orientation</dt><dd><p>Intrinsic orientation.</p>
 </dd>
@@ -5052,8 +5133,8 @@ specified by subelement dimension.</p>
 <dt class="sig sig-object py" id="FIAT.reference_element.Cell.extrinsic_orientation_permutation_map">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">extrinsic_orientation_permutation_map</span></span><a class="headerlink" href="#FIAT.reference_element.Cell.extrinsic_orientation_permutation_map" title="Link to this definition">¶</a></dt>
 <dd><p>A map from extrinsic orientations to corresponding axis permutation matrices.</p>
-<section id="id33">
-<h3>Notes<a class="headerlink" href="#id33" title="Link to this heading">¶</a></h3>
+<section id="id35">
+<h3>Notes<a class="headerlink" href="#id35" title="Link to this heading">¶</a></h3>
 <p>result[eo] gives the physical axis-reference axis permutation matrix corresponding to
 eo (extrinsic orientation).</p>
 </section>
@@ -5069,8 +5150,8 @@ Suppose a cell has local facet <code class="docutils literal notranslate"><span 
 <blockquote>
 <div><p>X’ = A[lf_from, lf_to, o_from, o_to] &#64; X + b[lf_from, lf_to, o_from, o_to]</p>
 </div></blockquote>
-<section id="id34">
-<h3>Returns<a class="headerlink" href="#id34" title="Link to this heading">¶</a></h3>
+<section id="id36">
+<h3>Returns<a class="headerlink" href="#id36" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>A<span class="classifier">numpy.ndarray</span></dt><dd><p>The matrix of each map, with shape
 <code class="docutils literal notranslate"><span class="pre">(num_facets,</span> <span class="pre">num_facets,</span> <span class="pre">num_orientations,</span> <span class="pre">num_orientations,</span> <span class="pre">dim,</span> <span class="pre">dim)</span></code>.</p>
@@ -5134,16 +5215,16 @@ relative to its canonical vertex order. For each orientation <code class="docuti
 <p>where <code class="docutils literal notranslate"><span class="pre">X_o</span></code> are the reference coordinates of a point when the cell has
 orientation <code class="docutils literal notranslate"><span class="pre">o</span></code>, and <code class="docutils literal notranslate"><span class="pre">X_can</span></code> are the reference coordinates of the same
 point in the canonical orientation.</p>
-<section id="id35">
-<h3>Returns<a class="headerlink" href="#id35" title="Link to this heading">¶</a></h3>
+<section id="id37">
+<h3>Returns<a class="headerlink" href="#id37" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>dict</dt><dd><p>Maps each orientation <code class="docutils literal notranslate"><span class="pre">o</span></code> (an integer) to the tuple <code class="docutils literal notranslate"><span class="pre">(Q[o],</span> <span class="pre">t[o])</span></code>.
 <code class="docutils literal notranslate"><span class="pre">Q[o]</span></code> has shape <code class="docutils literal notranslate"><span class="pre">(dim,</span> <span class="pre">dim)</span></code> and <code class="docutils literal notranslate"><span class="pre">t[o]</span></code> has shape <code class="docutils literal notranslate"><span class="pre">(dim,)</span></code>.</p>
 </dd>
 </dl>
 </section>
-<section id="id36">
-<h3>Notes<a class="headerlink" href="#id36" title="Link to this heading">¶</a></h3>
+<section id="id38">
+<h3>Notes<a class="headerlink" href="#id38" title="Link to this heading">¶</a></h3>
 <p>Each map is built from the vertex permutation <code class="docutils literal notranslate"><span class="pre">p</span></code> of orientation <code class="docutils literal notranslate"><span class="pre">o</span></code>,
 which takes vertex <code class="docutils literal notranslate"><span class="pre">i</span></code> of the cell to vertex <code class="docutils literal notranslate"><span class="pre">p[i]</span></code>.</p>
 </section>
@@ -5302,8 +5383,8 @@ specified by subelement dimension.</p>
 <dd><p>Checks if reference cell contains given point
 (with numerical tolerance as given by the L1 distance (aka ‘manhattan’,
 ‘taxicab’ or rectilinear distance) to the cell.</p>
-<section id="id37">
-<h3>Parameters<a class="headerlink" href="#id37" title="Link to this heading">¶</a></h3>
+<section id="id39">
+<h3>Parameters<a class="headerlink" href="#id39" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>point<span class="classifier">numpy.ndarray, list or symbolic expression</span></dt><dd><p>The coordinates of the point.</p>
 </dd>
@@ -5311,8 +5392,8 @@ specified by subelement dimension.</p>
 </dd>
 </dl>
 </section>
-<section id="id38">
-<h3>Returns<a class="headerlink" href="#id38" title="Link to this heading">¶</a></h3>
+<section id="id40">
+<h3>Returns<a class="headerlink" href="#id40" title="Link to this heading">¶</a></h3>
 <p>bool : True if the point is inside the cell, False otherwise.</p>
 </section>
 </dd></dl>
@@ -5585,8 +5666,8 @@ These tangents are <em>NOT</em> normalized to have unit length.</p>
 <dd><p>Checks if reference cell contains given point
 (with numerical tolerance as given by the L1 distance (aka ‘manhatten’,
 ‘taxicab’ or rectilinear distance) to the cell.</p>
-<section id="id39">
-<h3>Parameters<a class="headerlink" href="#id39" title="Link to this heading">¶</a></h3>
+<section id="id41">
+<h3>Parameters<a class="headerlink" href="#id41" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>point<span class="classifier">numpy.ndarray, list or symbolic expression</span></dt><dd><p>The coordinates of the point.</p>
 </dd>
@@ -5596,8 +5677,8 @@ These tangents are <em>NOT</em> normalized to have unit length.</p>
 </dd>
 </dl>
 </section>
-<section id="id40">
-<h3>Returns<a class="headerlink" href="#id40" title="Link to this heading">¶</a></h3>
+<section id="id42">
+<h3>Returns<a class="headerlink" href="#id42" title="Link to this heading">¶</a></h3>
 <p>bool : True if the point is inside the cell, False otherwise.</p>
 </section>
 </dd></dl>
@@ -5607,8 +5688,8 @@ These tangents are <em>NOT</em> normalized to have unit length.</p>
 <span class="sig-name descname"><span class="pre">distance_to_point_l1</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">points</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rescale</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/reference_element.html#SimplicialComplex.distance_to_point_l1"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.reference_element.SimplicialComplex.distance_to_point_l1" title="Link to this definition">¶</a></dt>
 <dd><p>Get the L1 distance (aka ‘manhatten’, ‘taxicab’ or rectilinear
 distance) from an entity to a point with 0.0 if the point is inside the entity.</p>
-<section id="id41">
-<h3>Parameters<a class="headerlink" href="#id41" title="Link to this heading">¶</a></h3>
+<section id="id43">
+<h3>Parameters<a class="headerlink" href="#id43" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>points<span class="classifier">numpy.ndarray or list</span></dt><dd><p>The coordinates of the points.</p>
 </dd>
@@ -5620,8 +5701,8 @@ for points opposite to a single facet.</p>
 </dd>
 </dl>
 </section>
-<section id="id42">
-<h3>Returns<a class="headerlink" href="#id42" title="Link to this heading">¶</a></h3>
+<section id="id44">
+<h3>Returns<a class="headerlink" href="#id44" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>numpy.float64 or numpy.ndarray</dt><dd><p>The L1 distance, also known as taxicab, manhatten or rectilinear
 distance, of the cell to the point. If 0.0 the point is inside the
@@ -5629,8 +5710,8 @@ cell.</p>
 </dd>
 </dl>
 </section>
-<section id="id43">
-<h3>Notes<a class="headerlink" href="#id43" title="Link to this heading">¶</a></h3>
+<section id="id45">
+<h3>Notes<a class="headerlink" href="#id45" title="Link to this heading">¶</a></h3>
 <p>This is done with the help of barycentric coordinates where the general
 algorithm is to compute the most negative (i.e. minimum) barycentric
 coordinate then return its negative. For implementation reasons we
@@ -5680,7 +5761,7 @@ sphinx):</p>
 </pre></div>
 </div>
 <dl>
-<dt><a href="#id44"><span class="problematic" id="id45">``</span></a><a href="#id46"><span class="problematic" id="id47">`</span></a></dt><dd><blockquote>
+<dt><a href="#id46"><span class="problematic" id="id47">``</span></a><a href="#id48"><span class="problematic" id="id49">`</span></a></dt><dd><blockquote>
 <div><p>y-axis
 |
 |</p>
@@ -5716,7 +5797,7 @@ sphinx):</p>
 <p>(0,0) |         (1,0)</p>
 </dd>
 </dl>
-<p><a href="#id48"><span class="problematic" id="id49">``</span></a><a href="#id50"><span class="problematic" id="id51">`</span></a></p>
+<p><a href="#id50"><span class="problematic" id="id51">``</span></a><a href="#id52"><span class="problematic" id="id53">`</span></a></p>
 <dl class="simple">
 <dt>Barycentric coordinates are defined as</dt><dd><p><cite>X = alpha * P0 + beta * P1 + gamma * P2</cite> where
 <cite>alpha + beta + gamma = 1.0</cite>.</p>
@@ -5766,15 +5847,15 @@ actual distance to the tetrahedron.</p>
 <dt class="sig sig-object py" id="FIAT.reference_element.SimplicialComplex.extract_extrinsic_orientation">
 <span class="sig-name descname"><span class="pre">extract_extrinsic_orientation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">o</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/reference_element.html#SimplicialComplex.extract_extrinsic_orientation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.reference_element.SimplicialComplex.extract_extrinsic_orientation" title="Link to this definition">¶</a></dt>
 <dd><p>Extract extrinsic orientation.</p>
-<section id="id52">
-<h3>Parameters<a class="headerlink" href="#id52" title="Link to this heading">¶</a></h3>
+<section id="id54">
+<h3>Parameters<a class="headerlink" href="#id54" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>o<span class="classifier">Orientation</span></dt><dd><p>Total orientation.</p>
 </dd>
 </dl>
 </section>
-<section id="id53">
-<h3>Returns<a class="headerlink" href="#id53" title="Link to this heading">¶</a></h3>
+<section id="id55">
+<h3>Returns<a class="headerlink" href="#id55" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>Orientation</dt><dd><p>Extrinsic orientation.</p>
 </dd>
@@ -5786,8 +5867,8 @@ actual distance to the tetrahedron.</p>
 <dt class="sig sig-object py" id="FIAT.reference_element.SimplicialComplex.extract_intrinsic_orientation">
 <span class="sig-name descname"><span class="pre">extract_intrinsic_orientation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">o</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">axis</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/reference_element.html#SimplicialComplex.extract_intrinsic_orientation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.reference_element.SimplicialComplex.extract_intrinsic_orientation" title="Link to this definition">¶</a></dt>
 <dd><p>Extract intrinsic orientation.</p>
-<section id="id54">
-<h3>Parameters<a class="headerlink" href="#id54" title="Link to this heading">¶</a></h3>
+<section id="id56">
+<h3>Parameters<a class="headerlink" href="#id56" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>o<span class="classifier">Orientation</span></dt><dd><p>Total orientation.</p>
 </dd>
@@ -5795,8 +5876,8 @@ actual distance to the tetrahedron.</p>
 </dd>
 </dl>
 </section>
-<section id="id55">
-<h3>Returns<a class="headerlink" href="#id55" title="Link to this heading">¶</a></h3>
+<section id="id57">
+<h3>Returns<a class="headerlink" href="#id57" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>Orientation</dt><dd><p>Intrinsic orientation.</p>
 </dd>
@@ -5808,8 +5889,8 @@ actual distance to the tetrahedron.</p>
 <dt class="sig sig-object py" id="FIAT.reference_element.SimplicialComplex.extrinsic_orientation_permutation_map">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">extrinsic_orientation_permutation_map</span></span><a class="headerlink" href="#FIAT.reference_element.SimplicialComplex.extrinsic_orientation_permutation_map" title="Link to this definition">¶</a></dt>
 <dd><p>A map from extrinsic orientations to corresponding axis permutation matrices.</p>
-<section id="id56">
-<h3>Notes<a class="headerlink" href="#id56" title="Link to this heading">¶</a></h3>
+<section id="id58">
+<h3>Notes<a class="headerlink" href="#id58" title="Link to this heading">¶</a></h3>
 <p>result[eo] gives the physical axis-reference axis permutation matrix corresponding to
 eo (extrinsic orientation).</p>
 </section>
@@ -5938,8 +6019,8 @@ specified by subelement dimension.</p>
 <dd><p>Checks if reference cell contains given point
 (with numerical tolerance as given by the L1 distance (aka ‘manhattan’,
 ‘taxicab’ or rectilinear distance) to the cell.</p>
-<section id="id57">
-<h3>Parameters<a class="headerlink" href="#id57" title="Link to this heading">¶</a></h3>
+<section id="id59">
+<h3>Parameters<a class="headerlink" href="#id59" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>point<span class="classifier">numpy.ndarray, list or symbolic expression</span></dt><dd><p>The coordinates of the point.</p>
 </dd>
@@ -5947,8 +6028,8 @@ specified by subelement dimension.</p>
 </dd>
 </dl>
 </section>
-<section id="id58">
-<h3>Returns<a class="headerlink" href="#id58" title="Link to this heading">¶</a></h3>
+<section id="id60">
+<h3>Returns<a class="headerlink" href="#id60" title="Link to this heading">¶</a></h3>
 <p>bool : True if the point is inside the cell, False otherwise.</p>
 </section>
 </dd></dl>
@@ -5965,22 +6046,22 @@ distance) to a point with 0.0 if the point is inside the cell.</p>
 <dt class="sig sig-object py" id="FIAT.reference_element.TensorProductCell.extract_extrinsic_orientation">
 <span class="sig-name descname"><span class="pre">extract_extrinsic_orientation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">o</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/reference_element.html#TensorProductCell.extract_extrinsic_orientation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.reference_element.TensorProductCell.extract_extrinsic_orientation" title="Link to this definition">¶</a></dt>
 <dd><p>Extract extrinsic orientation.</p>
-<section id="id59">
-<h3>Parameters<a class="headerlink" href="#id59" title="Link to this heading">¶</a></h3>
+<section id="id61">
+<h3>Parameters<a class="headerlink" href="#id61" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>o<span class="classifier">Orientation</span></dt><dd><p>Total orientation.</p>
 </dd>
 </dl>
 </section>
-<section id="id60">
-<h3>Returns<a class="headerlink" href="#id60" title="Link to this heading">¶</a></h3>
+<section id="id62">
+<h3>Returns<a class="headerlink" href="#id62" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>Orientation</dt><dd><p>Extrinsic orientation.</p>
 </dd>
 </dl>
 </section>
-<section id="id61">
-<h3>Notes<a class="headerlink" href="#id61" title="Link to this heading">¶</a></h3>
+<section id="id63">
+<h3>Notes<a class="headerlink" href="#id63" title="Link to this heading">¶</a></h3>
 <p>The difinition of orientations used here must be consistent with
 that used in make_entity_permutations_tensorproduct.</p>
 </section>
@@ -5990,8 +6071,8 @@ that used in make_entity_permutations_tensorproduct.</p>
 <dt class="sig sig-object py" id="FIAT.reference_element.TensorProductCell.extract_intrinsic_orientation">
 <span class="sig-name descname"><span class="pre">extract_intrinsic_orientation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">o</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">axis</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/reference_element.html#TensorProductCell.extract_intrinsic_orientation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.reference_element.TensorProductCell.extract_intrinsic_orientation" title="Link to this definition">¶</a></dt>
 <dd><p>Extract intrinsic orientation.</p>
-<section id="id62">
-<h3>Parameters<a class="headerlink" href="#id62" title="Link to this heading">¶</a></h3>
+<section id="id64">
+<h3>Parameters<a class="headerlink" href="#id64" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>o<span class="classifier">Orientation</span></dt><dd><p>Total orientation. <code class="docutils literal notranslate"><span class="pre">//</span></code> and <code class="docutils literal notranslate"><span class="pre">%</span></code> must be overloaded in type(o).</p>
 </dd>
@@ -5999,15 +6080,15 @@ that used in make_entity_permutations_tensorproduct.</p>
 </dd>
 </dl>
 </section>
-<section id="id63">
-<h3>Returns<a class="headerlink" href="#id63" title="Link to this heading">¶</a></h3>
+<section id="id65">
+<h3>Returns<a class="headerlink" href="#id65" title="Link to this heading">¶</a></h3>
 <dl class="simple">
 <dt>Orientation</dt><dd><p>Intrinsic orientation.</p>
 </dd>
 </dl>
 </section>
-<section id="id64">
-<h3>Notes<a class="headerlink" href="#id64" title="Link to this heading">¶</a></h3>
+<section id="id66">
+<h3>Notes<a class="headerlink" href="#id66" title="Link to this heading">¶</a></h3>
 <p>Must be consistent with make_entity_permutations_tensorproduct.</p>
 </section>
 </dd></dl>
@@ -6016,8 +6097,8 @@ that used in make_entity_permutations_tensorproduct.</p>
 <dt class="sig sig-object py" id="FIAT.reference_element.TensorProductCell.extrinsic_orientation_permutation_map">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">extrinsic_orientation_permutation_map</span></span><a class="headerlink" href="#FIAT.reference_element.TensorProductCell.extrinsic_orientation_permutation_map" title="Link to this definition">¶</a></dt>
 <dd><p>A map from extrinsic orientations to corresponding axis permutation matrices.</p>
-<section id="id65">
-<h3>Notes<a class="headerlink" href="#id65" title="Link to this heading">¶</a></h3>
+<section id="id67">
+<h3>Notes<a class="headerlink" href="#id67" title="Link to this heading">¶</a></h3>
 <p>result[eo] gives the physical axis-reference axis permutation matrix corresponding to
 eo (extrinsic orientation).</p>
 </section>
@@ -6655,7 +6736,7 @@ vertex values and gradients and second normals at edge midpoints.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="FIAT.wuxu.WuXuH3NCSpace">
-<span class="sig-prename descclassname"><span class="pre">FIAT.wuxu.</span></span><span class="sig-name descname"><span class="pre">WuXuH3NCSpace</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref_el</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">robust</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/FIAT/wuxu.html#WuXuH3NCSpace"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.wuxu.WuXuH3NCSpace" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">FIAT.wuxu.</span></span><span class="sig-name descname"><span class="pre">WuXuH3NCSpace</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref_el</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#FIAT.reference_element.Cell" title="FIAT.reference_element.Cell"><span class="pre">Cell</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">robust</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#FIAT.polynomial_set.PolynomialSet" title="FIAT.polynomial_set.PolynomialSet"><span class="pre">PolynomialSet</span></a></span></span><a class="reference internal" href="_modules/FIAT/wuxu.html#WuXuH3NCSpace"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#FIAT.wuxu.WuXuH3NCSpace" title="Link to this definition">¶</a></dt>
 <dd><p>Constructs a basis for the the Wu Xu H^3 nonconforming spaces</p>
 <p>P^{(3,1)}(T) = P_3(T) + b_T P_1(T), if robust = False</p>
 <p>P^{(3,2)}(T) = P_3(T) + b_T P_1(T) + b_T^2 P_1(T), if robust = True</p>
@@ -6837,11 +6918,18 @@ Simplices in one, two, and three dimensions are supported.</p>
 </ul>
 </li>
 <li><a class="reference internal" href="#module-FIAT.bernstein">FIAT.bernstein module</a><ul>
+<li><a class="reference internal" href="#FIAT.bernstein.BarycentricMonomialSet"><code class="docutils literal notranslate"><span class="pre">BarycentricMonomialSet</span></code></a><ul>
+<li><a class="reference internal" href="#FIAT.bernstein.BarycentricMonomialSet.degree"><code class="docutils literal notranslate"><span class="pre">BarycentricMonomialSet.degree</span></code></a></li>
+<li><a class="reference internal" href="#FIAT.bernstein.BarycentricMonomialSet.span"><code class="docutils literal notranslate"><span class="pre">BarycentricMonomialSet.span()</span></code></a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#FIAT.bernstein.Bernstein"><code class="docutils literal notranslate"><span class="pre">Bernstein</span></code></a></li>
 <li><a class="reference internal" href="#FIAT.bernstein.BernsteinExpansionSet"><code class="docutils literal notranslate"><span class="pre">BernsteinExpansionSet</span></code></a></li>
 <li><a class="reference internal" href="#FIAT.bernstein.BernsteinPolynomialSet"><code class="docutils literal notranslate"><span class="pre">BernsteinPolynomialSet</span></code></a></li>
 <li><a class="reference internal" href="#FIAT.bernstein.bernstein_Dx"><code class="docutils literal notranslate"><span class="pre">bernstein_Dx()</span></code></a></li>
 <li><a class="reference internal" href="#FIAT.bernstein.bernstein_db"><code class="docutils literal notranslate"><span class="pre">bernstein_db()</span></code></a></li>
+<li><a class="reference internal" href="#FIAT.bernstein.bubble"><code class="docutils literal notranslate"><span class="pre">bubble()</span></code></a></li>
+<li><a class="reference internal" href="#FIAT.bernstein.polynomials"><code class="docutils literal notranslate"><span class="pre">polynomials()</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#module-FIAT.brezzi_douglas_fortin_marini">FIAT.brezzi_douglas_fortin_marini module</a><ul>
@@ -7224,8 +7312,8 @@ Simplices in one, two, and three dimensions are supported.</p>
 <li><a class="reference internal" href="#module-FIAT.kong_mulder_veldhuizen">FIAT.kong_mulder_veldhuizen module</a><ul>
 <li><a class="reference internal" href="#FIAT.kong_mulder_veldhuizen.KongMulderVeldhuizen"><code class="docutils literal notranslate"><span class="pre">KongMulderVeldhuizen</span></code></a></li>
 <li><a class="reference internal" href="#FIAT.kong_mulder_veldhuizen.KongMulderVeldhuizenDualSet"><code class="docutils literal notranslate"><span class="pre">KongMulderVeldhuizenDualSet</span></code></a></li>
+<li><a class="reference internal" href="#FIAT.kong_mulder_veldhuizen.KongMulderVeldhuizenMonomialSet"><code class="docutils literal notranslate"><span class="pre">KongMulderVeldhuizenMonomialSet()</span></code></a></li>
 <li><a class="reference internal" href="#FIAT.kong_mulder_veldhuizen.KongMulderVeldhuizenSpace"><code class="docutils literal notranslate"><span class="pre">KongMulderVeldhuizenSpace()</span></code></a></li>
-<li><a class="reference internal" href="#FIAT.kong_mulder_veldhuizen.bump"><code class="docutils literal notranslate"><span class="pre">bump()</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#module-FIAT.lagrange">FIAT.lagrange module</a><ul>
@@ -7426,6 +7514,7 @@ Simplices in one, two, and three dimensions are supported.</p>
 </li>
 <li><a class="reference internal" href="#module-FIAT.quadrature_schemes">FIAT.quadrature_schemes module</a><ul>
 <li><a class="reference internal" href="#FIAT.quadrature_schemes.create_quadrature"><code class="docutils literal notranslate"><span class="pre">create_quadrature()</span></code></a></li>
+<li><a class="reference internal" href="#FIAT.quadrature_schemes.simplex_barycentric_orbit"><code class="docutils literal notranslate"><span class="pre">simplex_barycentric_orbit()</span></code></a></li>
 <li><a class="reference internal" href="#FIAT.quadrature_schemes.xg_scheme"><code class="docutils literal notranslate"><span class="pre">xg_scheme()</span></code></a></li>
 </ul>
 </li>

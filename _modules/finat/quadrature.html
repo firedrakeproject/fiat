@@ -70,7 +70,7 @@
 <span class="sd">    :kwarg scheme: The quadrature scheme, can be choosen from ["default", "canonical", "KMV"]</span>
 <span class="sd">        "default" -&gt; hard-coded scheme for low degree and collapsed Gauss scheme for high degree,</span>
 <span class="sd">        "canonical" -&gt; collapsed Gauss scheme,</span>
-<span class="sd">        "KMV" -&gt; spectral lumped scheme for low degree (&lt;=6 on triangles, &lt;=3 on tetrahedra).</span>
+<span class="sd">        "KMV" -&gt; spectral lumped scheme for low degree (&lt;=6 on triangles, &lt;=4 on tetrahedra).</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">ref_el</span><span class="o">.</span><span class="n">get_shape</span><span class="p">()</span> <span class="o">==</span> <span class="n">TENSORPRODUCT</span><span class="p">:</span>
         <span class="k">try</span><span class="p">:</span>

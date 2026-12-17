@@ -45,57 +45,42 @@
 <span class="c1">#</span>
 <span class="c1"># SPDX-License-Identifier:    LGPL-3.0-or-later</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">FIAT</span><span class="w"> </span><span class="kn">import</span> <span class="n">finite_element</span><span class="p">,</span> <span class="n">functional</span><span class="p">,</span> <span class="n">dual_set</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.bernstein</span><span class="w"> </span><span class="kn">import</span> <span class="n">bubble</span><span class="p">,</span> <span class="n">polynomials</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.check_format_variant</span><span class="w"> </span><span class="kn">import</span> <span class="n">parse_lagrange_variant</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.expansions</span><span class="w"> </span><span class="kn">import</span> <span class="n">polynomial_entity_ids</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.polynomial_set</span><span class="w"> </span><span class="kn">import</span> <span class="n">ONPolynomialSet</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.quadrature_schemes</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_quadrature</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.reference_element</span><span class="w"> </span><span class="kn">import</span> <span class="n">LINE</span><span class="p">,</span> <span class="n">TRIANGLE</span><span class="p">,</span> <span class="n">TETRAHEDRON</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">partial</span><span class="p">,</span> <span class="n">reduce</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">operator</span><span class="w"> </span><span class="kn">import</span> <span class="n">add</span>
 
 
-<div class="viewcode-block" id="bump">
-<a class="viewcode-back" href="../../FIAT.html#FIAT.kong_mulder_veldhuizen.bump">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">bump</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">deg</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Return a tuple with the degree raise for each codimension"""</span>
-    <span class="n">sd</span> <span class="o">=</span> <span class="n">T</span><span class="o">.</span><span class="n">get_spatial_dimension</span><span class="p">()</span>
-    <span class="k">if</span> <span class="n">deg</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">or</span> <span class="n">sd</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
-        <span class="k">return</span> <span class="p">()</span>
-    <span class="k">elif</span> <span class="n">sd</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">deg</span> <span class="o">&lt;</span> <span class="mi">5</span><span class="p">:</span>
-            <span class="k">return</span> <span class="p">(</span><span class="mi">1</span><span class="p">,)</span>
-        <span class="k">elif</span> <span class="n">deg</span> <span class="o">==</span> <span class="mi">5</span> <span class="ow">or</span> <span class="n">deg</span> <span class="o">==</span> <span class="mi">6</span><span class="p">:</span>
-            <span class="k">return</span> <span class="p">(</span><span class="mi">2</span><span class="p">,)</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Degree not supported"</span><span class="p">)</span>
-    <span class="k">elif</span> <span class="n">sd</span> <span class="o">==</span> <span class="mi">3</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">deg</span> <span class="o">&lt;</span> <span class="mi">4</span><span class="p">:</span>
-            <span class="k">return</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Degree not supported"</span><span class="p">)</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Dimension of element is not supported"</span><span class="p">)</span></div>
+<div class="viewcode-block" id="KongMulderVeldhuizenMonomialSet">
+<a class="viewcode-back" href="../../FIAT.html#FIAT.kong_mulder_veldhuizen.KongMulderVeldhuizenMonomialSet">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">KongMulderVeldhuizenMonomialSet</span><span class="p">(</span><span class="n">sd</span><span class="p">,</span> <span class="n">degree</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Return the barycentric monomials of the KMV space of a given degree."""</span>
+    <span class="n">P</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span><span class="n">polynomials</span><span class="p">,</span> <span class="n">sd</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">sd</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">P</span><span class="p">(</span><span class="n">degree</span><span class="p">)</span>
+
+    <span class="n">max_degree</span> <span class="o">=</span> <span class="mi">6</span> <span class="k">if</span> <span class="n">sd</span> <span class="o">==</span> <span class="mi">2</span> <span class="k">else</span> <span class="mi">4</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">sd</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span> <span class="ow">and</span> <span class="mi">0</span> <span class="o">&lt;</span> <span class="n">degree</span> <span class="o">&lt;=</span> <span class="n">max_degree</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"KMV degree </span><span class="si">{</span><span class="n">degree</span><span class="si">}</span><span class="s2"> is not available in </span><span class="si">{</span><span class="n">sd</span><span class="si">}</span><span class="s2"> dimensions."</span><span class="p">)</span>
+
+    <span class="n">shift</span> <span class="o">=</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">degree</span> <span class="o">&gt;</span> <span class="mi">4</span> <span class="k">else</span> <span class="mi">2</span>
+
+    <span class="n">bubbles</span> <span class="o">=</span> <span class="n">reduce</span><span class="p">(</span><span class="n">add</span><span class="p">,</span> <span class="p">(</span><span class="n">bubble</span><span class="p">(</span><span class="n">sd</span><span class="p">,</span> <span class="n">sd</span> <span class="o">-</span> <span class="n">codim</span><span class="p">)</span> <span class="k">for</span> <span class="n">codim</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">sd</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)))</span>
+    <span class="n">space</span> <span class="o">=</span> <span class="n">P</span><span class="p">(</span><span class="n">degree</span><span class="p">)</span> <span class="o">+</span> <span class="n">bubbles</span> <span class="o">*</span> <span class="n">P</span><span class="p">(</span><span class="n">degree</span> <span class="o">-</span> <span class="n">shift</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">sd</span> <span class="o">==</span> <span class="mi">3</span> <span class="ow">and</span> <span class="n">degree</span> <span class="o">==</span> <span class="mi">4</span><span class="p">:</span>
+        <span class="n">space</span> <span class="o">+=</span> <span class="n">bubbles</span><span class="o">**</span><span class="mi">2</span>
+    <span class="k">return</span> <span class="n">space</span></div>
 
 
 
 <div class="viewcode-block" id="KongMulderVeldhuizenSpace">
 <a class="viewcode-back" href="../../FIAT.html#FIAT.kong_mulder_veldhuizen.KongMulderVeldhuizenSpace">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">KongMulderVeldhuizenSpace</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">deg</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">KongMulderVeldhuizenSpace</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Return the KMV space of a given degree on a reference simplex."""</span>
     <span class="n">sd</span> <span class="o">=</span> <span class="n">ref_el</span><span class="o">.</span><span class="n">get_spatial_dimension</span><span class="p">()</span>
-    <span class="n">degree</span> <span class="o">=</span> <span class="p">[</span><span class="n">deg</span><span class="p">]</span> <span class="o">*</span> <span class="p">(</span><span class="n">sd</span><span class="o">+</span><span class="mi">1</span><span class="p">)</span>
-    <span class="k">for</span> <span class="n">codim</span><span class="p">,</span> <span class="n">degree_raise</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">bump</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">deg</span><span class="p">)):</span>
-        <span class="n">degree</span><span class="p">[</span><span class="n">sd</span><span class="o">-</span><span class="n">codim</span><span class="p">]</span> <span class="o">+=</span> <span class="n">degree_raise</span>
-
-    <span class="n">k</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">degree</span><span class="p">)</span>
-    <span class="n">P</span> <span class="o">=</span> <span class="n">ONPolynomialSet</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">variant</span><span class="o">=</span><span class="s2">"bubble"</span><span class="p">)</span>
-    <span class="n">U</span> <span class="o">=</span> <span class="n">P</span><span class="o">.</span><span class="n">get_expansion_set</span><span class="p">()</span>
-    <span class="n">entity_ids</span> <span class="o">=</span> <span class="n">polynomial_entity_ids</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">continuity</span><span class="o">=</span><span class="n">U</span><span class="o">.</span><span class="n">continuity</span><span class="p">)</span>
-
-    <span class="n">ids</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="k">for</span> <span class="n">dim</span> <span class="ow">in</span> <span class="n">entity_ids</span><span class="p">:</span>
-        <span class="n">num_bubbles</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">comb</span><span class="p">(</span><span class="n">degree</span><span class="p">[</span><span class="n">dim</span><span class="p">]</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="n">dim</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">entity</span> <span class="ow">in</span> <span class="n">entity_ids</span><span class="p">[</span><span class="n">dim</span><span class="p">]:</span>
-            <span class="n">ids</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">entity_ids</span><span class="p">[</span><span class="n">dim</span><span class="p">][</span><span class="n">entity</span><span class="p">][:</span><span class="n">num_bubbles</span><span class="p">])</span>
-    <span class="k">return</span> <span class="n">P</span><span class="o">.</span><span class="n">take</span><span class="p">(</span><span class="n">ids</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">KongMulderVeldhuizenMonomialSet</span><span class="p">(</span><span class="n">sd</span><span class="p">,</span> <span class="n">degree</span><span class="p">)</span><span class="o">.</span><span class="n">span</span><span class="p">(</span><span class="n">ref_el</span><span class="p">)</span></div>
 
 
 
@@ -145,8 +130,8 @@
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"KMV is only valid for simplices of dimension &lt;= 3."</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">degree</span> <span class="o">&gt;</span> <span class="mi">6</span> <span class="ow">and</span> <span class="n">ref_el</span><span class="o">.</span><span class="n">shape</span> <span class="o">==</span> <span class="n">TRIANGLE</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s2">"Only P &lt; 7 for triangles are implemented."</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">degree</span> <span class="o">&gt;</span> <span class="mi">3</span> <span class="ow">and</span> <span class="n">ref_el</span><span class="o">.</span><span class="n">shape</span> <span class="o">==</span> <span class="n">TETRAHEDRON</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s2">"Only P &lt; 4 for tetrahedrals are implemented."</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">degree</span> <span class="o">&gt;</span> <span class="mi">4</span> <span class="ow">and</span> <span class="n">ref_el</span><span class="o">.</span><span class="n">shape</span> <span class="o">==</span> <span class="n">TETRAHEDRON</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s2">"Only P &lt; 5 for tetrahedra are implemented."</span><span class="p">)</span>
         <span class="n">S</span> <span class="o">=</span> <span class="n">KongMulderVeldhuizenSpace</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">)</span>
 
         <span class="n">dual</span> <span class="o">=</span> <span class="n">KongMulderVeldhuizenDualSet</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">)</span>

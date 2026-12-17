@@ -53,22 +53,20 @@
 <span class="c1"># You should have received a copy of the GNU Lesser General Public License</span>
 <span class="c1"># along with FIAT. If not, see &lt;http://www.gnu.org/licenses/&gt;.</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT</span><span class="w"> </span><span class="kn">import</span> <span class="n">expansions</span><span class="p">,</span> <span class="n">polynomial_set</span><span class="p">,</span> <span class="n">dual_set</span><span class="p">,</span> <span class="n">finite_element</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT</span><span class="w"> </span><span class="kn">import</span> <span class="n">dual_set</span><span class="p">,</span> <span class="n">finite_element</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.bernstein</span><span class="w"> </span><span class="kn">import</span> <span class="n">bubble</span><span class="p">,</span> <span class="n">polynomials</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.functional</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">IntegralMomentOfDerivative</span><span class="p">,</span>
                              <span class="n">PointDerivative</span><span class="p">,</span> <span class="n">PointEvaluation</span><span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.quadrature</span><span class="w"> </span><span class="kn">import</span> <span class="n">FacetQuadratureRule</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.quadrature_schemes</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_quadrature</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.polynomial_set</span><span class="w"> </span><span class="kn">import</span> <span class="n">mis</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.bubble</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bubble</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.lagrange</span><span class="w"> </span><span class="kn">import</span> <span class="n">Lagrange</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.polynomial_set</span><span class="w"> </span><span class="kn">import</span> <span class="n">PolynomialSet</span><span class="p">,</span> <span class="n">mis</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.reference_element</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cell</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span>
-
-<span class="n">polydim</span> <span class="o">=</span> <span class="n">expansions</span><span class="o">.</span><span class="n">polynomial_dimension</span>
 
 
 <div class="viewcode-block" id="WuXuH3NCSpace">
 <a class="viewcode-back" href="../../FIAT.html#FIAT.wuxu.WuXuH3NCSpace">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">WuXuH3NCSpace</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">robust</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">WuXuH3NCSpace</span><span class="p">(</span><span class="n">ref_el</span><span class="p">:</span> <span class="n">Cell</span><span class="p">,</span> <span class="n">robust</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PolynomialSet</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Constructs a basis for the the Wu Xu H^3 nonconforming spaces</span>
 
 <span class="sd">    P^{(3,1)}(T) = P_3(T) + b_T P_1(T), if robust = False</span>
@@ -76,56 +74,13 @@
 <span class="sd">    P^{(3,2)}(T) = P_3(T) + b_T P_1(T) + b_T^2 P_1(T), if robust = True</span>
 
 <span class="sd">    where b_T is the standard cubic bubble."""</span>
-
     <span class="n">sd</span> <span class="o">=</span> <span class="n">ref_el</span><span class="o">.</span><span class="n">get_spatial_dimension</span><span class="p">()</span>
     <span class="k">assert</span> <span class="n">sd</span> <span class="o">==</span> <span class="mi">2</span>
 
-    <span class="c1"># Unfortunately,  b_T^2 P_1 has degree 7 (cubic squared times a linear)</span>
-    <span class="c1"># so we need a high embedded degree!</span>
-    <span class="n">embedded_degree</span> <span class="o">=</span> <span class="mi">7</span> <span class="k">if</span> <span class="n">robust</span> <span class="k">else</span> <span class="mi">4</span>
-    <span class="n">pk</span> <span class="o">=</span> <span class="n">polynomial_set</span><span class="o">.</span><span class="n">ONPolynomialSet</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">embedded_degree</span><span class="p">)</span>
-
-    <span class="n">dimp1</span> <span class="o">=</span> <span class="n">polydim</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
-    <span class="n">dimp3</span> <span class="o">=</span> <span class="n">polydim</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
-    <span class="n">dimpk</span> <span class="o">=</span> <span class="n">polydim</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">embedded_degree</span><span class="p">)</span>
-
-    <span class="c1"># Here's the first bit we'll work with.  It's already expressed in terms</span>
-    <span class="c1"># of the ON basis for Pk, so we're golden.</span>
-    <span class="n">p3frompk</span> <span class="o">=</span> <span class="n">pk</span><span class="o">.</span><span class="n">take</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">dimp3</span><span class="p">)))</span>
-
-    <span class="c1"># Rather than creating the barycentric coordinates ourself, let's</span>
-    <span class="c1"># reuse the existing bubble functionality</span>
-    <span class="n">bT</span> <span class="o">=</span> <span class="n">Bubble</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
-    <span class="n">p1</span> <span class="o">=</span> <span class="n">Lagrange</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
-
-    <span class="c1"># next, we'll have to project b_T P1 and b_T^2 P1 onto Pk</span>
-    <span class="n">Q</span> <span class="o">=</span> <span class="n">create_quadrature</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="mi">2</span><span class="o">*</span><span class="n">embedded_degree</span><span class="p">)</span>
-    <span class="n">Qpts</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">Q</span><span class="o">.</span><span class="n">get_points</span><span class="p">())</span>
-    <span class="n">Qwts</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">Q</span><span class="o">.</span><span class="n">get_weights</span><span class="p">())</span>
-
-    <span class="c1"># it's just one bubble function: let's get a 1d array!</span>
-    <span class="n">bT_at_qpts</span> <span class="o">=</span> <span class="n">bT</span><span class="o">.</span><span class="n">tabulate</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">Qpts</span><span class="p">)[(</span><span class="mi">0</span><span class="p">,)</span><span class="o">*</span><span class="n">sd</span><span class="p">][</span><span class="mi">0</span><span class="p">,</span> <span class="p">:]</span>
-    <span class="n">p1_at_qpts</span> <span class="o">=</span> <span class="n">p1</span><span class="o">.</span><span class="n">tabulate</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">Qpts</span><span class="p">)[(</span><span class="mi">0</span><span class="p">,)</span><span class="o">*</span><span class="n">sd</span><span class="p">]</span>
-
-    <span class="c1"># Note: difference in signature because bT, p1 are FE and pk is a</span>
-    <span class="c1"># polynomial set</span>
-    <span class="n">pk_at_qpts</span> <span class="o">=</span> <span class="n">pk</span><span class="o">.</span><span class="n">tabulate</span><span class="p">(</span><span class="n">Qpts</span><span class="p">)[(</span><span class="mi">0</span><span class="p">,)</span><span class="o">*</span><span class="n">sd</span><span class="p">]</span>
-
-    <span class="n">bubble_coeffs</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">6</span><span class="p">,</span> <span class="n">dimpk</span><span class="p">),</span> <span class="s2">"d"</span><span class="p">)</span>
-
-    <span class="c1"># first three: bT P1, last three will be bT^2 P1</span>
-    <span class="n">foo</span> <span class="o">=</span> <span class="n">bT_at_qpts</span> <span class="o">*</span> <span class="n">p1_at_qpts</span> <span class="o">*</span> <span class="n">Qwts</span>
-    <span class="n">bubble_coeffs</span><span class="p">[:</span><span class="n">dimp1</span><span class="p">,</span> <span class="p">:]</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">foo</span><span class="p">,</span> <span class="n">pk_at_qpts</span><span class="o">.</span><span class="n">T</span><span class="p">)</span>
-
-    <span class="k">if</span> <span class="n">robust</span><span class="p">:</span>
-        <span class="n">foo</span> <span class="o">=</span> <span class="n">bT_at_qpts</span> <span class="o">*</span> <span class="n">foo</span>
-        <span class="n">bubble_coeffs</span><span class="p">[</span><span class="n">dimp1</span><span class="p">:</span><span class="mi">2</span><span class="o">*</span><span class="n">dimp1</span><span class="p">,</span> <span class="p">:]</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">foo</span><span class="p">,</span> <span class="n">pk_at_qpts</span><span class="o">.</span><span class="n">T</span><span class="p">)</span>
-
-    <span class="n">bubbles</span> <span class="o">=</span> <span class="n">polynomial_set</span><span class="o">.</span><span class="n">PolynomialSet</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="n">embedded_degree</span><span class="p">,</span>
-                                           <span class="n">pk</span><span class="o">.</span><span class="n">get_expansion_set</span><span class="p">(),</span>
-                                           <span class="n">bubble_coeffs</span><span class="p">)</span>
-
-    <span class="k">return</span> <span class="n">polynomial_set</span><span class="o">.</span><span class="n">polynomial_set_union_normalized</span><span class="p">(</span><span class="n">p3frompk</span><span class="p">,</span> <span class="n">bubbles</span><span class="p">)</span></div>
+    <span class="n">bT</span> <span class="o">=</span> <span class="n">bubble</span><span class="p">(</span><span class="n">sd</span><span class="p">,</span> <span class="n">sd</span><span class="p">)</span>
+    <span class="n">bubbles</span> <span class="o">=</span> <span class="n">bT</span> <span class="o">+</span> <span class="n">bT</span><span class="o">**</span><span class="mi">2</span> <span class="k">if</span> <span class="n">robust</span> <span class="k">else</span> <span class="n">bT</span>
+    <span class="n">monomials</span> <span class="o">=</span> <span class="n">polynomials</span><span class="p">(</span><span class="n">sd</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span> <span class="o">+</span> <span class="n">bubbles</span> <span class="o">*</span> <span class="n">polynomials</span><span class="p">(</span><span class="n">sd</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">monomials</span><span class="o">.</span><span class="n">span</span><span class="p">(</span><span class="n">ref_el</span><span class="p">)</span></div>
 
 
 
