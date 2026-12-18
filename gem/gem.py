@@ -325,7 +325,7 @@ class Literal(Constant):
 class Tensor(Terminal):
     __slots__ = ('name', 'shape')
     __front__ = ('name', 'shape')
-    __back__ = ("dtype",)
+    __back__ = ('dtype',)
 
     def __init__(self, name, shape, dtype=None):
         self.name = name

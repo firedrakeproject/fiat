@@ -1,12 +1,41 @@
 import functools
 import numbers
+from collections.abc import Mapping
 
 from gem import gem
 
 
-def replace(insn, replace_map, *, return_used: bool = False):
+def replace(
+    expr: gem.Node,
+    replace_map: Mapping[gem.Node, gem.Node],
+    *,
+    return_used: bool = False,
+) -> gem.Node:
+    """Replace parts of an expression.
+
+    The expression is traversed in a pre-order fashion so the first node
+    matching an entry in ``replace_map`` gets swapped out and the traversal
+    terminates.
+
+    Parameters
+    ----------
+    expr : gem.gem.Node
+        The expression to apply replacement to.
+    replace_map : Mapping[gem.gem.Node, gem.gem.Node]
+        Mapping describing the GEM expressions to be replaced.
+    return_used : bool
+        Whether to return the entries in ``replace_map`` that were used. This
+        can be useful for higher-level checks.
+
+    Returns
+    -------
+    gem.gem.Node | tuple[gem.gem.Node, set]
+        The replaced expression, optionally with the set of entries in
+        ``replace_map`` that were used.
+
+    """
     replacer = Replacer(replace_map)
-    replaced = replacer(insn)
+    replaced = replacer(expr)
     return (replaced, replacer.used) if return_used else replaced
 
 
@@ -25,8 +54,8 @@ class Replacer:
             return replaced
 
     @functools.singledispatchmethod
-    def process(self, insn):
-        raise TypeError("huh, ", type(insn).__name__)
+    def process(self, obj, /):
+        raise TypeError(f"Do not know what to do with {type(obj).__name__}")
 
     @process.register(numbers.Number)
     @process.register(gem.Terminal)
@@ -35,33 +64,33 @@ class Replacer:
         return obj
 
     @process.register
-    def _(self, vi: gem.VariableIndex, /):
+    def _(self, vi: gem.VariableIndex, /) -> gem.VariableIndex:
         return type(vi)(self(vi.expression))
 
     @process.register
-    def _(self, node: gem.Node, /):
-        if hasattr(node, "multiindex"):
-            raise NotImplementedError(type(node).__name__)
+    def _(self, node: gem.Node, /) -> gem.Node:
         return node.reconstruct(*(self(c) for c in node.children))
 
     @process.register
-    def _(self, ct: gem.ComponentTensor):
-        new_expr = self(ct.expression)
-        new_ii = tuple(self(i) for i in ct.multiindex)
-        return type(ct)(new_expr, new_ii)
-
-    @process.register
-    def _(self, lt: gem.ListTensor):
+    def _(self, lt: gem.ListTensor, /) -> gem.ListTensor:
         return lt.reconstruct([self(c) for c in lt.children])
 
     @process.register
-    def _(self, indexed: gem.Indexed):
-        new_agg = self(indexed.aggregate)
-        new_ii = tuple(self(i) for i in indexed.multiindex)
-        return type(indexed)(new_agg, new_ii)
+    def _(self, ct: gem.ComponentTensor, /) -> gem.ComponentTensor:
+        return type(ct)(
+            self(ct.expression),
+            tuple(self(i) for i in ct.multiindex),
+        )
 
     @process.register
-    def _(self, indexed: gem.FlexiblyIndexed, /):
+    def _(self, indexed: gem.Indexed, /) -> gem.Indexed:
+        return type(indexed)(
+            self(indexed.aggregate),
+            tuple(self(i) for i in indexed.multiindex),
+        )
+
+    @process.register
+    def _(self, indexed: gem.FlexiblyIndexed, /) -> gem.FlexiblyIndexed:
         new_var = self(indexed.variable)
         new_dim2idxs = []
         for per_axis in indexed.dim2idxs:
@@ -74,6 +103,8 @@ class Replacer:
         return type(indexed)(new_var, new_dim2idxs)
 
     @process.register
-    def _(self, indexsum: gem.IndexSum):
-        new_ii = tuple(self(i) for i in indexsum.multiindex)
-        return type(indexsum)(self(indexsum.summand), new_ii)
+    def _(self, indexsum: gem.IndexSum, /) -> gem.IndexSum:
+        return type(indexsum)(
+            self(indexsum.summand),
+            tuple(self(i) for i in indexsum.multiindex),
+        )
