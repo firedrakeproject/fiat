@@ -28,17 +28,6 @@ from gem.node import Node as NodeBase, traversal
 from FIAT.orientation_utils import Orientation as FIATOrientation
 
 
-__all__ = ['Node', 'Identity', 'Literal', 'Zero', 'Failure',
-           'Variable', 'Sum', 'Product', 'Division', 'FloorDiv', 'Remainder', 'Power',
-           'MathFunction', 'MinValue', 'MaxValue', 'Comparison',
-           'LogicalNot', 'LogicalAnd', 'LogicalOr', 'Conditional',
-           'Index', 'VariableIndex', 'Indexed', 'ComponentTensor',
-           'IndexSum', 'ListTensor', 'Concatenate', 'Delta', 'OrientationVariableIndex',
-           'index_sum', 'partial_indexed', 'reshape', 'view',
-           'indices', 'as_gem', 'sqrt', 'FlexiblyIndexed',
-           'Inverse', 'Solve', 'extract_type', 'uint_type', 'Piecewise']
-
-
 uint_type = numpy.dtype(numpy.uintc)
 
 
