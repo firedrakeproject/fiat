@@ -215,7 +215,7 @@
 <a class="viewcode-back" href="../../../finat.ufl.html#finat.ufl.finiteelementbase.FiniteElementBase.is_cellwise_constant">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">is_cellwise_constant</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">component</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Return whether the basis functions of this element is spatially constant over each cell."""</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_is_globally_constant</span><span class="p">()</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">degree</span><span class="p">()</span> <span class="o">==</span> <span class="mi">0</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_is_globally_constant</span><span class="p">()</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">embedded_superdegree</span> <span class="o">==</span> <span class="mi">0</span></div>
 
 
 <div class="viewcode-block" id="FiniteElementBase.value_shape">
