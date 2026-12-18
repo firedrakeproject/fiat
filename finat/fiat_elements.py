@@ -133,6 +133,12 @@ class FiatElement(FiniteElementBase):
             if replace_indices:
                 expr, = gem.optimise.remove_componenttensors((expr,), subst=replace_indices)
             result[alpha] = expr
+
+        # A pointwise basis at its own nodes is the identity.
+        if self.has_pointwise_dual_basis and ps.points is self._dual_basis[1]:
+            q, = ps.indices
+            r, = self.get_indices()
+            result[(0,) * self.cell.get_spatial_dimension()] = gem.ComponentTensor(gem.Delta(q, r), (r,))
         return result
 
     def point_evaluation(self, order, refcoords, entity=None, coordinate_mapping=None):
