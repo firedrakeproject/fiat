@@ -62,3 +62,12 @@ def test_symmetry(domain, family):
         symmetry = S.symmetry()
         assert isinstance(symmetry, dict)
         assert len(symmetry) == symmetry_size
+
+
+@pytest.mark.parametrize("family", ["Real", "DG"])
+def test_tensor_product_is_cellwise_constant(family):
+    A = finat.ufl.FiniteElement(family, ufl.interval, 0)
+    assert finat.ufl.TensorProductElement(A, A).is_cellwise_constant()
+
+    B = finat.ufl.FiniteElement("CG", ufl.interval, 1)
+    assert not finat.ufl.TensorProductElement(A, B).is_cellwise_constant()
