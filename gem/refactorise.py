@@ -11,7 +11,7 @@ import numpy
 from gem.node import Memoizer, MemoizerArg, traversal
 from gem.gem import (Node, Conditional, Delta, IndexSum, Zero, Product, Sum,
                      Indexed, ListTensor, VariableIndex, one, MathFunction)
-from gem.optimise import (delta_elimination, filtered_replace_indices,
+from gem.optimise import (delta_substitution, filtered_replace_indices,
                           is_linear_map, remove_componenttensors,
                           replace_unit_vectors, sum_factorise, traverse_product,
                           traverse_sum, unroll_indexsum, make_rename_map, make_renamer)
@@ -154,17 +154,17 @@ def _cancel_deltas(sum_indices, atomics, rest_factors, index_replacer):
     """
     _, flat_factors = traverse_product(
         Product(*rest_factors), stop_at=lambda expr: isinstance(expr, IndexSum))
-    factors = replace_unit_vectors(sum_indices, list(atomics) + flat_factors)
-    cancelled, factors = delta_elimination(sum_indices, factors,
-                                           index_replacer=index_replacer)
-    if len(cancelled) == len(sum_indices):
+    # Derive substitutions from the rest alone. An atomic Delta can
+    # otherwise introduce an argument index into the coefficient.
+    factors = replace_unit_vectors(sum_indices, flat_factors)
+    remaining = list(sum_indices)
+    while substitution := delta_substitution(remaining, factors):
+        remaining.remove(substitution[0])
+        factors = [index_replacer(f, (substitution,)) for f in factors]
+        atomics = tuple(index_replacer(a, (substitution,)) for a in atomics)
+    if len(remaining) == len(sum_indices):
         return sum_indices, atomics, rest_factors
-
-    factors = [index_replacer(f, ()) for f in factors]
-    atomic_factors = factors[:len(atomics)]
-    return (cancelled,
-            tuple(f for f in atomic_factors if f != one),
-            factors[len(atomics):])
+    return remaining, tuple(a for a in atomics if a != one), factors
 
 
 def select_entries(expression):

@@ -1,109 +1,123 @@
-"""
-This file contains all the necessary functions to accurately count the
-total number of floating point operations for a given script.
-"""
+"""Estimate the floating-point operations in GEM expressions."""
 
+from collections.abc import Callable, Set
 from functools import singledispatch
 
 import numpy
 
 import gem.gem as gem
-from gem.cost import node_cost
+from gem.cost import iteration_count, node_cost
+
+
+_ActiveIndices = frozenset[gem.Index]
+_Count = Callable[[gem.Node, _ActiveIndices], int | float]
 
 
 @singledispatch
-def flops(expr, temporaries):
+def _flops(expr: gem.Node, count: _Count, active_indices: _ActiveIndices) -> int | float:
     raise NotImplementedError(f"Don't know how to count flops of {type(expr)}")
 
 
-@flops.register(gem.Failure)
-def flops_failure(expr, temporaries):
+@_flops.register(gem.Failure)
+def _flops_failure(expr: gem.Failure, count: _Count, active_indices: _ActiveIndices) -> int:
     raise ValueError("Not expecting a Failure node")
 
 
-@flops.register(gem.Variable)
-@flops.register(gem.Identity)
-@flops.register(gem.Delta)
-@flops.register(gem.Zero)
-@flops.register(gem.Literal)
-@flops.register(gem.Index)
-@flops.register(gem.VariableIndex)
-def flops_zero(expr, temporaries):
-    # Initial set up of these Gem nodes are of 0 floating point operations.
+@_flops.register(gem.Variable)
+@_flops.register(gem.Identity)
+@_flops.register(gem.Delta)
+@_flops.register(gem.Zero)
+@_flops.register(gem.Literal)
+@_flops.register(gem.Index)
+@_flops.register(gem.VariableIndex)
+def _flops_zero(expr: gem.Node | gem.IndexBase, count: _Count, active_indices: _ActiveIndices) -> int:
     return 0
 
 
-@flops.register(gem.LogicalNot)
-@flops.register(gem.LogicalAnd)
-@flops.register(gem.LogicalOr)
-@flops.register(gem.ListTensor)
-@flops.register(gem.FloorDiv)
-@flops.register(gem.Remainder)
-def flops_zeroplus(expr, temporaries):
-    # These nodes contribute 0 floating point operations, but their children may not.
-    # FloorDiv and Remainder are integer arithmetic on indices.
-    return 0 + sum(expression_flops(child, temporaries)
-                   for child in expr.children)
+@_flops.register(gem.LogicalNot)
+@_flops.register(gem.LogicalAnd)
+@_flops.register(gem.LogicalOr)
+@_flops.register(gem.ListTensor)
+@_flops.register(gem.FloorDiv)
+@_flops.register(gem.Remainder)
+def _flops_zeroplus(expr: gem.Node, count: _Count, active_indices: _ActiveIndices) -> int | float:
+    # Count only the work in the operands, since these nodes perform
+    # logical operations, tensor construction, or integer index arithmetic.
+    return sum(count(child, active_indices) for child in expr.children)
 
 
-@flops.register(gem.Product)
-@flops.register(gem.Sum)
-@flops.register(gem.Division)
-@flops.register(gem.Comparison)
-@flops.register(gem.MathFunction)
-@flops.register(gem.MinValue)
-@flops.register(gem.MaxValue)
-@flops.register(gem.Power)
-def flops_arithmetic(expr, temporaries):
-    # The cost of the operation itself is shared with gem.cost, which weighs
-    # it by free indices rather than by enclosing loops.
-    return node_cost(expr) + sum(expression_flops(child, temporaries)
-                                 for child in expr.children)
+@_flops.register(gem.Product)
+@_flops.register(gem.Sum)
+@_flops.register(gem.Division)
+@_flops.register(gem.Comparison)
+@_flops.register(gem.MathFunction)
+@_flops.register(gem.MinValue)
+@_flops.register(gem.MaxValue)
+@_flops.register(gem.Power)
+@_flops.register(gem.Inverse)
+@_flops.register(gem.Solve)
+def _flops_arithmetic(expr: gem.Node, count: _Count, active_indices: _ActiveIndices) -> int | float:
+    return node_cost(expr) + sum(count(child, active_indices) for child in expr.children)
 
 
-@flops.register(gem.Conditional)
-def flops_conditional(expr, temporaries):
-    condition, then, else_ = (expression_flops(child, temporaries)
-                              for child in expr.children)
+@_flops.register(gem.Conditional)
+def _flops_conditional(expr: gem.Conditional, count: _Count, active_indices: _ActiveIndices) -> int | float:
+    condition, then, else_ = (count(child, active_indices) for child in expr.children)
     return condition + max(then, else_)
 
 
-@flops.register(gem.Indexed)
-@flops.register(gem.FlexiblyIndexed)
-def flops_indexed(expr, temporaries):
-    aggregate = sum(expression_flops(child, temporaries)
-                    for child in expr.children)
-    # Average flops per entry
-    return aggregate / numpy.prod(expr.children[0].shape, dtype=int)
+@_flops.register(gem.Indexed)
+@_flops.register(gem.FlexiblyIndexed)
+def _flops_indexed(
+    expr: gem.Indexed | gem.FlexiblyIndexed, count: _Count, active_indices: _ActiveIndices
+) -> int | float:
+    aggregate, = expr.children
+    if isinstance(aggregate, gem.ComponentTensor):
+        # The access supplies all the tensor indices and reads one entry.
+        return count(aggregate, active_indices.union(aggregate.multiindex))
+    return count(aggregate, active_indices) / numpy.prod(aggregate.shape, dtype=int)
 
 
-@flops.register(gem.IndexSum)
-def flops_indexsum(expr, temporaries):
+@_flops.register(gem.IndexSum)
+def _flops_indexsum(expr: gem.IndexSum, count: _Count, active_indices: _ActiveIndices) -> int:
     raise ValueError("Not expecting IndexSum")
 
 
-@flops.register(gem.Inverse)
-@flops.register(gem.Solve)
-def flops_dense_linear_algebra(expr, temporaries):
-    return node_cost(expr) + sum(expression_flops(child, temporaries)
-                                 for child in expr.children)
-
-
-@flops.register(gem.ComponentTensor)
-def flops_componenttensor(expr, temporaries):
+@_flops.register(gem.ComponentTensor)
+def _flops_componenttensor(expr: gem.ComponentTensor, count: _Count, active_indices: _ActiveIndices) -> int | float:
     child, = expr.children
-    return numpy.prod(expr.shape, dtype=int) * expression_flops(child, temporaries)
+    implicit = (index for index in expr.multiindex if index not in active_indices)
+    return iteration_count(implicit) * count(child, active_indices.union(expr.multiindex))
 
 
-def expression_flops(expression, temporaries, top=False):
-    """An approximation to flops required for each expression.
+def expression_flops(
+    expression: gem.Node, temporaries: Set[gem.Node], top: bool = False,
+    *, active_indices: _ActiveIndices = frozenset()
+) -> int | float:
+    """Estimate the operations required to evaluate a GEM expression.
 
-    :arg expression: GEM expression.
-    :arg temporaries: Expressions that are assigned to temporaries
-    :arg top: are we at the root?
-    :returns: flop count for the expression
+    Parameters
+    ----------
+    expression
+        The expression to evaluate.
+    temporaries
+        Expressions stored in temporaries.
+    top
+        Whether to evaluate the root expression even if it has a temporary.
+    active_indices
+        Indices fixed by enclosing loops. Charge implicit tensor axes at their
+        rectangular extents.
+
+    Returns
+    -------
+    int | float
+        The estimated operation count.
     """
-    if not top and expression in temporaries:
-        return 0
-    else:
-        return flops(expression, temporaries)
+    def count(expr: gem.Node, indices: _ActiveIndices) -> int | float:
+        if expr in temporaries:
+            return 0
+        return _flops(expr, count, indices)
+
+    if top:
+        return _flops(expression, count, active_indices)
+    return count(expression, active_indices)
