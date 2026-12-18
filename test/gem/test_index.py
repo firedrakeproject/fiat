@@ -75,6 +75,12 @@ def test_number_operand_takes_the_dtype_of_an_integer_node(build, dtype, expecte
     assert numpy.array_equal(result.arr, expected)
 
 
+def test_negation_of_an_untyped_node_uses_negative_one() -> None:
+    """Negating an untyped node multiplies it by floating-point negative one."""
+    x = gem.Variable("x", ())
+    assert -x == gem.Product(gem.Literal(-1.0), x)
+
+
 def test_literal_equality_compares_dtype():
     """Literals with equal entries and different dtypes are different nodes."""
     integers = gem.Literal(numpy.array([1, 2]), dtype=gem.uint_type)
