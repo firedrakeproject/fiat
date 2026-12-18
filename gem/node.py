@@ -104,7 +104,8 @@ class Node(object):
 
 
 def _make_traversal_children(node):
-    if isinstance(node, (gem.Indexed, gem.FlexiblyIndexed)):
+    # TODO: make multiindices into children too
+    if isinstance(node, gem.Indexed):
         # Include child nodes hidden in index expressions.
         return node.children + node.indirect_children
     else:

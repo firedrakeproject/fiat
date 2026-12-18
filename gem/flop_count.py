@@ -92,7 +92,6 @@ def flops_conditional(expr):
 
 
 @flops.register(gem.Indexed)
-@flops.register(gem.FlexiblyIndexed)
 def flops_indexed(expr):
     aggregate = sum(expression_flops(child)
                     for child in expr.children)

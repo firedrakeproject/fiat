@@ -162,31 +162,6 @@ def _to_str_indexed(node, ctx, prec):
     return result
 
 
-@_to_str.register(gem.FlexiblyIndexed)
-def _to_str_flexiblyindexed(node, ctx, prec):
-    child, = node.children
-    result = to_str(child, ctx)
-    dimensions = []
-    for offset, idxs in node.dim2idxs:
-        parts = []
-        if offset:
-            parts.append(str(offset))
-        for index, stride in idxs:
-            index_name = ctx.index(index)
-            assert stride
-            if stride == 1:
-                parts.append(index_name)
-            else:
-                parts.append(index_name + "*" + str(stride))
-        if parts:
-            dimensions.append(' + '.join(parts))
-        else:
-            dimensions.append('0')
-    if dimensions:
-        result += '[' + ','.join(dimensions) + ']'
-    return result
-
-
 @_to_str.register(gem.IndexSum)
 def _to_str_indexsum(node, ctx, prec):
     result = 'Sum_{' + ','.join(map(ctx.index, node.multiindex)) + '} ' + to_str(node.children[0], ctx, prec=2)

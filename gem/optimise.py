@@ -152,24 +152,6 @@ def replace_indices_indexed(node, self, subst):
             return Indexed(child, multiindex)
 
 
-@replace_indices.register(FlexiblyIndexed)
-def replace_indices_flexiblyindexed(node, self, subst):
-    dim2idxs = tuple(
-        (
-            offset if isinstance(offset, Integral) else _replace_indices_atomic(offset, self, subst),
-            tuple((_replace_indices_atomic(i, self, subst), s if isinstance(s, Integral) else self(s, subst)) for i, s in idxs)
-        )
-        for offset, idxs in node.dim2idxs
-    )
-
-    child, = node.children
-    assert not child.free_indices
-    if dim2idxs == node.dim2idxs:
-        return node
-    else:
-        return FlexiblyIndexed(child, dim2idxs)
-
-
 @replace_indices.register(IndexSum)
 def replace_indices_indexsum(node, self, subst):
     targets = set()

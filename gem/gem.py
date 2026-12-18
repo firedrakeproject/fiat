@@ -14,9 +14,10 @@ the Index objects in GEM, not on all the nodes that have those free
 indices.
 """
 
-from abc import ABCMeta
+import abc
+import numbers
 from itertools import chain, repeat
-from functools import partial, reduce
+from functools import cached_property, partial, reduce
 from operator import attrgetter
 from numbers import Integral, Number
 
@@ -31,29 +32,7 @@ from FIAT.orientation_utils import Orientation as FIATOrientation
 uint_type = numpy.dtype(numpy.uintc)
 
 
-class NodeMeta(type):
-    """Metaclass of GEM nodes.
-
-    When a GEM node is constructed, this metaclass automatically
-    collects its free indices if 'free_indices' has not been set yet.
-    """
-
-    def __call__(self, *args, **kwargs):
-        # Create and initialise object
-        obj = super(NodeMeta, self).__call__(*args, **kwargs)
-
-        # Set free_indices if not set already
-        if not hasattr(obj, 'free_indices'):
-            obj.free_indices = unique(chain.from_iterable(c.free_indices
-                                                          for c in obj.children))
-        # Set dtype if not set already.
-        if not hasattr(obj, 'dtype'):
-            obj.dtype = obj.inherit_dtype_from_children(obj.children)
-
-        return obj
-
-
-class Node(NodeBase, metaclass=NodeMeta):
+class Node(NodeBase):
     """Abstract GEM node class."""
 
     __slots__ = ('free_indices', 'dtype')
@@ -209,6 +188,22 @@ class Terminal(Node):
             raise AttributeError(f"Must set _dtype on terminal node, {type(self)}")
 
 
+class NonIndexTerminal(Terminal):
+
+    free_indices = ()
+    loop_indices = ()
+
+
+class NonTerminal(Node):
+    """A non-terminal node."""
+
+    __slots__ = ('children',)
+
+    @property
+    def dtype(self):
+        return self.inherit_dtype_from_children(self.children)
+
+
 class Scalar(Node):
     """Abstract class for scalar-valued GEM nodes."""
 
@@ -217,7 +212,7 @@ class Scalar(Node):
     shape = ()
 
 
-class Failure(Terminal):
+class Failure(NonIndexTerminal):
     """Abstract class for failure GEM nodes."""
 
     __slots__ = ('shape', 'exception')
@@ -229,7 +224,7 @@ class Failure(Terminal):
         self._dtype = None
 
 
-class Constant(Terminal):
+class Constant(NonIndexTerminal):
     """Abstract base class for constant types.
 
     Convention:
@@ -322,7 +317,7 @@ class Literal(Constant):
         return bool(self.value)
 
 
-class Tensor(Terminal):
+class Tensor(NonIndexTerminal):
     __slots__ = ('name', 'shape')
     __front__ = ('name', 'shape')
     __back__ = ('dtype',)
@@ -341,8 +336,19 @@ class Temporary(Tensor):
     """Symbolic tensor that only exists inside a kernel."""
 
 
-class Sum(Scalar):
-    __slots__ = ('children',)
+class Operator(NonTerminal):
+    """An operator."""
+
+    @cached_property
+    def free_indices(self):
+        return unique(chain.from_iterable(c.free_indices for c in self.children))
+
+    @cached_property
+    def loop_indices(self):
+        return unique(chain.from_iterable(c.loop_indices for c in self.children))
+
+
+class Sum(Scalar, Operator):
 
     def __new__(cls, *args):
         try:
@@ -367,8 +373,7 @@ class Sum(Scalar):
         return self
 
 
-class Product(Scalar):
-    __slots__ = ('children',)
+class Product(Scalar, Operator):
 
     def __new__(cls, *args):
         try:
@@ -396,8 +401,7 @@ class Product(Scalar):
         return self
 
 
-class Division(Scalar):
-    __slots__ = ('children',)
+class Division(Scalar, Operator):
 
     def __new__(cls, a, b):
         assert not a.shape
@@ -420,8 +424,7 @@ class Division(Scalar):
         return self
 
 
-class FloorDiv(Scalar):
-    __slots__ = ('children',)
+class FloorDiv(Scalar, Operator):
 
     def __new__(cls, a, b):
         assert not a.shape
@@ -443,8 +446,7 @@ class FloorDiv(Scalar):
         return self
 
 
-class Remainder(Scalar):
-    __slots__ = ('children',)
+class Remainder(Scalar, Operator):
 
     def __new__(cls, a, b):
         assert not a.shape
@@ -466,8 +468,7 @@ class Remainder(Scalar):
         return self
 
 
-class Power(Scalar):
-    __slots__ = ('children',)
+class Power(Scalar, Operator):
 
     def __new__(cls, base, exponent):
         assert not base.shape
@@ -489,8 +490,8 @@ class Power(Scalar):
         return self
 
 
-class MathFunction(Scalar):
-    __slots__ = ('name', 'children')
+class MathFunction(Scalar, Operator):
+    __slots__ = ('name',)
     __front__ = ('name',)
 
     def __new__(cls, name, *args):
@@ -508,8 +509,7 @@ class MathFunction(Scalar):
         return self
 
 
-class MinValue(Scalar):
-    __slots__ = ('children',)
+class MinValue(Scalar, Operator):
 
     def __init__(self, a, b):
         assert not a.shape
@@ -518,8 +518,7 @@ class MinValue(Scalar):
         self.children = a, b
 
 
-class MaxValue(Scalar):
-    __slots__ = ('children',)
+class MaxValue(Scalar, Operator):
 
     def __init__(self, a, b):
         assert not a.shape
@@ -528,8 +527,8 @@ class MaxValue(Scalar):
         self.children = a, b
 
 
-class Comparison(Scalar):
-    __slots__ = ('operator', 'children')
+class Comparison(Scalar, Operator):
+    __slots__ = ('operator',)
     __front__ = ('operator',)
 
     def __init__(self, op, a, b):
@@ -541,11 +540,13 @@ class Comparison(Scalar):
 
         self.operator = op
         self.children = a, b
-        self.dtype = None  # Do not inherit dtype from children.
+
+    @property
+    def dtype(self):
+        return None  # Do not inherit dtype from children.
 
 
-class LogicalNot(Scalar):
-    __slots__ = ('children',)
+class LogicalNot(Scalar, Operator):
 
     def __init__(self, expression):
         assert not expression.shape
@@ -553,8 +554,7 @@ class LogicalNot(Scalar):
         self.children = expression,
 
 
-class LogicalAnd(Scalar):
-    __slots__ = ('children',)
+class LogicalAnd(Scalar, Operator):
 
     def __init__(self, a, b):
         assert not a.shape
@@ -563,8 +563,7 @@ class LogicalAnd(Scalar):
         self.children = a, b
 
 
-class LogicalOr(Scalar):
-    __slots__ = ('children',)
+class LogicalOr(Scalar, Operator):
 
     def __init__(self, a, b):
         assert not a.shape
@@ -573,8 +572,7 @@ class LogicalOr(Scalar):
         self.children = a, b
 
 
-class Conditional(Scalar):
-    __slots__ = ('children',)
+class Conditional(Scalar, Operator):
 
     def __new__(cls, condition, then, else_):
         assert not condition.shape
@@ -591,29 +589,35 @@ class Conditional(Scalar):
         return self
 
 
-class IndexBase(metaclass=ABCMeta):
+class IndexBase(Scalar, Terminal):
     """Abstract base class for indices."""
-    pass
 
+    _dtype = uint_type
 
-IndexBase.register(int)
+    __slots__ = ('count',)
+    __back__ = ('count',)
+
+    # Not true object count, just for naming purposes
+    _count = 0
+
+    @property
+    def free_indices(self):
+        return (self,)
 
 
 class Index(IndexBase):
     """Free index"""
 
-    # Not true object count, just for naming purposes
-    _count = 0
-
-    __slots__ = ('name', 'extent', 'count')
+    __slots__ = ('name', 'extent')
+    __front__ = ('name', 'extent')
 
     def __init__(self, name=None, extent=None):
         if name is not None and not isinstance(name, str):
             raise TypeError("Index name must be a string")
 
         self.name = name
-        Index._count += 1
-        self.count = Index._count
+        IndexBase._count += 1
+        self.count = IndexBase._count
         self.extent = extent
 
     def set_extent(self, value):
@@ -639,12 +643,17 @@ class Index(IndexBase):
     def __setstate__(self, state):
         self.name, self.extent, self.count = state
 
+    @property
+    def loop_indices(self):
+        return (self,)
+
 
 class VariableIndex(IndexBase):
     """An index that is constant during a single execution of the
     kernel, but whose value is not known at compile time."""
 
     __slots__ = ('expression',)
+    __front__ = ('expression',)
 
     def __init__(self, expression):
         assert isinstance(expression, Node)
@@ -652,13 +661,15 @@ class VariableIndex(IndexBase):
         if expression.dtype != uint_type:
             raise ValueError(f"expression.dtype ({expression.dtype}) != uint_type ({uint_type})")
         self.expression = expression
+        IndexBase._count += 1
+        self.count = IndexBase._count
 
     def __eq__(self, other):
         if self is other:
             return True
         if type(self) is not type(other):
             return False
-        return self.expression == other.expression
+        return self.expression == other.expression and self.count == other.count
 
     def __ne__(self, other):
         return not self.__eq__(other)
@@ -675,9 +686,22 @@ class VariableIndex(IndexBase):
     def __reduce__(self):
         return type(self), (self.expression,)
 
+    @property
+    def extent(self):
+        # no idea about this
+        assert self.loop_indices
+        ex = 1
+        for i in self.loop_indices:
+            ex *= i.extent
+        return ex
 
-class Indexed(Scalar):
-    __slots__ = ('children', 'multiindex', 'indirect_children')
+    @property
+    def loop_indices(self):
+        return self.expression.loop_indices
+
+
+class Indexed(Scalar, NonTerminal):
+    __slots__ = ('multiindex', 'indirect_children')
     __back__ = ('multiindex',)
 
     def __new__(cls, aggregate, multiindex):
@@ -688,11 +712,9 @@ class Indexed(Scalar):
         # Set index extents from shape
         assert len(aggregate.shape) == len(multiindex)
         for index, extent in zip(multiindex, aggregate.shape):
-            assert isinstance(index, IndexBase)
+            assert isinstance(index, IndexBase | numbers.Integral)
             if isinstance(index, Index):
                 index.set_extent(extent)
-            elif isinstance(index, int) and not (0 <= index < extent):
-                raise IndexError("Invalid literal index")
 
         # Empty multiindex
         if not multiindex:
@@ -705,20 +727,20 @@ class Indexed(Scalar):
         # Simplify Indexed(ComponentTensor(Indexed(C, kk), jj), ii) -> Indexed(C, ll)
         # This pattern corresponds to an index replacement rule jj -> ii applied to
         # the innermost multiindex kk to produce ll.
-        if isinstance(aggregate, ComponentTensor):
-            B, = aggregate.children
-            jj = aggregate.multiindex
-            ii = multiindex
-            if isinstance(B, Indexed):
-                C, = B.children
-                kk = B.multiindex
-                ff = C.free_indices
-                if not any((j in ff) for j in jj):
-                    # Only replace indices that are not present in C
-                    rep = dict(zip(jj, ii))
-                    ll = tuple(rep.get(k, k) for k in kk)
-                    aggregate = C
-                    multiindex = ll
+        # if isinstance(aggregate, ComponentTensor):
+        #     B, = aggregate.children
+        #     jj = aggregate.multiindex
+        #     ii = multiindex
+        #     if isinstance(B, Indexed):
+        #         C, = B.children
+        #         kk = B.multiindex
+        #         ff = C.free_indices
+        #         if not any((j in ff) for j in jj):
+        #             # Only replace indices that are not present in C
+        #             rep = dict(zip(jj, ii))
+        #             ll = tuple(rep.get(k, k) for k in kk)
+        #             aggregate = C
+        #             multiindex = ll
 
         # All indices fixed
         if all(isinstance(i, Integral) for i in multiindex):
@@ -734,10 +756,10 @@ class Indexed(Scalar):
 
         new_indices = []
         for i in multiindex:
-            if isinstance(i, Index):
+            if isinstance(i, IndexBase):
                 new_indices.append(i)
-            elif isinstance(i, VariableIndex):
-                new_indices.extend(i.expression.free_indices)
+            # elif isinstance(i, VariableIndex):
+            #     new_indices.extend(i.expression.free_indices)
         self.free_indices = unique(aggregate.free_indices + tuple(new_indices))
 
         return self
@@ -758,107 +780,135 @@ class Indexed(Scalar):
         return tuple(free_indices)
 
 
-class FlexiblyIndexed(Scalar):
-    """Flexible indexing of :py:class:`Variable`s to implement views and
-    reshapes (splitting dimensions only)."""
+def FlexiblyIndexed(variable, dim2idxs):
+    """Construct a flexibly indexed node.
 
-    __slots__ = ('children', 'dim2idxs', 'indirect_children')
-    __back__ = ('dim2idxs',)
+    Parameters
+    ----------
+    variable : Node
+        `Node` that has a shape.
+    dim2idxs : tuple
+        Tuple of (offset, ((index, stride), (...), ...)) mapping indices,
+        where offset is {Node, int}, index is {Index, VariableIndex, int}, and
+        stride is {Node, int}.
 
-    def __init__(self, variable, dim2idxs):
-        """Construct a flexibly indexed node.
+    For example, if ``variable`` is rank two, and ``dim2idxs`` is
 
-        Parameters
-        ----------
-        variable : Node
-            `Node` that has a shape.
-        dim2idxs : tuple
-            Tuple of (offset, ((index, stride), (...), ...)) mapping indices,
-            where offset is {Node, int}, index is {Index, VariableIndex, int}, and
-            stride is {Node, int}.
+        ((1, ((i, 12), (j, 4), (k, 1))), (0, ()))
 
-        For example, if ``variable`` is rank two, and ``dim2idxs`` is
+    then this corresponds to the indexing:
 
-            ((1, ((i, 12), (j, 4), (k, 1))), (0, ()))
+        variable[1 + i*12 + j*4 + k][0]
 
-        then this corresponds to the indexing:
-
-            variable[1 + i*12 + j*4 + k][0]
-
-        """
-        assert variable.shape
-        assert len(variable.shape) == len(dim2idxs)
-        dim2idxs_ = []
-        free_indices = []
-        for dim, (offset, idxs) in zip(variable.shape, dim2idxs):
-            offset_ = offset
-            idxs_ = []
-            last = 0
-            if isinstance(offset, Node):
-                free_indices.extend(offset.free_indices)
-            for index, stride in idxs:
-                if isinstance(index, Index):
-                    assert index.extent is not None
-                    free_indices.append(index)
-                    idxs_.append((index, stride))
-                    last += (index.extent - 1) * stride
-                elif isinstance(index, VariableIndex):
-                    base_indices = index.expression.free_indices
-                    assert all(base_index.extent is not None for base_index in base_indices)
-                    free_indices.extend(base_indices)
-                    idxs_.append((index, stride))
-                    # last += (unknown_extent - 1) * stride
-                elif isinstance(index, int):
-                    if not isinstance(offset, Integral):
-                        raise NotImplementedError(f"Found non-Integral offset : {offset}")
-                    if isinstance(stride, Constant):
-                        offset_ += index * stride.value
-                    else:
-                        offset_ += index * stride
-                else:
-                    raise ValueError("Unexpected index type for flexible indexing")
-                if isinstance(stride, Node):
-                    free_indices.extend(stride.free_indices)
-            if dim is not None and isinstance(offset_ + last, Integral) and offset_ + last >= dim:
-                raise ValueError("Offset {0} and indices {1} exceed dimension {2}".format(offset, idxs, dim))
-            dim2idxs_.append((offset_, tuple(idxs_)))
-        self.children = (variable,)
-        self.dim2idxs = tuple(dim2idxs_)
-        self.free_indices = unique(free_indices)
-        indirect_children = []
-        for offset, idxs in self.dim2idxs:
-            if isinstance(offset, Node):
-                indirect_children.append(offset)
-            for idx, stride in idxs:
-                if isinstance(idx, VariableIndex):
-                    indirect_children.append(idx.expression)
-                if isinstance(stride, Node):
-                    indirect_children.append(stride)
-        self.indirect_children = tuple(indirect_children)
-
-    @property
-    def variable(self):
-        var, = self.children
-        return var
-
-    def index_ordering(self):
-        """Running indices in the order of indexing in this node."""
-        free_indices = []
-        for offset, idxs in self.dim2idxs:
-            if isinstance(offset, Node):
-                free_indices.extend(offset.free_indices)
-            for index, stride in idxs:
-                if isinstance(index, Index):
-                    free_indices.append(index)
-                elif isinstance(index, VariableIndex):
-                    free_indices.extend(index.expression.free_indices)
-                if isinstance(stride, Node):
-                    free_indices.extend(stride.free_indices)
-        return tuple(free_indices)
+    """
+    ii = []
+    for per_dim in dim2idxs:
+        off, idx_stride = per_dim
+        ii.append(VariableIndex(off + sum(idx*stride for idx, stride in idx_stride)))
+    return Indexed(variable, ii)
 
 
-class ComponentTensor(Node):
-    __slots__ = ('children', 'multiindex', 'shape')
+# class FlexiblyIndexed(Scalar):
+#     """Flexible indexing of :py:class:`Variable`s to implement views and
+#     reshapes (splitting dimensions only)."""
+#
+#     __slots__ = ('children', 'dim2idxs', 'indirect_children')
+#     __back__ = ('dim2idxs',)
+#
+#     def __init__(self, variable, dim2idxs):
+#         """Construct a flexibly indexed node.
+#
+#         Parameters
+#         ----------
+#         variable : Node
+#             `Node` that has a shape.
+#         dim2idxs : tuple
+#             Tuple of (offset, ((index, stride), (...), ...)) mapping indices,
+#             where offset is {Node, int}, index is {Index, VariableIndex, int}, and
+#             stride is {Node, int}.
+#
+#         For example, if ``variable`` is rank two, and ``dim2idxs`` is
+#
+#             ((1, ((i, 12), (j, 4), (k, 1))), (0, ()))
+#
+#         then this corresponds to the indexing:
+#
+#             variable[1 + i*12 + j*4 + k][0]
+#
+#         """
+#         assert variable.shape
+#         assert len(variable.shape) == len(dim2idxs)
+#         dim2idxs_ = []
+#         free_indices = []
+#         for dim, (offset, idxs) in zip(variable.shape, dim2idxs):
+#             offset_ = offset
+#             idxs_ = []
+#             last = 0
+#             if isinstance(offset, Node):
+#                 free_indices.extend(offset.free_indices)
+#             for index, stride in idxs:
+#                 if isinstance(index, Index):
+#                     assert index.extent is not None
+#                     free_indices.append(index)
+#                     idxs_.append((index, stride))
+#                     last += (index.extent - 1) * stride
+#                 elif isinstance(index, VariableIndex):
+#                     base_indices = index.expression.free_indices
+#                     assert all(base_index.extent is not None for base_index in base_indices)
+#                     free_indices.extend(base_indices)
+#                     idxs_.append((index, stride))
+#                     # last += (unknown_extent - 1) * stride
+#                 elif isinstance(index, int):
+#                     if not isinstance(offset, Integral):
+#                         raise NotImplementedError(f"Found non-Integral offset : {offset}")
+#                     if isinstance(stride, Constant):
+#                         offset_ += index * stride.value
+#                     else:
+#                         offset_ += index * stride
+#                 else:
+#                     raise ValueError("Unexpected index type for flexible indexing")
+#                 if isinstance(stride, Node):
+#                     free_indices.extend(stride.free_indices)
+#             if dim is not None and isinstance(offset_ + last, Integral) and offset_ + last >= dim:
+#                 raise ValueError("Offset {0} and indices {1} exceed dimension {2}".format(offset, idxs, dim))
+#             dim2idxs_.append((offset_, tuple(idxs_)))
+#         self.children = (variable,)
+#         self.dim2idxs = tuple(dim2idxs_)
+#         self.free_indices = unique(free_indices)
+#         indirect_children = []
+#         for offset, idxs in self.dim2idxs:
+#             if isinstance(offset, Node):
+#                 indirect_children.append(offset)
+#             for idx, stride in idxs:
+#                 if isinstance(idx, VariableIndex):
+#                     indirect_children.append(idx.expression)
+#                 if isinstance(stride, Node):
+#                     indirect_children.append(stride)
+#         self.indirect_children = tuple(indirect_children)
+#
+#     @property
+#     def variable(self):
+#         var, = self.children
+#         return var
+#
+#     def index_ordering(self):
+#         """Running indices in the order of indexing in this node."""
+#         free_indices = []
+#         for offset, idxs in self.dim2idxs:
+#             if isinstance(offset, Node):
+#                 free_indices.extend(offset.free_indices)
+#             for index, stride in idxs:
+#                 if isinstance(index, Index):
+#                     free_indices.append(index)
+#                 elif isinstance(index, VariableIndex):
+#                     free_indices.extend(index.expression.free_indices)
+#                 if isinstance(stride, Node):
+#                     free_indices.extend(stride.free_indices)
+#         return tuple(free_indices)
+
+
+class ComponentTensor(NonTerminal):
+    __slots__ = ('multiindex', 'shape')
     __back__ = ('multiindex',)
 
     def __new__(cls, expression, multiindex):
@@ -890,7 +940,7 @@ class ComponentTensor(Node):
         self.shape = shape
 
         # Collect free indices
-        assert set(multiindex) <= set(expression.free_indices)
+        # assert set(multiindex) <= set(expression.free_indices)  # loop_indices?
         self.free_indices = unique(set(expression.free_indices) - set(multiindex))
 
         return self
@@ -901,8 +951,8 @@ class ComponentTensor(Node):
         return expr
 
 
-class IndexSum(Scalar):
-    __slots__ = ('children', 'multiindex')
+class IndexSum(Scalar, NonTerminal):
+    __slots__ = ('multiindex')
     __back__ = ('multiindex',)
 
     def __new__(cls, summand, multiindex):
@@ -946,7 +996,7 @@ class IndexSum(Scalar):
         return s
 
 
-class ListTensor(Node):
+class ListTensor(NonTerminal):
     __slots__ = ('array',)
 
     def __new__(cls, array):
@@ -1035,15 +1085,13 @@ class ListTensor(Node):
         return hash((type(self), self.shape, self.children))
 
 
-class Concatenate(Node):
+class Concatenate(NonTerminal):
     """Flattens and concatenates GEM expressions by shape.
 
     Similar to what UFL MixedElement does to value shape.  For
     example, if children have shapes (2, 2), (), and (3,) then the
     concatenated expression has shape (8,).
     """
-    __slots__ = ('children',)
-
     def __new__(cls, *children):
         dtype = Node.inherit_dtype_from_children(children)
         if all(isinstance(child, Zero) for child in children):
@@ -1059,7 +1107,7 @@ class Concatenate(Node):
         return (int(sum(numpy.prod(child.shape, dtype=int) for child in self.children)),)
 
 
-class Delta(Scalar, Terminal):
+class Delta(Scalar, NonIndexTerminal):
     __slots__ = ('i', 'j')
     __front__ = ('i', 'j')
     __back__ = ('dtype',)
@@ -1092,9 +1140,9 @@ class Delta(Scalar, Terminal):
         return Delta(*args, dtype=self.dtype)
 
 
-class Inverse(Node):
+class Inverse(Operator):
     """The inverse of a square matrix."""
-    __slots__ = ('children', 'shape')
+    __slots__ = ('shape',)
 
     def __new__(cls, tensor):
         assert len(tensor.shape) == 2
@@ -1117,12 +1165,12 @@ class Inverse(Node):
         return ten
 
 
-class Solve(Node):
+class Solve(Operator):
     """Solution of a square matrix equation with (potentially) multiple right hand sides.
 
     Represents the X obtained by solving AX = B.
     """
-    __slots__ = ('children', 'shape')
+    __slots__ = ('shape',)
 
     def __init__(self, A, B):
         # Shape requirements
@@ -1233,15 +1281,10 @@ def decompose_variable_view(expression):
         variable = expression
         indexes = tuple(Index(extent=extent) for extent in expression.shape)
         dim2idxs = tuple((0, ((index, 1),)) for index in indexes)
-    elif (isinstance(expression, ComponentTensor) and
-          not isinstance(expression.children[0], FlexiblyIndexed)):
+    elif isinstance(expression, ComponentTensor):
         variable = expression
         indexes = expression.multiindex
         dim2idxs = tuple((0, ((index, 1),)) for index in indexes)
-    elif isinstance(expression, ComponentTensor) and isinstance(expression.children[0], FlexiblyIndexed):
-        variable = expression.children[0].children[0]
-        indexes = expression.multiindex
-        dim2idxs = expression.children[0].dim2idxs
     else:
         raise ValueError("Cannot handle {} objects.".format(type(expression).__name__))
 

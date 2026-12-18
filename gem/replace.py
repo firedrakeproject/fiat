@@ -94,20 +94,6 @@ def _(indexed: gem.Indexed, self, /) -> gem.Indexed:
 
 
 @_replace.register
-def _(indexed: gem.FlexiblyIndexed, self, /) -> gem.FlexiblyIndexed:
-    new_var = self(indexed.variable)
-    new_dim2idxs = []
-    for per_axis in indexed.dim2idxs:
-        new_per_axis = [per_axis[0]]  # first entry is an offset
-        for entries in per_axis[1:]:
-            new_per_axis.append(
-                tuple((self(idx), self(stride)) for idx, stride in entries)
-            )
-        new_dim2idxs.append(tuple(new_per_axis))
-    return type(indexed)(new_var, new_dim2idxs)
-
-
-@_replace.register
 def _(indexsum: gem.IndexSum, self, /) -> gem.IndexSum:
     return type(indexsum)(
         self(indexsum.summand),
