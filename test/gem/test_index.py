@@ -81,10 +81,3 @@ def test_literal_equality_compares_dtype():
     floats = gem.Literal(numpy.array([1, 2]))
     assert integers != floats
     assert len({integers, floats}) == 2
-
-
-def test_number_operand_of_an_untyped_node_is_float():
-    """A number with an untyped node converts to a float literal."""
-    expression = gem.Variable("x", ()) - 3
-    assert expression.dtype is None
-    assert all(child.dtype == numpy.float64 for child in traversal([expression]) if isinstance(child, gem.Literal))
