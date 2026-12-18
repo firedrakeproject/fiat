@@ -181,6 +181,12 @@
             <span class="k">if</span> <span class="n">replace_indices</span><span class="p">:</span>
                 <span class="n">expr</span><span class="p">,</span> <span class="o">=</span> <span class="n">gem</span><span class="o">.</span><span class="n">optimise</span><span class="o">.</span><span class="n">remove_componenttensors</span><span class="p">((</span><span class="n">expr</span><span class="p">,),</span> <span class="n">subst</span><span class="o">=</span><span class="n">replace_indices</span><span class="p">)</span>
             <span class="n">result</span><span class="p">[</span><span class="n">alpha</span><span class="p">]</span> <span class="o">=</span> <span class="n">expr</span>
+
+        <span class="c1"># A pointwise basis at its own nodes is the identity.</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">has_pointwise_dual_basis</span> <span class="ow">and</span> <span class="n">ps</span><span class="o">.</span><span class="n">points</span> <span class="ow">is</span> <span class="bp">self</span><span class="o">.</span><span class="n">_dual_basis</span><span class="p">[</span><span class="mi">1</span><span class="p">]:</span>
+            <span class="n">q</span><span class="p">,</span> <span class="o">=</span> <span class="n">ps</span><span class="o">.</span><span class="n">indices</span>
+            <span class="n">r</span><span class="p">,</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_indices</span><span class="p">()</span>
+            <span class="n">result</span><span class="p">[(</span><span class="mi">0</span><span class="p">,)</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">cell</span><span class="o">.</span><span class="n">get_spatial_dimension</span><span class="p">()]</span> <span class="o">=</span> <span class="n">gem</span><span class="o">.</span><span class="n">ComponentTensor</span><span class="p">(</span><span class="n">gem</span><span class="o">.</span><span class="n">Delta</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">r</span><span class="p">),</span> <span class="p">(</span><span class="n">r</span><span class="p">,))</span>
         <span class="k">return</span> <span class="n">result</span></div>
 
 
