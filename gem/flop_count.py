@@ -18,7 +18,7 @@ def flops(expr, temporaries):
 
 @flops.register(gem.Failure)
 def flops_failure(expr, temporaries):
-    raise ValueError("Not expecting a Failure node")
+    raise TypeError("Not expecting a Failure node")
 
 
 @flops.register(gem.Tensor)
@@ -102,7 +102,7 @@ def flops_indexed(expr, temporaries):
 
 @flops.register(gem.IndexSum)
 def flops_indexsum(expr, temporaries):
-    raise ValueError("Not expecting IndexSum")
+    raise TypeError("Not expecting IndexSum")
 
 
 @flops.register(gem.Inverse)

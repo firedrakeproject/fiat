@@ -424,7 +424,7 @@ class Division(Scalar):
             return a
 
         if isinstance(a, Constant) and isinstance(b, Constant):
-            return Literal(a.value / b.value, dtype=Node.inherit_dtype_from_children((a, b)))
+            return Literal(a.value / b.value)
 
         self = super(Division, cls).__new__(cls)
         self.children = a, b
