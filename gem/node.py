@@ -285,3 +285,31 @@ def reuse_if_untouched_arg(node, self, arg):
         return node
     else:
         return node.reconstruct(*new_children)
+
+
+def _replace_node(node, self):
+    """Replace subexpressions using a given mapping.
+
+    :param node: root of expression
+    :param self: function for recursive calls
+    """
+    if self.cut(node):
+        return node
+    try:
+        return self.mapping[node]
+    except KeyError:
+        return reuse_if_untouched(node, self)
+
+
+def replace_node(expression, mapping, cut=None):
+    """Replace subexpressions using a given mapping.
+
+    :param expression: a GEM expression
+    :param mapping: a :py:class:`dict` containing the substitutions
+    :param cut: cutting predicate; if returns true, it is assumed that
+                no replacements would take place in the subexpression.
+    """
+    mapper = Memoizer(_replace_node)
+    mapper.mapping = mapping
+    mapper.cut = cut or (lambda node: False)
+    return mapper(expression)

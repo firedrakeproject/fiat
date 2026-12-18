@@ -55,7 +55,7 @@ from itertools import chain
 
 import numpy
 
-from gem.node import Memoizer, reuse_if_untouched, traversal
+from gem.node import Memoizer, replace_node, reuse_if_untouched, traversal
 from gem.gem import (ComponentTensor, Concatenate, FlexiblyIndexed,
                      Index, IndexSum, Indexed, Literal, MathFunction, Node,
                      Product, Variable, partial_indexed, reshape, view)
@@ -189,35 +189,6 @@ def split_variable(variable_ref, index, multiindices):
                           multiindex + other_indices)
         sub_ref, = remove_componenttensors((sub_ref,))
         yield sub_ref
-
-
-def _replace_node(node, self):
-    """Replace subexpressions using a given mapping.
-
-    :param node: root of expression
-    :param self: function for recursive calls
-    """
-    assert isinstance(node, Node)
-    if self.cut(node):
-        return node
-    try:
-        return self.mapping[node]
-    except KeyError:
-        return reuse_if_untouched(node, self)
-
-
-def replace_node(expression, mapping, cut=None):
-    """Replace subexpressions using a given mapping.
-
-    :param expression: a GEM expression
-    :param mapping: a :py:class:`dict` containing the substitutions
-    :param cut: cutting predicate; if returns true, it is assumed that
-                no replacements would take place in the subexpression.
-    """
-    mapper = Memoizer(_replace_node)
-    mapper.mapping = mapping
-    mapper.cut = cut or (lambda node: False)
-    return mapper(expression)
 
 
 def split_group(cache: dict, concat_group: list[Node]) -> tuple[Index, tuple, list[dict]]:
