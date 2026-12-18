@@ -3,7 +3,6 @@ import pytest
 
 import gem
 from gem.gem import unique
-from gem.node import traversal
 from gem.interpreter import evaluate
 
 
