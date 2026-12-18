@@ -2,10 +2,13 @@ import abc
 import hashlib
 from functools import cached_property
 from itertools import chain, product
+from math import prod
 
 import numpy
 
+from FIAT.macro import bary_to_xy
 from FIAT.precision import calibrate_tolerance
+from finat.physically_mapped import literal_array, sparse_vecmat
 
 import gem
 from gem.utils import safe_repr
@@ -212,23 +215,38 @@ class KMVPointSet(PointSet):
         super().__init__(points)
 
 
-class TensorPointSet(AbstractPointSet):
+class _ProductPointSet(AbstractPointSet):
+    """Point sets with one independent group of indices per factor."""
 
     def __init__(self, factors):
         self.factors = tuple(factors)
+        # Each factor contributes the GEM indices of its points.  A factor
+        # that occurs twice would make both occurrences share one index.
+        if len(set(self.indices)) < len(self.indices):
+            raise ValueError("Factors of a product point set must not share point indices: "
+                             "pass a separate point set for each factor")
 
     def __repr__(self):
         return f"{type(self).__name__}({self.factors!r})"
+
+    @cached_property
+    def indices(self):
+        return tuple(chain.from_iterable(ps.indices for ps in self.factors))
+
+    def almost_equal(self, other, tolerance=None):
+        """Approximate numerical equality of point sets."""
+        return (type(self) is type(other) and len(self.factors) == len(other.factors)
+                and all(s.almost_equal(o, tolerance=tolerance)
+                        for s, o in zip(self.factors, other.factors)))
+
+
+class TensorPointSet(_ProductPointSet):
 
     @cached_property
     def points(self):
         return numpy.array([list(chain(*pt_tuple))
                             for pt_tuple in product(*[ps.points
                                                       for ps in self.factors])])
-
-    @cached_property
-    def indices(self):
-        return tuple(chain(*[ps.indices for ps in self.factors]))
 
     @cached_property
     def expression(self):
@@ -238,12 +256,75 @@ class TensorPointSet(AbstractPointSet):
                 result.append(gem.Indexed(point_set.expression, (i,)))
         return gem.ListTensor(result)
 
+
+def _barycentric_coordinates(eta):
+    """Return the barycentric coordinates of the collapsed point."""
+    return tuple(t * prod(1 - u for u in eta[k:]) for k, t in enumerate((1, *eta)))
+
+
+class CollapsedTensorProductPointSet(_ProductPointSet):
+    r"""A tensor product of points on the interval mapped to the simplex by collapsed coordinates.
+
+    The factors are one-dimensional point sets on the ``[0, 1]`` reference
+    interval.  Map their tensor product to the simplex with vertices
+    :math:`v_0, \ldots, v_d` by
+
+    .. math:: x = \sum_{i=0}^d \lambda_i v_i, \qquad
+              \lambda_0 = \prod_u (1 - \eta_u), \qquad
+              \lambda_{t+1} = \eta_t \prod_{u>t}(1 - \eta_u).
+
+    Unlike a :class:`TensorPointSet`, the factors do not give the Cartesian
+    coordinates of the points.
+
+    Parameters
+    ----------
+    factors : tuple of AbstractPointSet
+        One-dimensional point sets of collapsed coordinates, one per
+        spatial dimension of the simplex.
+    ref_el : FIAT.reference_element.Simplex, optional
+        Target simplex. Defaults to the unit simplex.
+
+    Raises
+    ------
+    ValueError
+        If the factors do not give one interval per dimension of the simplex.
+    """
+
+    def __init__(self, factors, ref_el=None):
+        super().__init__(factors)
+        if not self.factors:
+            raise ValueError("Collapsed point sets need at least one factor")
+        if any(ps.dimension != 1 for ps in self.factors):
+            raise ValueError("Collapsed point sets need one-dimensional factors")
+        if ref_el is None:
+            self.vertices = numpy.eye(self.dimension + 1)[:, 1:]
+        elif ref_el.is_simplex() and ref_el.get_spatial_dimension() == self.dimension:
+            self.vertices = numpy.asarray(ref_el.vertices)
+        else:
+            raise ValueError("Expected one collapsed coordinate per dimension of a simplex")
+
+    def __repr__(self):
+        return f"{type(self).__name__}({self.factors!r}, {safe_repr(self.vertices)})"
+
     def almost_equal(self, other, tolerance=None):
-        """Approximate numerical equality of point sets"""
-        return type(self) is type(other) and \
-            len(self.factors) == len(other.factors) and \
-            all(s.almost_equal(o, tolerance=tolerance)
-                for s, o in zip(self.factors, other.factors))
+        return (super().almost_equal(other, tolerance=tolerance)
+                and numpy.array_equal(self.vertices, other.vertices))
+
+    @property
+    def dimension(self):
+        return len(self.factors)
+
+    @cached_property
+    def points(self):
+        eta = [ps.points.ravel() for ps in self.factors]
+        grids = numpy.meshgrid(*eta, indexing="ij")
+        bary = numpy.stack(_barycentric_coordinates(grids), axis=-1)
+        return bary_to_xy(self.vertices, bary.reshape(-1, self.dimension + 1))
+
+    @cached_property
+    def expression(self):
+        eta = [gem.Indexed(ps.expression, (0,)) for ps in self.factors]
+        return gem.ListTensor(sparse_vecmat(_barycentric_coordinates(eta), literal_array(self.vertices)))
 
 
 class UnionPointSet(PointSet):
