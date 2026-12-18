@@ -5,6 +5,7 @@ import gem
 from gem.gem import unique
 from gem.node import traversal
 from gem.interpreter import evaluate
+from gem.pprint import Context, to_str
 
 
 def test_unique_sorts_by_creation_order():
@@ -122,3 +123,12 @@ def test_index_ordering_follows_indirect_lookup():
     flexibly_indexed = gem.FlexiblyIndexed(
         gem.Variable('B', (20,)), ((0, ((lookup, 4), (j, 1))),))
     assert flexibly_indexed.index_ordering() == (r, k, j)
+
+
+def test_print_indirect_index_with_stride():
+    i = gem.Index(name="i", extent=3)
+    rows = gem.Variable("rows", (3,), dtype=gem.uint_type)
+    row = gem.VariableIndex(rows[i])
+    A = gem.Variable("A", (6,))
+    entry = gem.FlexiblyIndexed(A, ((1, ((row, 2),)),))
+    assert to_str(entry, Context()) == "A[1 + rows[i]*2]"

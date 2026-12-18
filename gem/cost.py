@@ -1,20 +1,18 @@
 """Cost models for GEM expressions.
 
-`node_cost` is the single home for the per-node cost constants.  Two
-counters weigh them differently: `gem.flop_count` measures the cost of expression
-evaluation for the scheduler, while `estimate_cost` scores a GEM DAG over each node's own free indices, before any schedule
-exists.  Only the weighting differs, so the constants and the special cases
-live here.
+Both the scheduler and the factorisation pass use `node_cost` for a
+single scalar operation. The scheduler counts executions in a loop nest.
+Before scheduling, `estimate_cost` counts each distinct subexpression
+once over the domain of its free indices.
 """
 
 import math
 from functools import singledispatch
 
-import numpy
-
 from gem.gem import (Comparison, ComponentTensor, Division, IndexSum, Inverse, Literal,
                      MathFunction, MaxValue, MinValue, Power, Product,
                      Solve, Sum)
+from gem.jagged import index_components, jagged_lattice, simplex_size
 from gem.node import traversal
 
 
@@ -81,11 +79,30 @@ def iteration_count(indices):
     :arg indices: indices an operation depends on
     :returns: the number of executions of the operation
     """
-    return int(numpy.prod([index.extent for index in indices], dtype=int))
+    return math.prod(index.extent for index in indices)
+
+
+def domain_size(indices):
+    """Count the points of an iteration space, honouring jagged bounds.
+
+    A :class:`~gem.gem.JaggedIndex` whose parents are among ``indices``
+    runs over a simplex lattice rather than its rectangular box.
+
+    :arg indices: indices an operation depends on
+    :returns: the number of executions of the operation
+    """
+    indices = tuple(dict.fromkeys(indices))
+    if not any(index.parents for index in indices):
+        return iteration_count(indices)
+    total = 1
+    for group in index_components(indices):
+        size = simplex_size(group)
+        total *= len(jagged_lattice(group)) if size is None else size
+    return total
 
 
 def index_space_literal(indices):
-    """The cardinality of a rectangular index space, as a scalar.
+    """The cardinality of the iteration domain, as a scalar.
 
     The empty product is one, so contracting it counts the tuples in the
     index space.
@@ -93,7 +110,7 @@ def index_space_literal(indices):
     :arg indices: indices spanning the space
     :returns: the number of points, as a floating point literal
     """
-    return Literal(float(iteration_count(indices)))
+    return Literal(float(domain_size(indices)))
 
 
 def operation_count(node):
@@ -105,11 +122,11 @@ def operation_count(node):
     if isinstance(node, IndexSum):
         # One accumulation per point of the body's domain.
         body, = node.children
-        return iteration_count(body.free_indices)
+        return domain_size(body.free_indices)
     if isinstance(node, (Inverse, Solve)):
         # A shaped node carries its own domain in its shape.
         return node_cost(node)
-    return node_cost(node) * iteration_count(node.free_indices)
+    return node_cost(node) * domain_size(node.free_indices)
 
 
 def has_arithmetic(expressions):
@@ -139,8 +156,9 @@ def estimate_cost(expressions):
               storage.
     """
     nodes = tuple(traversal(tuple(expressions)))
-    sizes = [iteration_count(node.free_indices) * math.prod(node.shape)
-             for node in nodes if isinstance(node, (IndexSum, ComponentTensor))]
+    sizes = [domain_size(node.free_indices) for node in nodes if isinstance(node, IndexSum)]
+    sizes.extend(domain_size(node.free_indices) * domain_size(node.multiindex)
+                 for node in nodes if isinstance(node, ComponentTensor))
     return (sum(map(operation_count, nodes)),
             sum(sizes),
             max(sizes, default=0),

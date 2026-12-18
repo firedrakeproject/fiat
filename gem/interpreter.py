@@ -8,6 +8,7 @@ from functools import singledispatch
 import itertools
 
 from gem import gem, node
+from gem.jagged import jagged_layout, lattice_mask
 from gem.optimise import replace_delta
 
 __all__ = ("evaluate", )
@@ -303,7 +304,9 @@ def _evaluate_indexsum(e, self):
     val = self(e.children[0])
     idx = tuple(map(val.fids.index, e.multiindex))
     rfids = tuple(fi for fi in val.fids if fi not in e.multiindex)
-    return Result(val.arr.sum(axis=idx), rfids)
+    # Restrict broadcast terms to the same bounds as the generated loops.
+    where = lattice_mask(jagged_layout(val.fids)) if any(i.parents for i in val.fids) else True
+    return Result(val.arr.sum(axis=idx, where=where), rfids)
 
 
 @_evaluate.register(gem.ListTensor)

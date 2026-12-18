@@ -1,8 +1,9 @@
 import collections
 import functools
 import numbers
+from collections.abc import Hashable, Iterable, Sequence
 from functools import cached_property  # noqa: F401
-from typing import Any
+from typing import Any, TypeVar
 
 import numpy as np
 
@@ -21,6 +22,38 @@ def groupby(iterable, key=None):
     for elem in iterable:
         groups.setdefault(key(elem), []).append(elem)
     return groups.items()
+
+
+_T = TypeVar("_T", bound=Hashable)
+
+
+def connected_components(vertices: Iterable[_T], edges: Iterable[Sequence[_T]]) -> tuple[tuple[_T, ...], ...]:
+    """Partition vertices into connected components in input order.
+
+    Parameters
+    ----------
+    vertices
+        Vertices of the graph.
+    edges
+        Groups of vertices to join. A group may have any size.
+
+    Returns
+    -------
+    tuple of tuple
+        Each component in vertex order, ordered by its first vertex.
+    """
+    parent = {v: v for v in vertices}
+
+    def root(v: _T) -> _T:
+        while parent[v] != v:
+            parent[v] = parent[parent[v]]
+            v = parent[v]
+        return v
+
+    for edge in edges:
+        for other in edge[1:]:
+            parent[root(other)] = root(edge[0])
+    return tuple(tuple(group) for _, group in groupby(parent, root))
 
 
 @functools.singledispatch
