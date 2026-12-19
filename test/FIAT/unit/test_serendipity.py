@@ -1,6 +1,7 @@
 from FIAT.reference_element import (
-    UFCQuadrilateral, UFCInterval, TensorProductCell)
-from FIAT import Serendipity
+    UFCQuadrilateral, UFCHexahedron, UFCInterval, TensorProductCell)
+from FIAT import Serendipity, TrimmedSerendipityEdge
+import pytest
 import numpy as np
 import sympy
 
@@ -44,3 +45,18 @@ def test_dual_tensor_versus_ufc():
     # hence form exactly the same nodes.
     for i in range(S0.space_dimension()):
         assert S0.dual.nodes[i].pt_dict == S1.dual.nodes[i].pt_dict
+
+
+def test_trimmed_serendipity_edge_basis_is_independent():
+    element = TrimmedSerendipityEdge(UFCHexahedron(), 3)
+    n = element.space_dimension()
+    points = np.random.default_rng(0).random((n, 3))
+    values = element.tabulate(0, points)[0, 0, 0]
+    assert np.linalg.matrix_rank(values.reshape(n, -1)) == n
+
+
+@pytest.mark.parametrize("degree", [4, 5, 6])
+def test_trimmed_serendipity_edge_entity_dofs(degree):
+    element = TrimmedSerendipityEdge(UFCHexahedron(), degree)
+    dofs = [i for entities in element.entity_dofs().values() for ids in entities.values() for i in ids]
+    assert sorted(dofs) == list(range(element.space_dimension()))

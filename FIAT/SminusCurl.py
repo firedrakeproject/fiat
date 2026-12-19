@@ -25,8 +25,8 @@ def choose_ijk_total(degree):
     return top // (2 * bottom)
 
 
-class TrimmedSerendipityCurl(FiniteElement):
-    def __init__(self, ref_el, degree):
+class TrimmedSerendipity(FiniteElement):
+    def __init__(self, ref_el, degree, mapping):
         if degree < 1:
             raise Exception("Trimmed serendipity elements only valid for k >= 1")
 
@@ -83,8 +83,7 @@ class TrimmedSerendipityCurl(FiniteElement):
 
             if (degree >= 2):
                 entity_ids[2][0] = list(range(cur, cur + 2*triangular_number(degree - 2) + degree))
-
-            cur += 2*triangular_number(degree - 2) + degree
+                cur += len(entity_ids[2][0])
 
         self.flat_el = flat_el
         nodes = [None] * cur
@@ -94,7 +93,7 @@ class TrimmedSerendipityCurl(FiniteElement):
                          dual=dual,
                          order=degree,
                          formdegree=formdegree,
-                         mapping="covariant piola")
+                         mapping=mapping)
 
     def degree(self):
         return self.get_order()
@@ -193,6 +192,11 @@ class TrimmedSerendipityCurl(FiniteElement):
 
         basis = {(0,) * dim: Array(Sminus_list)}
         return basis
+
+
+class TrimmedSerendipityCurl(TrimmedSerendipity):
+    def __init__(self, ref_el, degree):
+        super().__init__(ref_el, degree, mapping="covariant piola")
 
 
 def e_lambda_1_3d(deg, dx, dy, dz, x_mid, y_mid, z_mid):
