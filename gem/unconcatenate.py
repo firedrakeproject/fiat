@@ -50,6 +50,8 @@ and apply "matrix-vector multifunction" for each pair after
 unconcatenation, and then add up the results.
 """
 
+import numbers
+from collections.abc import Callable, Mapping
 from functools import singledispatch
 from itertools import chain
 
@@ -57,8 +59,8 @@ import numpy
 
 from gem.node import Memoizer, reuse_if_untouched, traversal
 from gem.gem import (ComponentTensor, Concatenate, FlexiblyIndexed,
-                     Index, IndexSum, Indexed, Literal, MathFunction, Node,
-                     Product, Variable, partial_indexed, reshape, view)
+                     Index, VariableIndex, IndexSum, Indexed, Literal, MathFunction, Node,
+                     Product, Variable, Terminal, partial_indexed, reshape, view)
 from gem.optimise import (make_rename_map, make_renamer,
                           remove_componenttensors)
 from gem.interpreter import evaluate
@@ -191,6 +193,64 @@ def split_variable(variable_ref, index, multiindices):
         yield sub_ref
 
 
+@singledispatch
+def _replace(obj, self, /):
+    raise TypeError(f"Do not know what to do with {type(obj).__name__}")
+
+
+_replace.register(Node)(reuse_if_untouched)
+
+
+@_replace.register(numbers.Number)
+@_replace.register(Terminal)
+@_replace.register(Index)
+def _(obj, self, /):
+    return obj
+
+
+@_replace.register
+def _(vi: VariableIndex, self, /) -> VariableIndex:
+    return type(vi)(self(vi.expression))
+
+
+@_replace.register
+def _(ct: ComponentTensor, self, /) -> ComponentTensor:
+    return type(ct)(
+        self(ct.expression),
+        tuple(self(i) for i in ct.multiindex),
+    )
+
+
+@_replace.register
+def _(indexed: Indexed, self, /) -> Indexed:
+    return type(indexed)(
+        self(indexed.aggregate),
+        tuple(self(i) for i in indexed.multiindex),
+    )
+
+
+@_replace.register
+def _(indexed: FlexiblyIndexed, self, /) -> FlexiblyIndexed:
+    new_var = self(indexed.variable)
+    new_dim2idxs = []
+    for per_axis in indexed.dim2idxs:
+        new_per_axis = [per_axis[0]]  # first entry is an offset
+        for entries in per_axis[1:]:
+            new_per_axis.append(
+                tuple((self(idx), self(stride)) for idx, stride in entries)
+            )
+        new_dim2idxs.append(tuple(new_per_axis))
+    return type(indexed)(new_var, new_dim2idxs)
+
+
+@_replace.register
+def _(indexsum: IndexSum, self, /) -> IndexSum:
+    return type(indexsum)(
+        self(indexsum.summand),
+        tuple(self(i) for i in indexsum.multiindex),
+    )
+
+
 def _replace_node(node, self):
     """Replace subexpressions using a given mapping.
 
@@ -201,23 +261,60 @@ def _replace_node(node, self):
     if self.cut(node):
         return node
     try:
-        return self.mapping[node]
+        replaced = self.mapping[node]
     except KeyError:
         return reuse_if_untouched(node, self)
+    else:
+        self.used.add(node)
+        return replaced
 
 
-def replace_node(expression, mapping, cut=None):
+def replace_node(
+    expression: Node,
+    mapping: Mapping[Node, Node],
+    cut: Callable[[Node], bool] | None = None,
+    return_used: bool = False,
+) -> Node:
     """Replace subexpressions using a given mapping.
 
-    :param expression: a GEM expression
-    :param mapping: a :py:class:`dict` containing the substitutions
-    :param cut: cutting predicate; if returns true, it is assumed that
-                no replacements would take place in the subexpression.
+    Parameters
+    ----------
+    expression : gem.gem.Node
+        A GEM expression.
+    mapping : Mapping[gem.gem.Node, gem.gem.Node]
+        A mapping containing the substitutions.
+    cut : Callable[[gem.gem.Node], bool] | None
+        Cutting predicate; if returns ``True``, it is assumed that no replacements
+        would take place in the subexpression. Defaults to always returning ``False``.
+    return_used : bool
+        Whether to return the entries in ``mapping`` that were used. This
+        can be useful for higher-level checks. Default is ``False``.
+
+    Returns
+    -------
+    gem.gem.Node | tuple[gem.gem.Node, set]
+        The replaced expression, optionally with the set of entries in
+        ``replace_map`` that were used.
     """
-    mapper = Memoizer(_replace_node)
-    mapper.mapping = mapping
-    mapper.cut = cut or (lambda node: False)
-    return mapper(expression)
+    def maybe_replace(e, self):
+        if cut(e):
+            return e
+
+        try:
+            replaced = mapping[e]
+        except KeyError:
+            return _replace(e, self)
+        else:
+            used.add(e)
+            return replaced
+
+    if cut is None:
+        cut = lambda e: False
+
+    replacer = Memoizer(maybe_replace)
+    used = set()
+    replaced = replacer(expression)
+    return (replaced, used) if return_used else replaced
 
 
 def split_group(cache: dict, concat_group: list[Node]) -> tuple[Index, tuple, list[dict]]:
