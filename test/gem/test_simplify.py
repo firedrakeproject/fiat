@@ -142,3 +142,17 @@ def test_factorise_list_tensors_preserves_value():
     bindings = {x: numpy.array([5.0, 7.0])}
     expected, actual = evaluate([expression, factorised], bindings=bindings)
     numpy.testing.assert_array_equal(actual.broadcast(expected.fids), expected.arr)
+
+
+def test_simultaneous_substitution():
+    x = gem.Variable("x", ())
+    y = gem.Variable("y", ())
+    assert gem.optimise.substitute(x - y, {x: y, y: x}) == y - x
+
+
+def test_scalar_rational_derivative():
+    x = gem.Variable("x", ())
+    y = gem.Variable("y", ())
+    derivative = gem.optimise.differentiate(x**2 * y / (x + y), x)
+    value, = evaluate([derivative], bindings={x: numpy.asarray(2.), y: numpy.asarray(3.)})
+    assert numpy.isclose(value.arr, 2*3*(2 + 2*3)/(2 + 3)**2)
