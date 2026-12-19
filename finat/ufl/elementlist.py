@@ -477,6 +477,8 @@ def canonical_element_description(family, cell, order, form_degree):
         else:
             bump = 2
         embedded_degree += bump
+    elif short_name in ("BDMCE", "BDMCF") and order is not None:
+        embedded_degree = order + 1
     elif family == "Mardal-Tai-Winther":
         embedded_degree = tdim + 1
     elif family == "Bernardi-Raugel" and order is not None:

@@ -85,7 +85,7 @@ class BrezziDouglasMariniCube(FiniteElement):
         return (self.fdim,)
 
     def degree(self):
-        return self.get_order()
+        return self.get_order() + 1
 
     def dual_basis(self):
         raise NotImplementedError(f"dual_basis is not implemented for {type(self).__name__}")
