@@ -66,16 +66,37 @@ def test_trimmed_serendipity_edge_entity_dofs(degree):
     assert sorted(dofs) == list(range(element.space_dimension()))
 
 
-@pytest.mark.parametrize("family", [TrimmedSerendipityEdge, TrimmedSerendipityCurl])
-@pytest.mark.parametrize("degree", [1, 3])
-def test_trimmed_serendipity_contravariant_rotation(family, degree):
-    cell = UFCQuadrilateral()
-    points = [[0.25, 0.5], [0.75, 0.125]]
-    edge = family(cell, degree).tabulate(1, points)
-    face = TrimmedSerendipityFace(cell, degree).tabulate(1, points)
-    for alpha, values in edge.items():
-        expected = np.stack((-values[:, 1], values[:, 0]), axis=1)
-        np.testing.assert_allclose(face[alpha], expected, atol=1e-12)
+@pytest.mark.parametrize("family", [TrimmedSerendipityEdge, TrimmedSerendipityCurl,
+                                    TrimmedSerendipityDiv, TrimmedSerendipityFace,
+                                    BrezziDouglasMariniCubeEdge, BrezziDouglasMariniCubeFace])
+def test_quadrilateral_moments_are_dual_to_tabulation(family):
+    element = family(UFCQuadrilateral(), 3)
+    rows = []
+    for node in element.dual_basis():
+        points, weights = node.get_order_tensors(0)
+        values = element.tabulate(0, points)[0, 0]
+        rows.append(np.einsum("ij,kij->k", weights, values))
+    np.testing.assert_allclose(rows, np.eye(element.space_dimension()), atol=1e-12)
+
+
+@pytest.mark.parametrize("cell", [UFCQuadrilateral(), UFCHexahedron()])
+@pytest.mark.parametrize("family", [TrimmedSerendipityCurl, TrimmedSerendipityDiv])
+def test_trimmed_serendipity_reproduces_koszul_fields(cell, family):
+    element = family(cell, 4)
+
+    def field(x):
+        # Apply kappa to a homogeneous cubic form.
+        v = np.array(x)
+        if family == TrimmedSerendipityCurl:
+            v[:] = 0
+            v[:2] = -x[1], x[0]
+        return v * x[0]**2 * x[1]
+
+    coefficients = [node(field) for node in element.dual_basis()]
+    points = create_quadrature(cell, 2*element.degree()).get_points()
+    values = element.tabulate(0, points)[(0,) * cell.get_spatial_dimension()]
+    actual = np.einsum("i,ijk->jk", coefficients, values)
+    np.testing.assert_allclose(actual, field(points.T), atol=1e-12)
 
 
 def test_trimmed_serendipity_face_requires_quadrilateral():
@@ -100,8 +121,22 @@ def test_tangential_edge_moments(family):
 def test_normal_edge_moments(family):
     cell = UFCQuadrilateral()
     element = family(cell, 3)
+    vertices = np.array(cell.get_vertices())
     for e, ids in element.entity_dofs()[1].items():
-        normal = cell.compute_reference_normal(1, e)
+        a, b = vertices[list(cell.get_topology()[1][e])]
+        dx, dy = b - a
+        normal = np.array([-dy, dx])
+        moment = element.dual_basis()[ids[0]]
+        assert np.isclose(moment(lambda x: normal), 1)
+
+
+def test_normal_face_moments_follow_facet_orientation():
+    cell = UFCHexahedron()
+    element = TrimmedSerendipityDiv(cell, 1)
+    vertices = np.array(cell.get_vertices())
+    for f, ids in element.entity_dofs()[2].items():
+        a, b, c, _ = vertices[list(cell.get_topology()[2][f])]
+        normal = np.cross(c - a, b - a)
         moment = element.dual_basis()[ids[0]]
         assert np.isclose(moment(lambda x: normal), 1)
 

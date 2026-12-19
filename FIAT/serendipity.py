@@ -193,6 +193,36 @@ def serendipity_factors(expansion: HypercubeExpansionSet, degree: int) -> tuple[
     return tuple(A.T[indices].transpose(0, 2, 1) for A in (P, B, H))
 
 
+def SerendipityGradientSpace(ref_el: Cell, degree: int) -> PolynomialSet:
+    r"""Return the gradients :math:`d\mathcal{J}_r\Lambda^0` modulo :math:`\mathcal{P}_{r-1}\Lambda^1`.
+
+    Parameters
+    ----------
+    ref_el : FIAT.reference_element.Cell
+        Reference quadrilateral or hexahedron.
+    degree : int
+        Order :math:`r` of the scalar serendipity space.
+
+    Returns
+    -------
+    FIAT.polynomial_set.PolynomialSet
+        Gradients of the scalar serendipity supplement.
+    """
+    dim = ref_el.get_spatial_dimension()
+    if degree < 1 or dim not in (2, 3) or not is_hypercube(ref_el):
+        raise ValueError("Serendipity requires a quadrilateral or hexahedron and degree >= 1")
+    cube = flatten_reference_cube(ref_el)
+    expansion = HypercubeExpansionSet(cube)
+    total_degree = degree + dim - 1
+    # Select the products of superlinear degree at most r outside P_r.
+    indices = expansion.indices(total_degree)
+    superlinear = np.where(indices == 1, 0, indices).sum(axis=1)
+    supplement = (indices.sum(axis=1) > degree) & (superlinear <= degree)
+    stop = expansion.get_num_members(total_degree - 1)
+    gradients = expansion.get_dmats(total_degree)[:, :stop, supplement]
+    return PolynomialSet(cube, degree - 1, total_degree - 1, expansion, np.moveaxis(gradients, -1, 0))
+
+
 class SerendipityDualSet(DualSet):
     r"""Moments for vector proxies of serendipity differential forms.
 
@@ -246,10 +276,12 @@ class SerendipityDualSet(DualSet):
             for e in sorted(top[d]):
                 transform = cube.get_entity_transform(d, e)
                 rule = QuadratureRule(cube, transform(points), Q.get_weights())
+                directions = transform(np.eye(d)) - transform(np.zeros(d))
                 if hdiv and d == k:
-                    directions = cube.compute_reference_normal(d, e)[None, :]
-                else:
-                    directions = transform(np.eye(d)) - transform(np.zeros(d))
+                    # Orient the normal by the facet coordinates so that adjacent
+                    # cells use the same sign for a shared flux.
+                    normal = [np.linalg.det(np.vstack((directions, v))) for v in np.eye(sd)]
+                    directions = np.array([normal])
                 first = len(nodes)
                 nodes.extend(FrobeniusIntegralMoment(ref_el, rule, directions.T @ phi) for phi in tests)
                 entity_ids[d][e] = list(range(first, len(nodes)))

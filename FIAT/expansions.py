@@ -7,6 +7,8 @@
 and Sherwin.  These are parametrized over a reference element so as
 to allow users to get coordinates that they want."""
 
+from collections.abc import Iterator
+
 import numpy
 import math
 from FIAT import reference_element, jacobi
@@ -732,6 +734,35 @@ class HypercubeExpansionSet(ExpansionSet):
     def get_cell_node_map(self, n: int) -> numpy.ndarray:
         """Return the expansion indices on the single reference cell."""
         return numpy.arange(self.get_num_members(n))[None, :]
+
+    def coordinate_products(self, degree: int, order: int) -> Iterator[tuple[numpy.ndarray, numpy.ndarray]]:
+        r"""Yield the leading terms of :math:`x_i P_\alpha` for multi-indices of the given order.
+
+        Parameters
+        ----------
+        degree : int
+            Degree of the expansion.
+        order : int
+            Total degree of the Legendre products :math:`P_\alpha`.
+
+        Yields
+        ------
+        tuple of numpy.ndarray
+            Multi-index and coefficients of the terms of degree :math:`|\alpha|+1`
+            for each coordinate direction.
+        """
+        if not 0 <= order < degree:
+            raise ValueError("Coordinate products require 0 <= order < degree")
+        indices = self.indices(degree)
+        positions = {tuple(a): j for j, a in enumerate(indices)}
+        dim = len(self.scale)
+        unit = numpy.eye(dim, dtype=int)
+        # Use (2n + 1) t P_n = (n + 1) P_{n+1} + n P_{n-1}.
+        for alpha in indices[indices.sum(axis=1) == order]:
+            products = numpy.zeros((dim, len(indices)))
+            for i, n in enumerate(alpha):
+                products[i, positions[tuple(alpha + unit[i])]] = (n + 1) / ((2*n + 1) * self.scale[i])
+            yield alpha, products
 
     def get_dmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
         """Return the derivative matrices of the Legendre products."""
