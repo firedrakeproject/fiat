@@ -1,2 +1,26 @@
-from gem.gem import *  # noqa
-from gem.optimise import select_expression  # noqa
+from gem.gem import (
+    Node, Identity, Literal, Zero, Failure, Variable, Sum, Product, Division,
+    FloorDiv, Remainder, Power, MathFunction, MinValue, MaxValue, Comparison,
+    LogicalNot, LogicalAnd, LogicalOr, Conditional, Index, VariableIndex,
+    Indexed, ComponentTensor, IndexSum, ListTensor, Concatenate, Delta,
+    OrientationVariableIndex, index_sum, partial_indexed, reshape, view,
+    indices, as_gem, sqrt, FlexiblyIndexed, Inverse, Solve, extract_type,
+    uint_type, Piecewise, Terminal, Temporary, Tensor,
+)
+__all__ = [
+    'Node', 'Identity', 'Literal', 'Zero', 'Failure', 'Variable', 'Sum',
+    'Product', 'Division', 'FloorDiv', 'Remainder', 'Power', 'MathFunction',
+    'MinValue', 'MaxValue', 'Comparison', 'LogicalNot', 'LogicalAnd',
+    'LogicalOr', 'Conditional', 'Index', 'VariableIndex', 'Indexed',
+    'ComponentTensor', 'IndexSum', 'ListTensor', 'Concatenate', 'Delta',
+    'OrientationVariableIndex', 'index_sum', 'partial_indexed', 'reshape',
+    'view', 'indices', 'as_gem', 'sqrt', 'FlexiblyIndexed', 'Inverse',
+    'Solve', 'extract_type', 'uint_type', 'Piecewise', 'Terminal', 'Temporary',
+    'Tensor',
+]
+
+from gem.optimise import select_expression
+__all__ += ["select_expression"]
+
+from gem.unconcatenate import replace_node
+__all__ += ["replace_node"]
