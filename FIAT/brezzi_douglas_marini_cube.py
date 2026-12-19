@@ -18,281 +18,80 @@
 # Modified by David A. Ham (david.ham@imperial.ac.uk), 2019
 # Modified by Thomas Bendall (thomas.bendall@metoffice.gov.uk) 2021
 
-from sympy import symbols, legendre, Array, diff, binomial, lambdify
+from math import comb
+
 import numpy as np
-from FIAT.dual_set import DualSet
-from FIAT.finite_element import FiniteElement
-from FIAT.polynomial_set import mis
-from FIAT.reference_element import flatten_reference_cube
 
-x, y = symbols('x y')
-variables = (x, y)
-leg = legendre
+from FIAT.expansions import HypercubeExpansionSet
+from FIAT.finite_element import CiarletElement
+from FIAT.polynomial_set import PolynomialSet
+from FIAT.reference_element import Cell, flatten_reference_cube, is_hypercube
+from FIAT.serendipity import SerendipityDualSet, serendipity_factors
 
 
-def triangular_number(n):
-    return ((n+1)*n)//2
+def bdmce_face_basis(degree: int, P: np.ndarray, B: np.ndarray) -> list[np.ndarray]:
+    """Return the interior 1-forms of rectangular BDM.
 
+    Parameters
+    ----------
+    degree : int
+        BDM order.
+    P, B : numpy.ndarray
+        Legendre and bubble factors from :func:`serendipity_factors`.
 
-class BrezziDouglasMariniCube(FiniteElement):
+    Returns
+    -------
+    list of numpy.ndarray
+        Coefficients of the face basis in BDM order.
     """
-    The Brezzi-Douglas-Marini element on quadrilateral cells.
-
-    :arg ref_el: The reference element.
-    :arg k: The degree.
-    :arg mapping: A string giving the Piola mapping.
-                  Either 'contravariant Piola' or 'covariant Piola'.
-    """
-
-    def __init__(self, ref_el, degree, mapping):
-
-        # Check that ref_el and degree are appropriate
-        if degree < 1:
-            raise Exception("BDMc_k elements only valid for k >= 1")
-
-        flat_el = flatten_reference_cube(ref_el)
-        dim = flat_el.get_spatial_dimension()
-        self.fdim = dim
-        if dim != 2:
-            raise Exception("BDMc_k elements only valid for dimension 2")
-
-        # Collect the IDs of the reference element entities
-        flat_topology = flat_el.get_topology()
-
-        entity_ids = {}
-        counter = 0
-
-        for top_dim, entities in flat_topology.items():
-            entity_ids[top_dim] = {}
-            for entity in entities:
-                entity_ids[top_dim][entity] = []
-
-        for j in sorted(flat_topology[1]):
-            entity_ids[1][j] = list(range(counter, counter + degree + 1))
-            counter += degree + 1
-
-        entity_ids[2][0] = list(range(counter, counter + 2*triangular_number(degree - 1)))
-        counter += 2*triangular_number(degree - 1)
-
-        nodes = [None] * counter
-        dual = DualSet(nodes, ref_el, entity_ids)
-        # Set up FiniteElement
-        super().__init__(ref_el=ref_el, dual=dual,
-                         order=degree, formdegree=1,
-                         mapping=mapping)
-
-    def value_shape(self):
-        return (self.fdim,)
-
-    def degree(self):
-        return self.get_order() + 1
-
-    def dual_basis(self):
-        raise NotImplementedError(f"dual_basis is not implemented for {type(self).__name__}")
-
-    def tabulate(self, order, points, entity=None):
-        """Return tabulated values of derivatives up to a given order of
-        basis functions at given points.
-
-        :arg order: The maximum order of derivative.
-        :arg points: An iterable of points.
-        :arg entity: Optional (dimension, entity number) pair
-                     indicating which topological entity of the
-                     reference element to tabulate on.  If ``None``,
-                     tabulated values are computed by geometrically
-                     approximating which facet the points are on.
-        """
-        if entity is None:
-            entity = (self.ref_el.get_dimension(), 0)
-
-        entity_dim, entity_id = entity
-        transform = self.ref_el.get_entity_transform(entity_dim, entity_id)
-        points = np.asarray(list(map(transform, points)))
-        npoints, pointdim = points.shape
-
-        # Turn analytic basis functions into python functions via lambdify
-        basis_callable = {(0, 0): numpy_lambdify(variables, self.basis[(0, 0)],
-                                                 modules="numpy")}
-
-        # Dictionary of values of functions
-        phivals = {}
-        for o in range(order+1):
-            alphas = mis(2, o)
-            # Collect basis and derivatives of basis
-            for alpha in alphas:
-                try:
-                    callable = basis_callable[alpha]
-                except KeyError:
-                    diff_basis = diff(self.basis[(0, 0)], *zip(variables, alpha))
-                    callable = numpy_lambdify(variables, diff_basis, modules="numpy")
-                    self.basis[alpha] = diff_basis
-
-                # tabulate by passing points through all lambdified functions
-                # resulting array has shape (len(self.basis), spatial_dim, npoints)
-                T = np.array([[[func_component(point) for point in points]
-                               for func_component in func] for func in callable])
-
-                phivals[alpha] = T
-
-        return phivals
-
-
-def bdmce_edge_basis(deg, dx, dy, x_mid, y_mid):
-    """Returns the basis functions associated with DoFs on the
-    edges of elements for the HCurl Brezz-Douglas-Marini element on
-    quadrilateral cells.
-
-    These were introduced by Brezzi, Douglas, Marini (1985)
-    "Two families of mixed finite elements for Second Order Elliptic Problems"
-
-    Following, e.g. Brezzi, Douglas, Fortin, Marini (1987)
-    "Efficient rectangular mixed finite elements in two and three space variables"
-    For rectangle K and degree j:
-    BDM_j(K) = [P_j(K)^2 + Span(curl(xy^{j+1}, x^{j+1}y))] x P_{j-1}(K)
-
-    The resulting basis functions all have a curl whose polynomials are
-    of degree (j - 1).
-
-    :arg deg: The element degree.
-    :arg dx: A tuple of sympy expressions, expanding the interval in the
-             x direction. Probably (1-x, x).
-    :arg dy: A tuple of sympy expressions, expanding the interval in the
-             y direction. Probably (1-y, y).
-    :arg x_mid: A sympy expression, probably 2*x-1.
-    :arg y_mid: A sympy expression, probably 2*y-1.
-    """
-
-    # For some functions, we need to multiply by a coefficient to ensure that
-    # the result curl is of the correct degree. The coefficient of the
-    # highest-order term of leg(deg, 2x-1), is binomial(2*deg, deg)
-    coeff = binomial(2*deg, deg) / ((deg+1)*binomial(2*deg-2, deg-1))
-
-    basis = tuple([(0, -leg(j, y_mid)*dx[0]) for j in range(deg)] +
-                  [(coeff*-leg(deg-1, y_mid)*dy[0]*dy[1], -leg(deg, y_mid)*dx[0])] +
-                  [(0, -leg(j, y_mid)*dx[1]) for j in range(deg)] +
-                  [(coeff*leg(deg-1, y_mid)*dy[0]*dy[1], -leg(deg, y_mid)*dx[1])] +
-                  [(-leg(j, x_mid)*dy[0], 0) for j in range(deg)] +
-                  [(-leg(deg, x_mid)*dy[0], coeff*-leg(deg-1, x_mid)*dx[0]*dx[1])] +
-                  [(-leg(j, x_mid)*dy[1], 0) for j in range(deg)] +
-                  [(-leg(deg, x_mid)*dy[1], coeff*leg(deg-1, x_mid)*dx[0]*dx[1])])
-
+    axes = np.eye(2)[:, :, None]
+    basis = []
+    for r in range(degree-1):
+        for a in range(r+1):
+            basis.append(axes[1] * B[0, a] * P[1, r-a])
+            basis.append(axes[0] * P[0, r-a] * B[1, a])
     return basis
 
 
-def bdmce_face_basis(deg, dx, dy, x_mid, y_mid):
-    """Returns the basis functions associated with DoFs on the
-    faces of elements for the HCurl Brezz-Douglas-Marini element on
-    quadrilateral cells.
+class BrezziDouglasMariniCube(CiarletElement):
+    """Rectangular BDM elements (Arnold and Awanou, *Finite element differential forms on cubical meshes*, (21))."""
 
-    These were introduced by Brezzi, Douglas, Marini (1985)
-    "Two families of mixed finite elements for Second Order Elliptic Problems"
+    def __init__(self, ref_el: Cell, degree: int, mapping: str) -> None:
+        if degree < 1 or ref_el.get_spatial_dimension() != 2 or not is_hypercube(ref_el):
+            raise ValueError("BDMC elements require a quadrilateral and degree >= 1")
+        cube = flatten_reference_cube(ref_el)
+        expansion = HypercubeExpansionSet(cube)
+        P, B, H = serendipity_factors(expansion, degree + 1)
+        axes = np.eye(2)[:, :, None]
+        basis = []
 
-    Following, e.g. Brezzi, Douglas, Fortin, Marini (1987)
-    "Efficient rectangular mixed finite elements in two and three space variables"
-    For rectangle K and degree j:
-    BDM_j(K) = [P_j(K)^2 + Span(curl(xy^{j+1}, x^{j+1}y))] x P_{j-1}(K)
+        # Cancel the leading term of the curl on each highest-order edge mode.
+        c = comb(2*degree, degree) / ((degree+1) * comb(2*degree-2, degree-1))
+        for i, j in ((1, 0), (0, 1)):
+            for side, hat in enumerate(H[j]):
+                basis.extend(-axes[i] * phi * hat for phi in P[i, :degree+1])
+                basis[-1] += (2*side-1) * c * axes[j] * B[i, degree-1] * P[j, 0]
 
-    The resulting basis functions all have a curl whose polynomials are
-    of degree (j - 1).
+        basis.extend(bdmce_face_basis(degree, P, B))
 
-    :arg deg: The element degree.
-    :arg dx: A tuple of sympy expressions, expanding the interval in the
-             x direction. Probably (1-x, x).
-    :arg dy: A tuple of sympy expressions, expanding the interval in the
-             y direction. Probably (1-y, y).
-    :arg x_mid: A sympy expression, probably 2*x-1.
-    :arg y_mid: A sympy expression, probably 2*y-1.
-    """
-
-    basis = []
-    for k in range(2, deg+1):
-        for j in range(k-1):
-            basis += [(0, leg(j, x_mid)*leg(k-2-j, y_mid)*dx[0]*dx[1])]
-            basis += [(leg(k-2-j, x_mid)*leg(j, y_mid)*dy[0]*dy[1], 0)]
-
-    return tuple(basis)
+        coeffs = np.array(basis)
+        if mapping == "contravariant piola":
+            coeffs = np.stack((-coeffs[:, 1], coeffs[:, 0]), axis=1)
+        poly_set = PolynomialSet(cube, degree, degree + 1, expansion, coeffs)
+        dual = SerendipityDualSet(ref_el, degree, mapping, trimmed=False)
+        super().__init__(poly_set, dual, degree, formdegree=1, mapping=mapping,
+                         ref_complex=ref_el, recombine_dual=True)
 
 
 class BrezziDouglasMariniCubeEdge(BrezziDouglasMariniCube):
-    """
-    The Brezzi-Douglas-Marini HCurl element on quadrilateral cells.
+    """H(curl) proxy for rectangular BDM (Arnold and Awanou, (21))."""
 
-    :arg ref_el: The reference element.
-    :arg k: The degree.
-    """
-
-    def __init__(self, ref_el, degree):
-
-        bdmce_list = construct_bdmce_basis(ref_el, degree)
-        self.basis = {(0, 0): Array(bdmce_list)}
-
-        super().__init__(ref_el=ref_el, degree=degree, mapping="covariant piola")
+    def __init__(self, ref_el: Cell, degree: int) -> None:
+        super().__init__(ref_el, degree, mapping="covariant piola")
 
 
 class BrezziDouglasMariniCubeFace(BrezziDouglasMariniCube):
-    """
-    The Brezzi-Douglas-Marini HDiv element on quadrilateral cells.
+    """H(div) proxy for rectangular BDM (Arnold and Awanou, (21))."""
 
-    :arg ref_el: The reference element.
-    :arg k: The degree.
-    """
-
-    def __init__(self, ref_el, degree):
-
-        bdmce_list = construct_bdmce_basis(ref_el, degree)
-
-        # BDMCF functions are rotations of BDMCE functions
-        bdmcf_list = [[-a[1], a[0]] for a in bdmce_list]
-        self.basis = {(0, 0): Array(bdmcf_list)}
-
-        super().__init__(ref_el=ref_el, degree=degree, mapping="contravariant piola")
-
-
-def construct_bdmce_basis(ref_el, degree):
-    """
-    Return the basis functions for a particular BDMCE space as a list.
-
-    :arg ref_el: The reference element.
-    :arg k: The degree.
-    """
-
-    # Extract the vertices from the reference element
-    flat_el = flatten_reference_cube(ref_el)
-    verts = flat_el.get_vertices()
-
-    # dx on reference quad is (1-x, x)
-    dx = ((verts[-1][0] - x) / (verts[-1][0] - verts[0][0]),
-          (x - verts[0][0]) / (verts[-1][0] - verts[0][0]))
-    # dy on reference quad is (1-y, y)
-    dy = ((verts[-1][1] - y) / (verts[-1][1] - verts[0][1]),
-          (y - verts[0][1]) / (verts[-1][1] - verts[0][1]))
-
-    # x_mid and y_mid are (2x-1) and (2y-1)
-    x_mid = 2*x-(verts[-1][0] + verts[0][0])
-    y_mid = 2*y-(verts[-1][1] + verts[0][1])
-
-    # Compute basis functions for BDMcE
-    edge_basis = bdmce_edge_basis(degree, dx, dy, x_mid, y_mid)
-    face_basis = bdmce_face_basis(degree, dx, dy, x_mid, y_mid) if degree > 1 else ()
-
-    return edge_basis + face_basis
-
-
-def numpy_lambdify(X, F, modules="numpy", dummify=False):
-    '''Unfortunately, SymPy's own lambdify() doesn't work well with
-    NumPy in that simple functions like
-        lambda x: 1.0,
-    when evaluated with NumPy arrays, return just "1.0" instead of
-    an array of 1s with the same shape as x. This function does that.
-    '''
-    try:
-        lambda_x = [numpy_lambdify(X, f, modules=modules, dummify=dummify) for f in F]
-    except TypeError:  # 'function' object is not iterable
-        # SymPy's lambdify also works on functions that return arrays.
-        # However, use it componentwise here so we can add 0*x to each
-        # component individually. This is necessary to maintain shapes
-        # if evaluated with NumPy arrays.
-        lmbd_tmp = lambdify(X, F, modules=modules, dummify=dummify)
-        lambda_x = lambda u: lmbd_tmp(*[v for v in u]) + 0 * u[0]
-
-    return lambda_x
+    def __init__(self, ref_el: Cell, degree: int) -> None:
+        super().__init__(ref_el, degree, mapping="contravariant piola")

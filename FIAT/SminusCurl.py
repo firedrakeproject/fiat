@@ -1,31 +1,69 @@
-from functools import cached_property
-from sympy import symbols, legendre, Array, diff
+from itertools import combinations, product
+
 import numpy as np
-from FIAT.finite_element import FiniteElement
-from FIAT.dual_set import DualSet
-from FIAT.polynomial_set import mis
-from FIAT.reference_element import Cell, flatten_reference_cube
 
-x, y, z = symbols('x y z')
-variables = (x, y, z)
-leg = legendre
+from FIAT.expansions import HypercubeExpansionSet
+from FIAT.finite_element import CiarletElement
+from FIAT.polynomial_set import PolynomialSet, mis
+from FIAT.reference_element import Cell, flatten_reference_cube, is_hypercube
+from FIAT.serendipity import SerendipityDualSet, serendipity_factors
 
 
-def triangular_number(n):
-    return ((n+1)*n)//2
+def trimmed_edges(degree: int, P: np.ndarray, H: np.ndarray) -> list[np.ndarray]:
+    """Extend the edge polynomials by the transverse vertex functions.
+
+    Parameters
+    ----------
+    degree : int
+        Order of the trimmed serendipity space.
+    P, H : numpy.ndarray
+        Legendre and vertex factors from :func:`serendipity_factors`.
+
+    Returns
+    -------
+    list of numpy.ndarray
+        Coefficients of the edge 1-forms in entity order.
+    """
+    dim = len(P)
+    axes = np.eye(dim)[:, :, None]
+    basis = []
+    for i in reversed(range(dim)):
+        transverse = [H[j] for j in range(dim) if j != i]
+        for hats in product(*transverse):
+            extension = (-1)**(dim - 1) * np.prod(hats, axis=0)
+            basis.extend(axes[i] * extension * phi for phi in P[i, :degree])
+    return basis
 
 
-def choose_ijk_total(degree):
-    top = 1
-    for i in range(1, 2 + degree + 1):
-        top = i * top
-    bottom = 1
-    for i in range(1, degree + 1):
-        bottom = i * bottom
-    return top // (2 * bottom)
+def trimmed_face(degree: int, P: np.ndarray, B: np.ndarray, i: int, j: int) -> list[np.ndarray]:
+    r"""Return the additional face functions :math:`\tilde F_r\Lambda^1`.
+
+    Parameters
+    ----------
+    degree : int
+        Order of the trimmed serendipity space.
+    P, B : numpy.ndarray
+        Legendre and bubble factors from :func:`serendipity_factors`.
+    i, j : int
+        Coordinate axes of the face.
+
+    Returns
+    -------
+    list of numpy.ndarray
+        Coefficients of the tangential 1-forms.
+    """
+    m = degree - 2
+    if m < 0:
+        return []
+    axes = np.eye(len(P))[:, :, None]
+    u, v = axes[i], axes[j]
+    basis = [u * P[i, 0] * B[j, m], v * B[i, m] * P[j, 0]]
+    basis.extend(u * P[i, a] * B[j, m-a] - v * B[i, a-1] * P[j, m-a+1]
+                 for a in range(1, m+1))
+    return basis
 
 
-class TrimmedSerendipityOneForm(FiniteElement):
+class TrimmedSerendipityOneForm(CiarletElement):
     """Vector proxies for trimmed serendipity 1-forms on squares and cubes.
 
     See Gillette, Kloefkorn and Sanders, *Computational Serendipity and
@@ -33,160 +71,86 @@ class TrimmedSerendipityOneForm(FiniteElement):
     """
 
     def __init__(self, ref_el: Cell, degree: int, mapping: str) -> None:
-        if degree < 1:
-            raise ValueError("Trimmed serendipity elements require degree >= 1")
+        dim = ref_el.get_spatial_dimension()
+        if degree < 1 or dim not in (2, 3) or not is_hypercube(ref_el):
+            raise ValueError("Trimmed serendipity requires a quadrilateral or hexahedron and degree >= 1")
         if mapping not in ("covariant piola", "contravariant piola"):
             raise ValueError(f"Unsupported mapping for trimmed serendipity 1-forms: {mapping}")
-
-        flat_el = flatten_reference_cube(ref_el)
-        dim = flat_el.get_spatial_dimension()
-        self.fdim = dim
-        if dim not in (2, 3):
-            raise ValueError("Trimmed serendipity elements require dimension 2 or 3")
         if mapping == "contravariant piola" and dim != 2:
             raise ValueError("Trimmed serendipity face elements require a quadrilateral")
 
-        flat_topology = flat_el.get_topology()
-        entity_ids = {}
-        cur = 0
+        cube = flatten_reference_cube(ref_el)
+        expansion = HypercubeExpansionSet(cube)
+        embedded_degree = degree + dim - 2
+        P, B, H = serendipity_factors(expansion, embedded_degree)
+        axes = np.eye(dim)[:, :, None]
 
-        for top_dim, entities in flat_topology.items():
-            entity_ids[top_dim] = {}
-            for entity in entities:
-                entity_ids[top_dim][entity] = []
+        basis = trimmed_edges(degree, P, H)
 
-        # 3-d case.
-        if dim == 3:
-            entity_ids[3] = {}
-            for l in sorted(flat_topology[1]):
-                entity_ids[1][l] = list(range(cur, cur + degree))
-                cur = cur + degree
-            if (degree > 1):
-                face_ids = degree
-                for k in range(2, degree):
-                    face_ids += 2 * (k - 1)
-                for j in sorted(flat_topology[2]):
-                    entity_ids[2][j] = list(range(cur, cur + face_ids))
-                    cur += face_ids
-            interior_ids = 0
-            for k in range(4, degree):
-                interior_ids = interior_ids + 3 * choose_ijk_total(k - 4)
-            if (degree > 3):
-                if (degree == 4):
-                    interior_tilde_ids = 3
-                elif (degree == 5):
-                    interior_tilde_ids = 8
-                elif (degree == 6):
-                    interior_tilde_ids = 6 + 3 * (degree - 3)
-                else:
-                    interior_tilde_ids = 6 + 3 * (degree - 4)
+        # Extend the two tangential components of each face.
+        for i, j in reversed(list(combinations(range(dim), 2))):
+            u, v = axes[i], axes[j]
+            F = []
+            for r in range(degree - 2):
+                for b in range(r + 1):
+                    a = r - b
+                    F.append(u * P[i, b] * B[j, a])
+                    F.append(v * B[i, a] * P[j, b] if dim == 3 else v * B[i, b] * P[j, a])
+            tilde = trimmed_face(degree, P, B, i, j)
+            if dim == 2:
+                basis.extend(F + tilde)
             else:
-                interior_tilde_ids = 0
-
-            entity_ids[3][0] = list(range(cur, cur + interior_ids + interior_tilde_ids))
-            cur = cur + interior_ids + interior_tilde_ids
-        else:
-            for j in sorted(flat_topology[1]):
-                entity_ids[1][j] = list(range(cur, cur + degree))
-                cur = cur + degree
-
-            if (degree >= 2):
-                entity_ids[2][0] = list(range(cur, cur + 2*triangular_number(degree - 2) + degree))
-                cur += len(entity_ids[2][0])
-
-        self.flat_el = flat_el
-        nodes = [None] * cur
-        dual = DualSet(nodes, ref_el, entity_ids)
-        super().__init__(ref_el=ref_el,
-                         dual=dual,
-                         order=degree,
-                         formdegree=1,
-                         mapping=mapping)
-
-    def degree(self):
-        return self.get_order()
-
-    def tabulate(self, order, points, entity=None):
-
-        if entity is None:
-            entity = (self.ref_el.get_dimension(), 0)
-
-        entity_dim, entity_id = entity
-        transform = self.ref_el.get_entity_transform(entity_dim, entity_id)
-        points = transform(points)
-
-        phivals = {}
-
-        for o in range(order+1):
-            alphas = mis(self.fdim, o)
-            for alpha in alphas:
-                try:
-                    polynomials = self.basis[alpha]
-                except KeyError:
-                    zr = tuple([0] * self.fdim)
-                    polynomials = diff(self.basis[zr], *zip(variables, alpha))
-                    self.basis[alpha] = polynomials
-                T = np.zeros((len(polynomials[:, 0]), self.fdim, len(points)))
-                for i in range(len(points)):
-                    subs = {v: points[i][k] for k, v in enumerate(variables[:self.fdim])}
-                    for ell in range(self.fdim):
-                        for j, f in enumerate(polynomials[:, ell]):
-                            T[j, ell, i] = f.evalf(subs=subs)
-                phivals[alpha] = T
-
-        return phivals
-
-    def value_shape(self):
-        return (self.fdim,)
-
-    def dual_basis(self):
-        raise NotImplementedError(f"dual_basis is not implemented for {type(self).__name__}")
-
-    def get_coeffs(self):
-        raise NotImplementedError(f"get_coeffs not implemented for {type(self).__name__}")
-
-    @cached_property
-    def basis(self):
-        degree = self.degree()
-        dim = self.fdim
-        verts = self.flat_el.get_vertices()
-
-        dx = ((verts[-1][0] - x)/(verts[-1][0] - verts[0][0]), (x - verts[0][0])/(verts[-1][0] - verts[0][0]))
-        dy = ((verts[-1][1] - y)/(verts[-1][1] - verts[0][1]), (y - verts[0][1])/(verts[-1][1] - verts[0][1]))
-        x_mid = 2*x-(verts[-1][0] + verts[0][0])
-        y_mid = 2*y-(verts[-1][1] + verts[0][1])
-        try:
-            dz = ((verts[-1][2] - z)/(verts[-1][2] - verts[0][2]), (z - verts[0][2])/(verts[-1][2] - verts[0][2]))
-            z_mid = 2*z-(verts[-1][2] + verts[0][2])
-        except IndexError:
-            dz = None
-            z_mid = None
+                for hat in H[3-i-j]:
+                    basis.extend(hat * phi for phi in tilde + F)
 
         if dim == 3:
-            EL = e_lambda_1_3d(degree, dx, dy, dz, x_mid, y_mid, z_mid)
-            if (degree > 1):
-                FL = f_lambda_1_3d(degree, dx, dy, dz, x_mid, y_mid, z_mid)
-            else:
-                FL = ()
-            if (degree > 3):
-                IL = I_lambda_1_3d(degree, dx, dy, dz, x_mid, y_mid, z_mid)
-            else:
-                IL = ()
+            # Form the interior bubbles with two transverse bubble factors.
+            def bubble(i: int, alpha: tuple[int, ...]) -> np.ndarray:
+                """Return a bubble in direction i with Legendre degrees alpha."""
+                return axes[i] * np.prod([(P if j == i else B)[j, a]
+                                          for j, a in enumerate(alpha)], axis=0)
 
-            Sminus_list = EL + FL + IL
-        else:
-            EL = e_lambda_1_2d_part_one(degree, dx, dy, x_mid, y_mid)
-            if degree >= 2:
-                FL = trimmed_f_lambda_2d(degree, dx, dy, x_mid, y_mid)
-            else:
-                FL = ()
+            m = degree - 4
+            for r in range(m):
+                for alpha in reversed(mis(dim, r)):
+                    basis.extend(bubble(i, alpha) for i in range(dim))
 
-            Sminus_list = EL + FL
+            # Start with the transverse powers and pair the two directions
+            # in each coordinate plane. For a constant multiplier only two
+            # of the three pairwise differences are independent.
+            unit = np.eye(dim, dtype=int)
+            for i in range(dim):
+                for alpha in mis(dim, m):
+                    if alpha[i] == 0 and sum(a > 0 for a in alpha) <= 1:
+                        basis.append(bubble(i, alpha))
+            for a in range(m):
+                for i, j in combinations(range(dim), 2):
+                    alpha = a*unit[i] + (m-1-a)*unit[j]
+                    if alpha.any() or i == 0:
+                        basis.append(bubble(i, alpha + unit[i]) - bubble(j, alpha + unit[j]))
 
-            if self._mapping == "contravariant piola":
-                Sminus_list = [(-v, u) for u, v in Sminus_list]
+            # Complete the transverse polynomials and the two independent
+            # differences for each mixed monomial of degree m-1.
+            for i in range(dim):
+                for alpha in mis(dim, m):
+                    if alpha[i] == 0 and sum(a > 0 for a in alpha) == 2:
+                        basis.append(bubble(i, alpha))
+            for alpha in mis(dim, m-1):
+                support = np.flatnonzero(alpha)
+                if len(support) < 2:
+                    continue
+                i = support[0]
+                for j in range(dim):
+                    if j != i and (j not in support or len(support) == dim):
+                        basis.append(bubble(i, alpha + unit[i]) - bubble(j, alpha + unit[j]))
 
-        return {(0,) * dim: Array(Sminus_list)}
+        coeffs = np.array(basis)
+        if mapping == "contravariant piola":
+            coeffs = np.stack((-coeffs[:, 1], coeffs[:, 0]), axis=1)
+        poly_set = PolynomialSet(cube, degree, embedded_degree, expansion, coeffs)
+        dual = SerendipityDualSet(ref_el, degree, mapping, trimmed=True)
+        super().__init__(poly_set, dual, degree, formdegree=1, mapping=mapping,
+                         ref_complex=ref_el, recombine_dual=True)
 
 
 class TrimmedSerendipityCurl(TrimmedSerendipityOneForm):
@@ -194,241 +158,3 @@ class TrimmedSerendipityCurl(TrimmedSerendipityOneForm):
 
     def __init__(self, ref_el: Cell, degree: int) -> None:
         super().__init__(ref_el, degree, mapping="covariant piola")
-
-
-def e_lambda_1_3d(deg, dx, dy, dz, x_mid, y_mid, z_mid):
-    EL = ()
-    # IDs associated to edge 0.
-    for j in range(0, deg):
-        EL += tuple([(0, 0, leg(j, z_mid) * dx[0] * dy[0])])
-    # IDs associated to edge 1.
-    for j in range(0, deg):
-        EL += tuple([(0, 0, leg(j, z_mid) * dx[0] * dy[1])])
-    # IDs associated to edge 2.
-    for j in range(0, deg):
-        EL += tuple([(0, 0, leg(j, z_mid) * dx[1] * dy[0])])
-    # IDs associated to edge 3.
-    for j in range(0, deg):
-        EL += tuple([(0, 0, leg(j, z_mid) * dx[1] * dy[1])])
-    # IDs associated edge 4.
-    for j in range(0, deg):
-        EL += tuple([(0, leg(j, y_mid) * dx[0] * dz[0], 0)])
-    # IDs associated to edge 5.
-    for j in range(0, deg):
-        EL += tuple([(0, leg(j, y_mid) * dx[0] * dz[1], 0)])
-    # IDs associated to edge 6.
-    for j in range(0, deg):
-        EL += tuple([(0, leg(j, y_mid) * dx[1] * dz[0], 0)])
-    # IDs associated to edge 7.
-    for j in range(0, deg):
-        EL += tuple([(0, leg(j, y_mid) * dx[1] * dz[1], 0)])
-    # IDs associated to edge 8.
-    for j in range(0, deg):
-        EL += tuple([(leg(j, x_mid) * dz[0] * dy[0], 0, 0)])
-    # IDs associated to edge 9.
-    for j in range(0, deg):
-        EL += tuple([(leg(j, x_mid) * dz[1] * dy[0], 0, 0)])
-    # IDs associated to edge 10.
-    for j in range(0, deg):
-        EL += tuple([(leg(j, x_mid) * dz[0] * dy[1], 0, 0)])
-    # IDs associated to edge 11.
-    for j in range(0, deg):
-        EL += tuple([(leg(j, x_mid) * dz[1] * dy[1], 0, 0)])
-    return EL
-
-
-def f_lambda_1_3d(deg, dx, dy, dz, x_mid, y_mid, z_mid):
-    FL = ()
-    # IDs associated to face 0.
-    # FTilde first.
-    FL += tuple([(0, leg(deg - 2, z_mid) * dx[0] * dz[0] * dz[1], 0)])
-    FL += tuple([(0, 0, leg(deg - 2, y_mid) * dx[0] * dy[0] * dy[1])])
-    for j in range(1, deg - 1):
-        FL += tuple([(0, leg(j, y_mid) * leg(deg - j - 2, z_mid) * dx[0] * dz[0] * dz[1], -leg(j - 1, y_mid) * leg(deg - j - 1, z_mid) * dx[0] * dy[0] * dy[1])])
-    # F next
-    for i in range(2, deg):
-        for j in range(0, i - 1):
-            k = i - 2 - j
-            FL += tuple([(0, leg(j, y_mid) * leg(k, z_mid) * dx[0] * dz[0] * dz[1], 0)])
-            FL += tuple([(0, 0, leg(j, z_mid) * leg(k, y_mid) * dx[0] * dy[0] * dy[1])])
-    # IDs associated to face 1.
-    FL += tuple([(0, leg(deg - 2, z_mid) * dx[1] * dz[0] * dz[1], 0)])
-    FL += tuple([(0, 0, leg(deg - 2, y_mid) * dx[1] * dy[0] * dy[1])])
-    for j in range(1, deg - 1):
-        FL += tuple([(0, leg(j, y_mid) * leg(deg - j - 2, z_mid) * dx[1] * dz[0] * dz[1], -leg(j - 1, y_mid) * leg(deg - j - 1, z_mid) * dx[1] * dy[0] * dy[1])])
-    # F next.
-    for i in range(2, deg):
-        for j in range(0, i - 1):
-            k = i - 2 - j
-            FL += tuple([(0, leg(j, y_mid) * leg(k, z_mid) * dx[1] * dz[0] * dz[1], 0)])
-            FL += tuple([(0, 0, leg(j, z_mid) * leg(k, y_mid) * dx[1] * dy[0] * dy[1])])
-    # IDs associated to face 2.
-    # FTilde first.
-    FL += tuple([(leg(deg - 2, z_mid) * dy[0] * dz[0] * dz[1], 0, 0)])
-    FL += tuple([(0, 0, leg(deg - 2, x_mid) * dy[0] * dx[0] * dx[1])])
-    for j in range(1, deg - 1):
-        FL += tuple([(leg(j, x_mid) * leg(deg - j - 2, z_mid) * dy[0] * dz[0] * dz[1], 0, -leg(j - 1, x_mid) * leg(deg - j - 1, z_mid) * dy[0] * dx[0] * dx[1])])
-    # F next.
-    for i in range(2, deg):
-        for j in range(0, i - 1):
-            k = i - 2 - j
-            FL += tuple([(leg(j, x_mid) * leg(k, z_mid) * dy[0] * dz[0] * dz[1], 0, 0)])
-            FL += tuple([(0, 0, leg(j, z_mid) * leg(k, x_mid) * dy[0] * dx[0] * dx[1])])
-    # IDs associated to face 3.
-    FL += tuple([(leg(deg - 2, z_mid) * dy[1] * dz[0] * dz[1], 0, 0)])
-    FL += tuple([(0, 0, leg(deg - 2, x_mid) * dy[1] * dx[0] * dx[1])])
-    for j in range(1, deg - 1):
-        FL += tuple([(leg(j, x_mid) * leg(deg - j - 2, z_mid) * dy[1] * dz[0] * dz[1], 0, -leg(j - 1, x_mid) * leg(deg - j - 1, z_mid) * dy[1] * dx[0] * dx[1])])
-    # F next.
-    for i in range(2, deg):
-        for j in range(0, i - 1):
-            k = i - 2 - j
-            FL += tuple([(leg(j, x_mid) * leg(k, z_mid) * dy[1] * dz[0] * dz[1], 0, 0)])
-            FL += tuple([(0, 0, leg(j, z_mid) * leg(k, x_mid) * dy[1] * dx[0] * dx[1])])
-    # IDs associated to face 4.
-    FL += tuple([(leg(deg - 2, y_mid) * dz[0] * dy[0] * dy[1], 0, 0)])
-    FL += tuple([(0, leg(deg - 2, x_mid) * dz[0] * dx[0] * dx[1], 0)])
-    for j in range(1, deg - 1):
-        FL += tuple([(leg(j, x_mid) * leg(deg - j - 2, y_mid) * dz[0] * dy[0] * dy[1], -leg(j - 1, x_mid) * leg(deg - j - 1, y_mid) * dz[0] * dx[0] * dx[1], 0)])
-    for i in range(2, deg):
-        for j in range(0, i - 1):
-            k = i - 2 - j
-            FL += tuple([(leg(j, x_mid) * leg(k, y_mid) * dz[0] * dy[0] * dy[1], 0, 0)])
-            FL += tuple([(0, leg(j, y_mid) * leg(k, x_mid) * dz[0] * dx[0] * dx[1], 0)])
-    # IDs associated to face 5.
-    FL += tuple([(leg(deg - 2, y_mid) * dz[1] * dy[0] * dy[1], 0, 0)])
-    FL += tuple([(0, leg(deg - 2, x_mid) * dz[1] * dx[0] * dx[1], 0)])
-    for j in range(1, deg - 1):
-        FL += tuple([(leg(j, x_mid) * leg(deg - j - 2, y_mid) * dz[1] * dy[0] * dy[1], -leg(j - 1, x_mid) * leg(deg - j - 1, y_mid) * dz[1] * dx[0] * dx[1], 0)])
-    for i in range(2, deg):
-        for j in range(0, i - 1):
-            k = i - 2 - j
-            FL += tuple([(leg(j, x_mid) * leg(k, y_mid) * dz[1] * dy[0] * dy[1], 0, 0)])
-            FL += tuple([(0, leg(j, y_mid) * leg(k, x_mid) * dz[1] * dx[0] * dx[1], 0)])
-    return FL
-
-
-def I_lambda_1_3d_pieces(deg, dx, dy, dz, x_mid, y_mid, z_mid):
-    I = ()
-    for j in range(0, deg - 3):
-        for k in range(0, deg - 3 - j):
-            l = deg - 4 - j - k
-            I += tuple([(leg(j, x_mid) * leg(k, y_mid) * leg(l, z_mid) * dy[0] * dy[1] * dz[0] * dz[1], 0, 0)] +
-                       [(0, leg(j, x_mid) * leg(k, y_mid) * leg(l, z_mid) * dx[0] * dx[1] * dz[0] * dz[1], 0)] +
-                       [(0, 0, leg(j, x_mid) * leg(k, y_mid) * leg(l, z_mid) * dx[0] * dx[1] * dy[0] * dy[1])])
-    return I
-
-
-def I_lambda_tilde_1_3d(deg, dx, dy, dz, x_mid, y_mid, z_mid):
-    ITilde = ()
-    if (deg == 4):
-        ITilde += tuple([(dy[0] * dy[1] * dz[0] * dz[1], 0, 0)] +
-                        [(0, dx[0] * dx[1] * dz[0] * dz[1], 0)] +
-                        [(0, 0, dx[0] * dx[1] * dy[0] * dy[1])])
-    if (deg > 4):
-        ITilde += tuple([(leg(deg - 4, y_mid) * dy[0] * dy[1] * dz[0] * dz[1], 0, 0)] +
-                        [(leg(deg - 4, z_mid) * dy[0] * dy[1] * dz[0] * dz[1], 0, 0)] +
-                        [(0, leg(deg - 4, x_mid) * dx[0] * dx[1] * dz[0] * dz[1], 0)] +
-                        [(0, leg(deg - 4, z_mid) * dx[0] * dx[1] * dz[0] * dz[1], 0)] +
-                        [(0, 0, leg(deg - 4, x_mid) * dx[0] * dx[1] * dy[0] * dy[1])] +
-                        [(0, 0, leg(deg - 4, y_mid) * dx[0] * dx[1] * dy[0] * dy[1])])
-    for j in range(1, deg - 3):
-        ITilde += tuple([(leg(j, x_mid) * leg(deg - j - 4, y_mid) * dy[0] * dy[1] * dz[0] * dz[1], -leg(j - 1, x_mid) * leg(deg - j - 3, y_mid) * dx[0] * dx[1] * dz[0] * dz[1], 0)] +
-                        [(leg(j, x_mid) * leg(deg - j - 4, z_mid) * dy[0] * dy[1] * dz[0] * dz[1], 0, -leg(j - 1, x_mid) * leg(deg - j - 3, z_mid) * dx[0] * dx[1] * dy[0] * dy[1])])
-        if deg > 5:
-            ITilde += tuple([(0, leg(j, y_mid) * leg(deg - j - 4, z_mid) * dx[0] * dx[1] * dz[0] * dz[1], -leg(j - 1, y_mid) * leg(deg - j - 3, y_mid) * dx[0] * dx[1] * dz[0] * dz[1])])
-    if (deg == 6):
-        ITilde += tuple([(leg(1, y_mid) * leg(1, z_mid) * dy[0] * dy[1] * dz[0] * dz[1], 0, 0)])
-        ITilde += tuple([(0, leg(1, x_mid) * leg(1, z_mid) * dx[0] * dx[1] * dz[0] * dz[1], 0)])
-        ITilde += tuple([(0, 0, leg(1, x_mid) * leg(1, y_mid) * dx[0] * dx[1] * dy[0] * dy[1])])
-    return ITilde
-
-
-def I_lambda_1_3d(deg, dx, dy, dz, x_mid, y_mid, z_mid):
-    I = ()
-    for i in range(4, deg):
-        I += I_lambda_1_3d_pieces(i, dx, dy, dz, x_mid, y_mid, z_mid)
-    I += I_lambda_tilde_1_3d(deg, dx, dy, dz, x_mid, y_mid, z_mid)
-    return I
-
-
-# Everything for 2-d should work already.
-def e_lambda_1_2d_part_one(deg, dx, dy, x_mid, y_mid):
-    EL = tuple(
-        [(0, -leg(j, y_mid) * dx[0]) for j in range(deg)] +
-        [(0, -leg(j, y_mid) * dx[1]) for j in range(deg)] +
-        [(-leg(j, x_mid)*dy[0], 0) for j in range(deg)] +
-        [(-leg(j, x_mid)*dy[1], 0) for j in range(deg)])
-
-    return EL
-
-
-def e_lambda_tilde_1_2d_part_two(deg, dx, dy, x_mid, y_mid):
-    ELTilde = tuple([(-leg(deg, x_mid) * dy[0],
-                      -leg(deg-1, x_mid) * dx[0] * dx[1] / (deg+1))] +
-                    [(-leg(deg, x_mid) * dy[1],
-                      leg(deg-1, x_mid) * dx[0] * dx[1] / (deg+1))] +
-                    [(-leg(deg-1, y_mid) * dy[0] * dy[1] / (deg+1),
-                      -leg(deg, y_mid) * dx[0])] +
-                    [(leg(deg-1, y_mid) * dy[0] * dy[1] / (deg+1),
-                      -leg(deg, y_mid) * dx[1])])
-    return ELTilde
-
-
-def e_lambda_1_2d(deg, dx, dy, x_mid, y_mid):
-    EL = e_lambda_1_2d_part_one(deg, dx, dy, x_mid, y_mid)
-    ELTilde = e_lambda_tilde_1_2d_part_two(deg, dx, dy, x_mid, y_mid)
-
-    result = EL + ELTilde
-    return result
-
-
-def determine_f_lambda_portions_2d(deg):
-    if (deg < 2):
-        DegsOfIteration = []
-    else:
-        DegsOfIteration = []
-        for i in range(2, deg):
-            DegsOfIteration += [i]
-
-    return DegsOfIteration
-
-
-def f_lambda_1_2d_pieces(current_deg, dx, dy, x_mid, y_mid):
-    if (current_deg == 2):
-        FLpiece = [(leg(0, x_mid) * leg(0, y_mid) * dy[0] * dy[1], 0)]
-        FLpiece += [(0, leg(0, x_mid) * leg(0, y_mid) * dx[0] * dx[1])]
-    else:
-        target_power = current_deg - 2
-        FLpiece = tuple([])
-        for j in range(0, target_power + 1):
-            k = target_power - j
-            FLpiece += tuple([(leg(j, x_mid) * leg(k, y_mid) * dy[0] * dy[1], 0)])
-            FLpiece += tuple([(0, leg(j, x_mid) * leg(k, y_mid) * dx[0] * dx[1])])
-    return FLpiece
-
-
-def f_lambda_1_2d_trim(deg, dx, dy, x_mid, y_mid):
-    DegsOfIteration = determine_f_lambda_portions_2d(deg)
-    FL = []
-    for i in DegsOfIteration:
-        FL += f_lambda_1_2d_pieces(i, dx, dy, x_mid, y_mid)
-    return tuple(FL)
-
-
-def f_lambda_1_2d_tilde(deg, dx, dy, x_mid, y_mid):
-    FLTilde = tuple([])
-    FLTilde += tuple([(leg(deg - 2, y_mid)*dy[0]*dy[1], 0)])
-    FLTilde += tuple([(0, leg(deg - 2, x_mid)*dx[0]*dx[1])])
-    for k in range(1, deg - 1):
-        FLTilde += tuple([(leg(k, x_mid) * leg(deg - k - 2, y_mid) * dy[0] * dy[1], -leg(k - 1, x_mid) * leg(deg - k - 1, y_mid) * dx[0] * dx[1])])
-
-    return tuple(FLTilde)
-
-
-def trimmed_f_lambda_2d(deg, dx, dy, x_mid, y_mid):
-    FL = f_lambda_1_2d_trim(deg, dx, dy, x_mid, y_mid)
-    FLT = f_lambda_1_2d_tilde(deg, dx, dy, x_mid, y_mid)
-    result = FL + FLT
-
-    return result

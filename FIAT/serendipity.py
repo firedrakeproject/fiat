@@ -14,8 +14,13 @@ import numpy as np
 from FIAT.finite_element import FiniteElement
 from FIAT.lagrange import Lagrange
 from FIAT.dual_set import DualSet
+from FIAT.expansions import HypercubeExpansionSet
+from FIAT.functional import FrobeniusIntegralMoment
+from FIAT.mardal_tai_winther import curl
+from FIAT.quadrature import QuadratureRule
+from FIAT.quadrature_schemes import create_quadrature
 from FIAT.polynomial_set import mis
-from FIAT.reference_element import flatten_reference_cube, make_lattice
+from FIAT.reference_element import Cell, flatten_reference_cube, make_lattice
 from FIAT.pointwise_dual import compute_pointwise_dual
 
 x, y, z = symbols('x y z')
@@ -295,3 +300,95 @@ def unisolvent_pts_hex(K, deg):
         pts.extend(Ipts)
 
     return pts
+
+
+def serendipity_factors(expansion: HypercubeExpansionSet, degree: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    r"""Return the interval factors of the serendipity basis.
+
+    Parameters
+    ----------
+    expansion : FIAT.expansions.HypercubeExpansionSet
+        Expansion on the reference cube.
+    degree : int
+        Maximum total degree of the products.
+
+    Returns
+    -------
+    P, B, H : numpy.ndarray
+        Coefficients of shifted Legendre polynomials, their products with
+        :math:`x(1-x)`, and the two linear vertex functions. Index each
+        array by axis and polynomial number, then multiply one factor per
+        axis to obtain the coefficients of a product.
+    """
+    indices = expansion.indices(degree).T
+    P = np.eye(degree + 1)
+    H = np.stack((P[0] - P[1], P[0] + P[1])) / 2
+    B = np.zeros((degree - 1, degree + 1))
+    # Expand x(1-x) = (P_0 - P_2)/6 on the unit interval.
+    for i, row in enumerate(B):
+        row[:i+3] = np.polynomial.legendre.legmul(P[i], [1/6, 0, -1/6])
+    return tuple(A.T[indices].transpose(0, 2, 1) for A in (P, B, H))
+
+
+class SerendipityDualSet(DualSet):
+    r"""Moments for vector proxies of serendipity differential forms.
+
+    Use Arnold and Awanou, *Finite element differential forms on cubical
+    meshes*, (21), and Gillette and Kloefkorn, *Trimmed serendipity finite
+    element differential forms*, (4.1).
+    """
+
+    def __init__(self, ref_el: Cell, degree: int, mapping: str, trimmed: bool) -> None:
+        cube = flatten_reference_cube(ref_el)
+        sd = cube.get_spatial_dimension()
+        hdiv = mapping == "contravariant piola"
+        k = sd - 1 if hdiv else 1
+        top = cube.get_topology()
+        entity_ids = {d: {e: [] for e in entities} for d, entities in top.items()}
+        nodes = []
+
+        for d in range(k, sd + 1):
+            # Test the trace against P_p Lambda^{d-k} and, for trimmed
+            # forms, d H_{p+2} Lambda^{d-k-1}.
+            p = degree - int(trimmed) - 2 * (d - k)
+            enrich = trimmed and d > k
+            if p + int(enrich) < 0:
+                continue
+            facet = cube.construct_subelement(d)
+            Q = create_quadrature(facet, degree + p + int(enrich))
+            points = Q.get_points()
+            expansion = HypercubeExpansionSet(facet)
+            tests = []
+            if p >= 0:
+                P = expansion.tabulate(p, points)
+                components = 1 if d == k else d
+                tests.extend((v[:, None] * phi) for v in np.eye(components) for phi in P)
+            if enrich:
+                # Take the highest degree shell modulo the lower moments.
+                start = expansion.get_num_members(p + 1)
+                jet = expansion._tabulate(p + 2, points, 1)
+                grad = np.stack([jet[a][start:] for a in mis(d, 1)], axis=1)
+                if hdiv:
+                    tests.extend(grad)
+                elif d == 2:
+                    tests.extend(curl({a: v[start:] for a, v in jet.items()}))
+                else:
+                    # Eliminate the gradient kernel of curl. Use potentials
+                    # (0, q, r) where q depends on x and r on x or y.
+                    indices = expansion.indices(p + 2)[start:]
+                    for i in range(1, d):
+                        G = grad[indices[:, :i].any(axis=1)]
+                        tests.extend(np.cross(G, np.eye(d)[i], axisa=1, axisc=1))
+
+            for e in sorted(top[d]):
+                transform = cube.get_entity_transform(d, e)
+                rule = QuadratureRule(cube, transform(points), Q.get_weights())
+                if hdiv and d == k:
+                    directions = cube.compute_reference_normal(d, e)[None, :]
+                else:
+                    directions = transform(np.eye(d)) - transform(np.zeros(d))
+                first = len(nodes)
+                nodes.extend(FrobeniusIntegralMoment(ref_el, rule, directions.T @ phi) for phi in tests)
+                entity_ids[d][e] = list(range(first, len(nodes)))
+
+        super().__init__(nodes, ref_el, entity_ids)
