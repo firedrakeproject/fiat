@@ -22,6 +22,61 @@ from FIAT.quadrature_schemes import create_quadrature
 from FIAT.reference_element import Cell, flatten_reference_cube, is_hypercube, make_lattice
 
 
+def SerendipitySpace(ref_el: Cell, degree: int) -> tuple[PolynomialSet, dict[int, dict[int, list[int]]]]:
+    r"""Return the scalar serendipity space :math:`\mathcal{S}_r\Lambda^0`.
+
+    Parameters
+    ----------
+    ref_el : FIAT.reference_element.Cell
+        Reference quadrilateral or hexahedron.
+    degree : int
+        Order :math:`r` of the space.
+
+    Returns
+    -------
+    FIAT.polynomial_set.PolynomialSet
+        Polynomial basis in entity order.
+    dict
+        Indices of the basis functions associated with each entity.
+    """
+    dim = ref_el.get_spatial_dimension()
+    if degree < 1 or dim not in (2, 3) or not is_hypercube(ref_el):
+        raise ValueError("Serendipity requires a quadrilateral or hexahedron and degree >= 1")
+    cube = flatten_reference_cube(ref_el)
+    expansion = HypercubeExpansionSet(cube)
+    total_degree = degree + dim - 1
+    _, B, H = serendipity_factors(expansion, total_degree)
+
+    # Extend each entity bubble by the vertex factors in the fixed directions.
+    vertices = list(product(range(2), repeat=dim))
+    basis = []
+    entity_ids = {}
+    for d, entities in cube.get_topology().items():
+        entity_ids[d] = {}
+        for e, ids in entities.items():
+            start = len(basis)
+            a, b = vertices[ids[0]], vertices[ids[-1]]
+            free = [i for i in range(dim) if a[i] != b[i]]
+            fixed = [H[i, a[i]] for i in range(dim) if a[i] == b[i]]
+            extension = (-1)**d * np.prod(fixed, axis=0)
+            if d == 0:
+                basis.append(extension)
+            else:
+                # Order the face coordinates cyclically as (y,z), (z,x), (x,y).
+                if d == 2 and free == [0, 2]:
+                    free.reverse()
+                for r in range(degree - 2*d + 1):
+                    powers = mis(d, r)
+                    if d == 2:
+                        powers.reverse()
+                    for alpha in powers:
+                        basis.append(extension * np.prod([B[i, j] for i, j in zip(free, alpha)], axis=0))
+            entity_ids[d][e] = list(range(start, len(basis)))
+
+    poly_set = PolynomialSet(cube, degree, total_degree, expansion, np.array(basis))
+    return poly_set, entity_ids
+
+
 class Serendipity(CiarletElement):
     """Scalar serendipity on squares and cubes (Gillette, Kloefkorn and Sanders, Tables 3.1 and 3.2)."""
 
@@ -31,41 +86,8 @@ class Serendipity(CiarletElement):
         return super().__new__(cls)
 
     def __init__(self, ref_el: Cell, degree: int) -> None:
-        dim = ref_el.get_spatial_dimension()
-        if degree < 1 or dim not in (2, 3) or not is_hypercube(ref_el):
-            raise ValueError("Serendipity requires a quadrilateral or hexahedron and degree >= 1")
-        cube = flatten_reference_cube(ref_el)
-        expansion = HypercubeExpansionSet(cube)
-        embedded_degree = degree + dim - 1
-        _, B, H = serendipity_factors(expansion, embedded_degree)
-
-        # Extend each entity bubble by the vertex factors in the fixed directions.
-        vertices = list(product(range(2), repeat=dim))
-        basis = []
-        entity_ids = {}
-        for d, entities in cube.get_topology().items():
-            entity_ids[d] = {}
-            for e, ids in entities.items():
-                start = len(basis)
-                a, b = vertices[ids[0]], vertices[ids[-1]]
-                free = [i for i in range(dim) if a[i] != b[i]]
-                fixed = [H[i, a[i]] for i in range(dim) if a[i] == b[i]]
-                extension = (-1)**d * np.prod(fixed, axis=0)
-                if d == 0:
-                    basis.append(extension)
-                else:
-                    # Order the face coordinates cyclically as (y,z), (z,x), (x,y).
-                    if d == 2 and free == [0, 2]:
-                        free.reverse()
-                    for r in range(degree - 2*d + 1):
-                        powers = mis(d, r)
-                        if d == 2:
-                            powers.reverse()
-                        for alpha in powers:
-                            basis.append(extension * np.prod([B[i, j] for i, j in zip(free, alpha)], axis=0))
-                entity_ids[d][e] = list(range(start, len(basis)))
-
-        poly_set = PolynomialSet(cube, degree, embedded_degree, expansion, np.array(basis))
+        poly_set, entity_ids = SerendipitySpace(ref_el, degree)
+        cube = poly_set.get_reference_element()
         nodes = [PointEvaluation(ref_el, pt) for pt in unisolvent_pts(cube, degree)]
         dual = DualSet(nodes, ref_el, entity_ids)
         super().__init__(poly_set, dual, degree, formdegree=0, ref_complex=ref_el, recombine_dual=True)

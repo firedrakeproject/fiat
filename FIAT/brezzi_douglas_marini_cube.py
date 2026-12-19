@@ -53,31 +53,52 @@ def bdmce_face_basis(degree: int, P: np.ndarray, B: np.ndarray) -> list[np.ndarr
     return basis
 
 
+def BrezziDouglasMariniCubeSpace(ref_el: Cell, degree: int, mapping: str) -> PolynomialSet:
+    r"""Return the rectangular BDM space :math:`\mathcal{S}_r\Lambda^1`.
+
+    Parameters
+    ----------
+    ref_el : FIAT.reference_element.Cell
+        Reference quadrilateral.
+    degree : int
+        Order :math:`r` of the space.
+    mapping : str
+        Piola mapping for the vector proxy.
+
+    Returns
+    -------
+    FIAT.polynomial_set.PolynomialSet
+        Polynomial basis in entity order.
+    """
+    if degree < 1 or ref_el.get_spatial_dimension() != 2 or not is_hypercube(ref_el):
+        raise ValueError("BDMC elements require a quadrilateral and degree >= 1")
+    cube = flatten_reference_cube(ref_el)
+    expansion = HypercubeExpansionSet(cube)
+    total_degree = degree + 1
+    P, B, H = serendipity_factors(expansion, total_degree)
+    axes = np.eye(2)[:, :, None]
+    basis = []
+
+    # Cancel the leading term of the curl on each highest-order edge mode.
+    c = comb(2*degree, degree) / ((degree+1) * comb(2*degree-2, degree-1))
+    for i, j in ((1, 0), (0, 1)):
+        for side, hat in enumerate(H[j]):
+            basis.extend(-axes[i] * phi * hat for phi in P[i, :degree+1])
+            basis[-1] += (2*side-1) * c * axes[j] * B[i, degree-1] * P[j, 0]
+
+    basis.extend(bdmce_face_basis(degree, P, B))
+
+    coeffs = np.array(basis)
+    if mapping == "contravariant piola":
+        coeffs = np.stack((-coeffs[:, 1], coeffs[:, 0]), axis=1)
+    return PolynomialSet(cube, degree, total_degree, expansion, coeffs)
+
+
 class BrezziDouglasMariniCube(CiarletElement):
     """Rectangular BDM elements (Arnold and Awanou, *Finite element differential forms on cubical meshes*, (21))."""
 
     def __init__(self, ref_el: Cell, degree: int, mapping: str) -> None:
-        if degree < 1 or ref_el.get_spatial_dimension() != 2 or not is_hypercube(ref_el):
-            raise ValueError("BDMC elements require a quadrilateral and degree >= 1")
-        cube = flatten_reference_cube(ref_el)
-        expansion = HypercubeExpansionSet(cube)
-        P, B, H = serendipity_factors(expansion, degree + 1)
-        axes = np.eye(2)[:, :, None]
-        basis = []
-
-        # Cancel the leading term of the curl on each highest-order edge mode.
-        c = comb(2*degree, degree) / ((degree+1) * comb(2*degree-2, degree-1))
-        for i, j in ((1, 0), (0, 1)):
-            for side, hat in enumerate(H[j]):
-                basis.extend(-axes[i] * phi * hat for phi in P[i, :degree+1])
-                basis[-1] += (2*side-1) * c * axes[j] * B[i, degree-1] * P[j, 0]
-
-        basis.extend(bdmce_face_basis(degree, P, B))
-
-        coeffs = np.array(basis)
-        if mapping == "contravariant piola":
-            coeffs = np.stack((-coeffs[:, 1], coeffs[:, 0]), axis=1)
-        poly_set = PolynomialSet(cube, degree, degree + 1, expansion, coeffs)
+        poly_set = BrezziDouglasMariniCubeSpace(ref_el, degree, mapping)
         dual = SerendipityDualSet(ref_el, degree, mapping, trimmed=False)
         super().__init__(poly_set, dual, degree, formdegree=1, mapping=mapping,
                          ref_complex=ref_el, recombine_dual=True)
