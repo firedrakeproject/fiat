@@ -18,20 +18,13 @@
 #
 # Modified by David A. Ham (david.ham@imperial.ac.uk), 2019
 
-from sympy import Array
-
-from FIAT.SminusCurl import TrimmedSerendipity, TrimmedSerendipityCurl
+from FIAT.SminusCurl import TrimmedSerendipityCurl, VectorTrimmedSerendipity
 
 
 class TrimmedSerendipityEdge(TrimmedSerendipityCurl):
     pass
 
 
-class TrimmedSerendipityFace(TrimmedSerendipity):
+class TrimmedSerendipityFace(VectorTrimmedSerendipity):
     def __init__(self, ref_el, degree):
-        if ref_el.get_spatial_dimension() != 2:
-            raise ValueError("Trimmed serendipity face elements require a quadrilateral")
         super().__init__(ref_el, degree, mapping="contravariant piola")
-
-        # Rotate the edge basis to obtain the face basis.
-        self.basis[0, 0] = Array([(-v, u) for u, v in self.basis[0, 0]])

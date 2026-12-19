@@ -25,17 +25,26 @@ def choose_ijk_total(degree):
     return top // (2 * bottom)
 
 
-class TrimmedSerendipity(FiniteElement):
+class VectorTrimmedSerendipity(FiniteElement):
+    """Vector proxies for trimmed serendipity 1-forms on squares and cubes.
+
+    See Gillette, Kloefkorn and Sanders, *Computational Serendipity and
+    Tensor Product Finite Element Differential Forms*, Tables 1 and 2.
+    """
+
     def __init__(self, ref_el, degree, mapping):
         if degree < 1:
-            raise Exception("Trimmed serendipity elements only valid for k >= 1")
+            raise ValueError("Trimmed serendipity elements require degree >= 1")
+        if mapping not in ("covariant piola", "contravariant piola"):
+            raise ValueError(f"Unsupported mapping for trimmed serendipity 1-forms: {mapping}")
 
         flat_el = flatten_reference_cube(ref_el)
         dim = flat_el.get_spatial_dimension()
         self.fdim = dim
-        if dim != 3:
-            if dim != 2:
-                raise Exception("Trimmed serendipity elements only valid for dimensions 2 and 3")
+        if dim not in (2, 3):
+            raise ValueError("Trimmed serendipity elements require dimension 2 or 3")
+        if mapping == "contravariant piola" and dim != 2:
+            raise ValueError("Trimmed serendipity face elements require a quadrilateral")
 
         flat_topology = flat_el.get_topology()
         entity_ids = {}
@@ -140,17 +149,8 @@ class TrimmedSerendipity(FiniteElement):
     @cached_property
     def basis(self):
         degree = self.degree()
-        if degree < 1:
-            raise Exception("Trimmed serendipity face elements only valid for k >= 1")
-
-        ref_el = self.get_reference_element()
-        flat_el = flatten_reference_cube(ref_el)
-        dim = flat_el.get_spatial_dimension()
-        if dim != 2:
-            if dim != 3:
-                raise Exception("Trimmed serendipity face elements only valid for dimensions 2 and 3")
-
-        verts = flat_el.get_vertices()
+        dim = self.fdim
+        verts = self.flat_el.get_vertices()
 
         dx = ((verts[-1][0] - x)/(verts[-1][0] - verts[0][0]), (x - verts[0][0])/(verts[-1][0] - verts[0][0]))
         dy = ((verts[-1][1] - y)/(verts[-1][1] - verts[0][1]), (y - verts[0][1])/(verts[-1][1] - verts[0][1]))
@@ -164,8 +164,6 @@ class TrimmedSerendipity(FiniteElement):
             z_mid = None
 
         if dim == 3:
-            if degree < 1:
-                raise Exception("Trimmed Serendipity fce elements only valid for k >= 1")
             EL = e_lambda_1_3d(degree, dx, dy, dz, x_mid, y_mid, z_mid)
             if (degree > 1):
                 FL = f_lambda_1_3d(degree, dx, dy, dz, x_mid, y_mid, z_mid)
@@ -178,10 +176,6 @@ class TrimmedSerendipity(FiniteElement):
 
             Sminus_list = EL + FL + IL
         else:
-            # Put all 2 dimensional stuff here.
-            if degree < 1:
-                raise Exception("Trimmed serendipity face elements only valid for k >= 1")
-
             EL = e_lambda_1_2d_part_one(degree, dx, dy, x_mid, y_mid)
             if degree >= 2:
                 FL = trimmed_f_lambda_2d(degree, dx, dy, x_mid, y_mid)
@@ -190,11 +184,13 @@ class TrimmedSerendipity(FiniteElement):
 
             Sminus_list = EL + FL
 
-        basis = {(0,) * dim: Array(Sminus_list)}
-        return basis
+            if self._mapping == "contravariant piola":
+                Sminus_list = [(-v, u) for u, v in Sminus_list]
+
+        return {(0,) * dim: Array(Sminus_list)}
 
 
-class TrimmedSerendipityCurl(TrimmedSerendipity):
+class TrimmedSerendipityCurl(VectorTrimmedSerendipity):
     def __init__(self, ref_el, degree):
         super().__init__(ref_el, degree, mapping="covariant piola")
 
