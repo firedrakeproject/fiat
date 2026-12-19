@@ -9,23 +9,65 @@
 import math
 import numpy
 import scipy.linalg
+import scipy.sparse
 from itertools import permutations
 
 from FIAT.check_format_variant import parse_lagrange_variant
-from FIAT.expansions import ExpansionSet
+from FIAT.expansions import DuffyExpansionSet
 from FIAT.finite_element import CiarletElement
 from FIAT.lagrange import LagrangeDualSet
 from FIAT.polynomial_set import PolynomialSet, mis, spanning_basis
 from FIAT.reference_element import multiindex_equal
 
 
-class BernsteinExpansionSet(ExpansionSet):
-    """Bernstein polynomial expansion set on a simplex."""
+class BernsteinExpansionSet(DuffyExpansionSet):
+    r"""Bernstein polynomial expansion set on a simplex.
+
+    The members are ordered as :func:`FIAT.reference_element.multiindex_equal`
+    orders the barycentric exponents :math:`\alpha = (\alpha_0, \dots, \alpha_d)`.
+    On collapsed coordinates, the lattice multi-index
+    :math:`i = (\alpha_d, \dots, \alpha_1)` reads the point axes in reverse
+    order, and the members factor as (Ainsworth et al. 2011)
+
+    .. math:: B^n_\alpha = \prod_t B^{n - m_t}_{i_t}(\eta_{d-1-t}).
+
+    The lexicographic order of :math:`i` is the order of the members.
+    """
 
     def __init__(self, ref_el):
         if not (ref_el.is_simplex() or ref_el.is_macrocell()):
             raise ValueError("Bernstein expansion sets require a simplex or macrocell")
         super().__init__(ref_el, scale=1.0)
+
+    def reconstruct(self, ref_el=None):
+        return type(self)(ref_el or self.ref_el)
+
+    def get_duffy_map(self, n):
+        sd = self.ref_el.get_spatial_dimension()
+        return scipy.sparse.eye_array(math.comb(n + sd, sd), format="csr")
+
+    def get_barycentric_derivative_indices(self, degree: int) -> numpy.ndarray:
+        r"""Select the coefficients of each barycentric derivative.
+
+        For each multi-index :math:`\gamma` of degree :math:`n-1`, the coefficient
+        of the derivative with respect to :math:`\lambda_k` is :math:`n c_{\gamma+e_k}`.
+
+        Parameters
+        ----------
+        degree : int
+            Degree of the expansion to differentiate.
+
+        Returns
+        -------
+        numpy.ndarray
+            Entry (k, i) is the index of the degree-n member whose derivative
+            is n times member i of degree n-1.
+        """
+        # Adding e_k preserves lexicographic order. Select exactly those
+        # degree-n members whose kth exponent is positive.
+        sd = self.ref_el.get_spatial_dimension()
+        exponents = numpy.array(list(multiindex_equal(sd + 1, degree)))
+        return numpy.stack([numpy.flatnonzero(column) for column in exponents.T])
 
     def _tabulate_on_cell(self, n, pts, order=0, cell=0, direction=None):
         """Tabulate the expansion set and its derivatives on one cell."""
@@ -235,8 +277,6 @@ def bernstein_db(points, ks, alpha=None):
     ls = ks - alpha
     if any(k < 0 for k in ls):
         return numpy.zeros(len(points))
-    elif all(k == 0 for k in ls):
-        return numpy.ones(len(points))
     else:
         # Calculate coefficient
         coeff = math.factorial(ks.sum())

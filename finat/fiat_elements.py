@@ -3,6 +3,7 @@ import gem
 import numpy as np
 from gem.utils import cached_property
 
+from finat.duffy import BernsteinDuffyElement
 from finat.finiteelementbase import FiniteElementBase
 from finat.point_set import PointSet, PointSingleton
 
@@ -323,8 +324,7 @@ class ScalarFiatElement(FiatElement):
         return ()
 
 
-class Bernstein(ScalarFiatElement):
-    # TODO: Replace this with a smarter implementation
+class Bernstein(BernsteinDuffyElement, ScalarFiatElement):
     def __init__(self, cell, degree, **kwargs):
         super().__init__(FIAT.Bernstein(cell, degree, **kwargs))
 

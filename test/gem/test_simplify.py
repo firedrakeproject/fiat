@@ -1,7 +1,16 @@
 import pytest
 import gem
 import numpy
+
+from gem.node import traversal
 from gem.interpreter import evaluate
+from gem.optimise import (
+    cancel_indirect_deltas,
+    distribute_sum,
+    unroll_sparse_gathers,
+)
+from gem.refactorise import (ATOMIC, COMPOUND, OTHER,
+                             collect_monomials)
 
 
 @pytest.fixture
@@ -18,6 +27,33 @@ def A():
 @pytest.fixture
 def X():
     return gem.Variable("X", (2, 2))
+
+
+def test_compact_simplex_lattice_product():
+    """Compact the test and trial lattices independently."""
+    p = gem.JaggedIndex(extent=4)
+    q = gem.JaggedIndex(extent=4, parents=(p,))
+    r = gem.JaggedIndex(extent=4)
+    s = gem.JaggedIndex(extent=4, parents=(r,))
+
+    shape, layout = gem.compact_index_layout((p, r, q, s))
+
+    assert shape == (10, 10)
+    assert layout == ((p, q), (r, s))
+    # A lattice filling its box gains nothing from a rank lookup.
+    assert gem.compact_index_layout((p,)) == ((4,), (p,))
+
+
+@pytest.mark.parametrize("degree", [1, 4])
+@pytest.mark.parametrize("dim", [2, 3])
+def test_simplex_lattice_ranks(dim, degree):
+    """Number the modes in lexicographic order within the simplex."""
+    lattice = ()
+    for _ in range(dim):
+        lattice += (gem.JaggedIndex(extent=degree + 1, parents=lattice),)
+    ranks = gem.simplex_lattice_ranks(lattice)
+    points = [p for p in numpy.ndindex((degree + 1,) * dim) if sum(p) <= degree]
+    assert [ranks[p] for p in points] == list(range(len(points)))
 
 
 def test_listtensor_from_indexed(X):
@@ -72,6 +108,18 @@ def test_componenttensor_from_diagonal():
     assert result == gem.Sum(gem.Indexed(a, (0,)), gem.Indexed(b, (1,)))
 
 
+def test_unroll_indexsum_preserves_nested_jagged_bounds():
+    i = gem.Index(extent=2)
+    j = gem.JaggedIndex(extent=2, parents=(i,))
+    table = gem.Literal(numpy.ones((2, 2)))
+    weights = gem.Literal([1., 2.])
+    row = gem.IndexSum(table[i, j], (j,))
+    expr = gem.IndexSum(weights[i] * row, (i,))
+    unrolled = gem.optimise.unroll_indexsum([expr], predicate=lambda index: True)
+    result, = evaluate(gem.optimise.remove_componenttensors(unrolled))
+    assert result.arr == 1 * 2 + 2 * 1
+
+
 def test_indexed_transpose(A):
     i, j = gem.indices(2)
     ATij = gem.Indexed(A.T, (i, j))
@@ -101,6 +149,104 @@ def test_flatten_indexsum(A):
     result = gem.IndexSum(gem.IndexSum(Aij, (i,)), (j,))
     expected = gem.IndexSum(Aij, (i, j))
     assert result == expected
+
+
+def test_selective_distribution():
+    a = gem.Variable("a", ())
+    b = gem.Variable("b", ())
+    c = gem.Variable("c", ())
+    i = gem.Index(extent=2)
+    p = gem.Index(extent=1)
+    row = gem.VariableIndex(gem.Indexed(
+        gem.Literal([0], dtype=gem.uint_type), (p,)))
+    delta = gem.Delta(i, row)
+    common = gem.Sum(a, b)
+    expression = gem.Product(common, gem.Sum(c, delta))
+
+    terms = distribute_sum(
+        expression, predicate=lambda node: isinstance(node, gem.Delta))
+
+    assert len(terms) == 2
+    assert all(common in set(traversal((term,))) for term in terms)
+
+
+def test_collect_monomials_preserves_linear_maps():
+    """Keep finite element linear maps intact during factorization."""
+    i = gem.Index(extent=2)
+    j = gem.Index(extent=2)
+    left = gem.Sum(
+        gem.Indexed(gem.Literal([1.0, 2.0]), (i,)),
+        gem.Indexed(gem.Literal([3.0, 5.0]), (i,)))
+    right = gem.Sum(
+        gem.Indexed(gem.Literal([7.0, 11.0]), (j,)),
+        gem.Indexed(gem.Literal([13.0, 17.0]), (j,)))
+    expression = left * right
+    linear_indices = frozenset((i, j))
+
+    def classifier(node):
+        support = linear_indices.intersection(node.free_indices)
+        if not support:
+            return OTHER
+        if isinstance(node, gem.Indexed):
+            return ATOMIC
+        return COMPOUND
+
+    monomial_sum, = collect_monomials(
+        (expression,), classifier, linear_indices)
+
+    monomial, = tuple(monomial_sum)
+    assert frozenset(monomial.atomics) == frozenset((left, right))
+    expected, = evaluate([gem.ComponentTensor(expression, (i, j))])
+    actual, = evaluate([gem.ComponentTensor(
+        gem.IndexSum(gem.Product(*monomial.atomics, monomial.rest), monomial.sum_indices), (i, j))])
+    assert numpy.array_equal(actual.arr, expected.arr)
+
+
+def test_delta_elimination_preserves_indirect_free_index():
+    i = gem.Index(extent=4)
+    k = gem.Index(extent=2)
+    entries = numpy.array([1, 3], dtype=gem.uint_type)
+    indirect = gem.VariableIndex(gem.Indexed(
+        gem.Literal(entries, dtype=gem.uint_type), (k,)))
+    values = gem.Literal([2.0, 3.0, 5.0, 7.0])
+    expression = gem.IndexSum(
+        gem.Delta(i, indirect) * gem.Indexed(values, (i,)), (i,))
+
+    result = cancel_indirect_deltas(expression)
+    assert result.free_indices == (k,)
+    actual, = evaluate([result])
+    assert numpy.array_equal(actual.arr, values.array[entries])
+
+
+def test_distribute_sum_preserves_rectangular_multiplicity():
+    """Preserve rectangular contraction multiplicity after distribution."""
+    indices = tuple(gem.Index(extent=2) for _ in range(2))
+    extra = gem.Index(extent=2)
+
+    def unit(index):
+        return gem.Indexed(gem.Literal(numpy.ones(2)), (index,))
+
+    factor = gem.Sum(gem.IndexSum(unit(indices[0]) * unit(extra), (extra,)),
+                     unit(indices[1]))
+    expression = gem.IndexSum(factor, indices)
+    terms = distribute_sum(
+        expression, predicate=lambda node: isinstance(node, gem.Sum))
+    expression = gem.Sum(*terms)
+    value, = evaluate([expression])
+    assert value.arr == 12
+
+
+def test_sum_factorise_jagged_distribution():
+    """Preserve the joint jagged domain after distribution."""
+    parent = gem.JaggedIndex(extent=3)
+    child = gem.JaggedIndex(extent=3, parents=(parent,))
+
+    a = gem.Literal(numpy.ones(3))[parent]
+    b = gem.Literal(numpy.tri(3)[::-1])[parent, child]
+    expression = gem.IndexSum(a + b, (parent, child))
+    terms = distribute_sum(expression, predicate=lambda node: isinstance(node, gem.Sum))
+    for result in evaluate([expression, gem.Sum(*terms)]):
+        assert result.arr == 2 * (3 + 2 + 1)
 
 
 def test_rename_index_under_variable_index():
@@ -139,6 +285,19 @@ def test_product_of_sums_over_one_index():
     square = gem.IndexSum(gem.Product(first(gather), second(gather)), (k0, k1))
     result, = evaluate([square])
     assert numpy.isclose(result.arr, (1.0 + 2.0 + 3.0) ** 2)
+
+
+@pytest.mark.parametrize("all_parents", [True, False])
+def test_distribute_sum_conditions_on_free_parent(all_parents):
+    s = gem.Index(extent=3)
+    parents = (s,) if all_parents else (s, gem.Index(extent=3))
+    k = gem.JaggedIndex(extent=3, parents=parents)
+    a = gem.Literal(numpy.ones(3))[s]
+    b = gem.Literal(numpy.ones(3))[k]
+    expression = gem.IndexSum(a + b, (k,))
+    distributed = gem.Sum(*distribute_sum(expression, lambda node: isinstance(node, gem.Sum)))
+    for result in evaluate([expression, distributed]):
+        assert numpy.array_equal(result.arr, [6, 4, 2] if all_parents else [6, 6, 6])
 
 
 @pytest.mark.parametrize('kind', ['abs', 'mixed'])
@@ -246,6 +405,14 @@ def test_constant_fold_zero_removes_product():
     assert isinstance(folded, gem.Zero)
 
 
+def test_unit_vectors_preserve_jagged_bounds():
+    i = gem.Index(extent=3)
+    j = gem.JaggedIndex(extent=3, parents=(i,))
+    unit = gem.Literal([0., 0., 1.])
+    factors = [unit[i], unit[j]]
+    assert gem.optimise.replace_unit_vectors((i, j), factors) == factors
+
+
 def test_factorise_list_tensors_preserves_value():
     i = gem.Index(extent=3)
     k = gem.Index(extent=2)
@@ -258,3 +425,34 @@ def test_factorise_list_tensors_preserves_value():
     bindings = {x: numpy.array([5.0, 7.0])}
     expected, actual = evaluate([expression, factorised], bindings=bindings)
     numpy.testing.assert_array_equal(actual.broadcast(expected.fids), expected.arr)
+
+
+def test_unroll_sparse_gather_preserves_jagged_sum():
+    """Sum only the slots that belong to each row."""
+    i = gem.JaggedIndex(extent=2)
+    j = gem.JaggedIndex(extent=2, parents=(i,))
+    rows = gem.Literal([[0, 1], [2, 3]], dtype=gem.uint_type)
+    weights = gem.Literal([[1., 2.], [3., 4.]])
+    w = gem.Variable("w", (4,))
+    row = gem.VariableIndex(rows[i, j])
+    gather = gem.IndexSum(weights[i, j] * w[row], (j,))
+    unrolled, = unroll_sparse_gathers([gather])
+    expected, actual = evaluate([gather, unrolled], bindings={w: numpy.arange(1., 5.)})
+    numpy.testing.assert_array_equal(actual.arr, expected.arr)
+
+
+def test_unroll_sparse_gather_drops_padding():
+    """Do not read the vector entry that the padding of a sparse matrix points to."""
+    i = gem.JaggedIndex(extent=2)
+    j = gem.JaggedIndex(extent=2, parents=(i,))
+    k = gem.Index(extent=2)
+    rows = gem.Literal([[[1, 2], [3, 0]], [[2, 0], [0, 0]]], dtype=gem.uint_type)
+    weights = gem.Literal([[[1., -2.], [3., 0.]], [[1., 0.], [0., 0.]]])
+    w = gem.Variable("w", (4,))
+    row = gem.VariableIndex(rows[i, j, k])
+    gather, = unroll_sparse_gathers([gem.IndexSum(weights[i, j, k] * w[row], (k,))])
+    # The product of a zero weight and w[0] would be NaN.
+    result, = evaluate([gather], bindings={w: numpy.array([numpy.inf, 5., 7., 11.])})
+    result = result.broadcast((i, j))
+    points = tuple(gem.jagged.jagged_lattice((i, j)).T)
+    assert numpy.array_equal(result[points], [5. - 2*7., 3*11., 7.])

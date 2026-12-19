@@ -24,7 +24,23 @@ class Context(object):
         assert isinstance(expr, gem.Node | gem.Index)
         return self.expr_name.get(expr)
 
-    def index(self, index):
+    def index(self, index: gem.IndexBase) -> str:
+        """Format a fixed, running or indirect index.
+
+        Parameters
+        ----------
+        index
+            The index of a tensor entry.
+
+        Returns
+        -------
+        str
+            The index as it appears in a subscript.
+        """
+        if isinstance(index, int):
+            return str(index)
+        if isinstance(index, gem.VariableIndex):
+            return to_str(index.expression, self, prec=3)
         assert isinstance(index, gem.Index)
         if index.name is None:
             name = self.index_name[index]
@@ -140,15 +156,7 @@ def _to_str_listtensor(node, ctx, prec):
 def _to_str_indexed(node, ctx, prec):
     child, = node.children
     result = to_str(child, ctx)
-    dimensions = []
-    for index in node.multiindex:
-        if isinstance(index, gem.Index):
-            dimensions.append(ctx.index(index))
-        elif isinstance(index, int):
-            dimensions.append(str(index))
-        else:
-            dimensions.append(to_str(index.expression, ctx))
-    result += '[' + ','.join(dimensions) + ']'
+    result += '[' + ','.join(map(ctx.index, node.multiindex)) + ']'
     return result
 
 

@@ -88,10 +88,16 @@ class Legendre(finite_element.CiarletElement):
         splitting, variant, interpolant_deg = check_format_variant(variant, degree)
         if splitting is not None:
             ref_el = splitting(ref_el)
-        poly_set = ONPolynomialSet(ref_el, degree)
         dual = LegendreDual(ref_el, degree, interpolant_deg=interpolant_deg, quad_scheme=quad_scheme)
         formdegree = ref_el.get_spatial_dimension()  # n-form
-        super().__init__(poly_set, dual, degree, formdegree)
+        if splitting is None and quad_scheme is None:
+            # The nodes are exact moments against the members of the expansion set,
+            # which are orthogonal with unit mean square, so the members are the nodal basis.
+            poly_set = ONPolynomialSet(ref_el, degree, scale=1)
+            super().__init__(poly_set, dual, degree, formdegree, recombine_dual=True)
+        else:
+            poly_set = ONPolynomialSet(ref_el, degree)
+            super().__init__(poly_set, dual, degree, formdegree)
 
 
 class IntegratedLegendreDual(dual_set.DualSet):
