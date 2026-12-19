@@ -178,6 +178,8 @@ class FiatElement(FiniteElementBase):
         # point one by one, but most of the redundancy comes from
         # multiple functionals using the same quadrature rule.
         for dual in fiat_dual_basis:
+            if dual is None:
+                raise NotImplementedError(f"FIAT dual basis is not implemented for {type(self._element).__name__}")
             if len(dual.deriv_dict) != 0:
                 raise NotImplementedError("FIAT dual bases with derivative nodes represented via a ``Functional.deriv_dict`` property do not currently have a FInAT dual basis")
             pts = dual.get_point_dict().keys()
