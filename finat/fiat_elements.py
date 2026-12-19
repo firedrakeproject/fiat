@@ -3,6 +3,7 @@ import gem
 import numpy as np
 from gem.utils import cached_property
 
+from finat.citations import cite
 from finat.finiteelementbase import FiniteElementBase
 from finat.point_set import PointSet, PointSingleton
 
@@ -371,6 +372,8 @@ class RaviartThomas(VectorFiatElement):
 
 class TrimmedSerendipityFace(VectorFiatElement):
     def __init__(self, cell, degree):
+        cite("Gillette2019")
+        cite("Crum2022")
         super().__init__(FIAT.TrimmedSerendipityFace(cell, degree))
 
     @property
@@ -380,6 +383,8 @@ class TrimmedSerendipityFace(VectorFiatElement):
 
 class TrimmedSerendipityDiv(VectorFiatElement):
     def __init__(self, cell, degree):
+        cite("Gillette2019")
+        cite("Crum2022")
         super().__init__(FIAT.TrimmedSerendipityDiv(cell, degree))
 
     @property
@@ -389,6 +394,8 @@ class TrimmedSerendipityDiv(VectorFiatElement):
 
 class TrimmedSerendipityEdge(VectorFiatElement):
     def __init__(self, cell, degree):
+        cite("Gillette2019")
+        cite("Crum2022")
         super().__init__(FIAT.TrimmedSerendipityEdge(cell, degree))
 
     @property
@@ -398,6 +405,8 @@ class TrimmedSerendipityEdge(VectorFiatElement):
 
 class TrimmedSerendipityCurl(VectorFiatElement):
     def __init__(self, cell, degree):
+        cite("Gillette2019")
+        cite("Crum2022")
         super().__init__(FIAT.TrimmedSerendipityCurl(cell, degree))
 
     @property
