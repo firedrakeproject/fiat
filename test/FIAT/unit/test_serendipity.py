@@ -1,7 +1,6 @@
 from FIAT.reference_element import (
     UFCQuadrilateral, UFCHexahedron, UFCInterval, TensorProductCell)
-from FIAT import Serendipity, TrimmedSerendipityEdge, TrimmedSerendipityFace
-from FIAT.SminusCurl import VectorTrimmedSerendipity
+from FIAT import Serendipity, TrimmedSerendipityCurl, TrimmedSerendipityEdge, TrimmedSerendipityFace
 import pytest
 import numpy as np
 import sympy
@@ -63,12 +62,13 @@ def test_trimmed_serendipity_edge_entity_dofs(degree):
     assert sorted(dofs) == list(range(element.space_dimension()))
 
 
+@pytest.mark.parametrize("family", [TrimmedSerendipityEdge, TrimmedSerendipityCurl])
 @pytest.mark.parametrize("degree", [1, 3])
-def test_trimmed_serendipity_contravariant_rotation(degree):
+def test_trimmed_serendipity_contravariant_rotation(family, degree):
     cell = UFCQuadrilateral()
     points = [[0.25, 0.5], [0.75, 0.125]]
-    edge = TrimmedSerendipityEdge(cell, degree).tabulate(1, points)
-    face = VectorTrimmedSerendipity(cell, degree, "contravariant piola").tabulate(1, points)
+    edge = family(cell, degree).tabulate(1, points)
+    face = TrimmedSerendipityFace(cell, degree).tabulate(1, points)
     for alpha, values in edge.items():
         expected = np.stack((-values[:, 1], values[:, 0]), axis=1)
         np.testing.assert_allclose(face[alpha], expected, atol=1e-12)

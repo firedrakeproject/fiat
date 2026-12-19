@@ -4,7 +4,7 @@ import numpy as np
 from FIAT.finite_element import FiniteElement
 from FIAT.dual_set import DualSet
 from FIAT.polynomial_set import mis
-from FIAT.reference_element import flatten_reference_cube
+from FIAT.reference_element import Cell, flatten_reference_cube
 
 x, y, z = symbols('x y z')
 variables = (x, y, z)
@@ -25,14 +25,14 @@ def choose_ijk_total(degree):
     return top // (2 * bottom)
 
 
-class VectorTrimmedSerendipity(FiniteElement):
+class TrimmedSerendipityOneForm(FiniteElement):
     """Vector proxies for trimmed serendipity 1-forms on squares and cubes.
 
     See Gillette, Kloefkorn and Sanders, *Computational Serendipity and
-    Tensor Product Finite Element Differential Forms*, Tables 1 and 2.
+    Tensor Product Finite Element Differential Forms*, Tables 3.1 and 3.2.
     """
 
-    def __init__(self, ref_el, degree, mapping):
+    def __init__(self, ref_el: Cell, degree: int, mapping: str) -> None:
         if degree < 1:
             raise ValueError("Trimmed serendipity elements require degree >= 1")
         if mapping not in ("covariant piola", "contravariant piola"):
@@ -97,11 +97,10 @@ class VectorTrimmedSerendipity(FiniteElement):
         self.flat_el = flat_el
         nodes = [None] * cur
         dual = DualSet(nodes, ref_el, entity_ids)
-        formdegree = 1
         super().__init__(ref_el=ref_el,
                          dual=dual,
                          order=degree,
-                         formdegree=formdegree,
+                         formdegree=1,
                          mapping=mapping)
 
     def degree(self):
@@ -190,8 +189,10 @@ class VectorTrimmedSerendipity(FiniteElement):
         return {(0,) * dim: Array(Sminus_list)}
 
 
-class TrimmedSerendipityCurl(VectorTrimmedSerendipity):
-    def __init__(self, ref_el, degree):
+class TrimmedSerendipityCurl(TrimmedSerendipityOneForm):
+    """H(curl) proxy for trimmed serendipity 1-forms (Gillette, Kloefkorn and Sanders, Tables 3.1 and 3.2)."""
+
+    def __init__(self, ref_el: Cell, degree: int) -> None:
         super().__init__(ref_el, degree, mapping="covariant piola")
 
 

@@ -18,13 +18,19 @@
 #
 # Modified by David A. Ham (david.ham@imperial.ac.uk), 2019
 
-from FIAT.SminusCurl import TrimmedSerendipityCurl, VectorTrimmedSerendipity
+from FIAT.SminusCurl import TrimmedSerendipityOneForm
+from FIAT.reference_element import Cell
 
 
-class TrimmedSerendipityEdge(TrimmedSerendipityCurl):
-    pass
+class TrimmedSerendipityEdge(TrimmedSerendipityOneForm):
+    """H(curl) proxy for trimmed serendipity 1-forms (Gillette, Kloefkorn and Sanders, Tables 3.1 and 3.2)."""
+
+    def __init__(self, ref_el: Cell, degree: int) -> None:
+        super().__init__(ref_el, degree, mapping="covariant piola")
 
 
-class TrimmedSerendipityFace(VectorTrimmedSerendipity):
-    def __init__(self, ref_el, degree):
+class TrimmedSerendipityFace(TrimmedSerendipityOneForm):
+    """H(div) proxy for trimmed serendipity 1-forms on squares (Gillette, Kloefkorn and Sanders, Table 3.1)."""
+
+    def __init__(self, ref_el: Cell, degree: int) -> None:
         super().__init__(ref_el, degree, mapping="contravariant piola")
