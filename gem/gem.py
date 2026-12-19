@@ -413,6 +413,9 @@ class Division(Scalar):
             return a
 
         if isinstance(a, Constant) and isinstance(b, Constant):
+            # Do not specify a dtype here so we fall back to whatever scalar
+            # type is given by the compiler. If a and b are integers we want
+            # to avoid accidentally doing a // b.
             return Literal(a.value / b.value)
 
         self = super(Division, cls).__new__(cls)
