@@ -13,7 +13,6 @@ class Context(object):
     def __init__(self):
         expr_counter = itertools.count(1)
         self.expr_name = defaultdict(lambda: "${}".format(next(expr_counter)))
-        index_counter = itertools.count(1)
         self.index_name = defaultdict(lambda: "i_{}".format(next(index_counter)))
         self.index_names = set()
 
@@ -32,7 +31,7 @@ class Context(object):
             assert isinstance(index, gem.Index)
 
         if index.name is None:
-            name = self.index_name[index]
+            name = f"i_{index.count}"
         elif index.name not in self.index_names:
             name = index.name
             self.index_name[index] = name
@@ -166,7 +165,7 @@ def _to_str_indexed(node, ctx, prec):
 def _to_str_indexsum(node, ctx, prec):
     result = 'Sum_{' + ','.join(map(ctx.index, node.multiindex)) + '} ' + to_str(node.children[0], ctx, prec=2)
     if prec is not None and prec > 2:
-        result = '({})'.format(result)
+        result = f'({result})'
     return result
 
 

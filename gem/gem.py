@@ -343,10 +343,6 @@ class Operator(NonTerminal):
     def free_indices(self):
         return unique(chain.from_iterable(c.free_indices for c in self.children))
 
-    @cached_property
-    def loop_indices(self):
-        return unique(chain.from_iterable(c.loop_indices for c in self.children))
-
 
 class Sum(Scalar, Operator):
 
@@ -594,22 +590,19 @@ class IndexBase(Scalar, Terminal):
 
     _dtype = uint_type
 
-    __slots__ = ('count',)
-    __back__ = ('count',)
-
     # Not true object count, just for naming purposes
     _count = 0
 
-    @property
-    def free_indices(self):
-        return (self,)
+    # @property
+    # def free_indices(self):
+    #     return (self,)
 
 
 class Index(IndexBase):
     """Free index"""
 
-    __slots__ = ('name', 'extent')
-    __front__ = ('name', 'extent')
+    __slots__ = ('name', 'extent', 'count')
+    __front__ = ('name', 'extent', 'count')
 
     def __init__(self, name=None, extent=None):
         if name is not None and not isinstance(name, str):
@@ -619,6 +612,10 @@ class Index(IndexBase):
         IndexBase._count += 1
         self.count = IndexBase._count
         self.extent = extent
+
+    @property
+    def free_indices(self):
+        return (self,)
 
     def set_extent(self, value):
         # Set extent, check for consistency
@@ -643,10 +640,6 @@ class Index(IndexBase):
     def __setstate__(self, state):
         self.name, self.extent, self.count = state
 
-    @property
-    def loop_indices(self):
-        return (self,)
-
 
 class VariableIndex(IndexBase):
     """An index that is constant during a single execution of the
@@ -656,13 +649,17 @@ class VariableIndex(IndexBase):
     __front__ = ('expression',)
 
     def __init__(self, expression):
-        assert isinstance(expression, Node)
+        expression = as_gem_uint(expression)
         assert not expression.shape
         if expression.dtype != uint_type:
             raise ValueError(f"expression.dtype ({expression.dtype}) != uint_type ({uint_type})")
         self.expression = expression
         IndexBase._count += 1
         self.count = IndexBase._count
+
+    @property
+    def free_indices(self):
+        return self.expression.free_indices
 
     def __eq__(self, other):
         if self is other:
@@ -686,19 +683,6 @@ class VariableIndex(IndexBase):
     def __reduce__(self):
         return type(self), (self.expression,)
 
-    @property
-    def extent(self):
-        # no idea about this
-        assert self.loop_indices
-        ex = 1
-        for i in self.loop_indices:
-            ex *= i.extent
-        return ex
-
-    @property
-    def loop_indices(self):
-        return self.expression.loop_indices
-
 
 class Indexed(Scalar, NonTerminal):
     __slots__ = ('multiindex', 'indirect_children')
@@ -706,13 +690,13 @@ class Indexed(Scalar, NonTerminal):
 
     def __new__(cls, aggregate, multiindex):
         # Accept numpy or any integer, but cast to int.
-        multiindex = tuple(int(i) if isinstance(i, Integral) else i
+        multiindex = tuple(as_gem_uint(i) if isinstance(i, Integral) else i
                            for i in multiindex)
 
         # Set index extents from shape
         assert len(aggregate.shape) == len(multiindex)
         for index, extent in zip(multiindex, aggregate.shape):
-            assert isinstance(index, IndexBase | numbers.Integral)
+            assert isinstance(index, IndexBase | numbers.Integral) or isinstance(index, Literal) and not index.shape
             if isinstance(index, Index):
                 index.set_extent(extent)
 
@@ -731,7 +715,12 @@ class Indexed(Scalar, NonTerminal):
         #     B, = aggregate.children
         #     jj = aggregate.multiindex
         #     ii = multiindex
-        #     if isinstance(B, Indexed):
+        #     if (
+        #         isinstance(B, Indexed)
+        #         # Don't do this for VariableIndex
+        #         and all(isinstance(i, Index) for i in ii)
+        #         and all(isinstance(j, Index) for j in jj)
+        #     ):
         #         C, = B.children
         #         kk = B.multiindex
         #         ff = C.free_indices
@@ -757,9 +746,11 @@ class Indexed(Scalar, NonTerminal):
         new_indices = []
         for i in multiindex:
             if isinstance(i, IndexBase):
-                new_indices.append(i)
+                new_indices.extend(i.free_indices)
             # elif isinstance(i, VariableIndex):
             #     new_indices.extend(i.expression.free_indices)
+            # if isinstance(i, IndexBase):
+            #     new_indices.append(i)
         self.free_indices = unique(aggregate.free_indices + tuple(new_indices))
 
         return self
@@ -927,12 +918,13 @@ class ComponentTensor(NonTerminal):
             return Zero(shape, dtype=expression.dtype)
 
         # Index folding
-        if isinstance(expression, Indexed):
-            child, = expression.children
-            # Simplify ComponentTensor(Indexed(child, i), i) -> child
-            # Only fold if the child does not depend on the multiindex
-            if multiindex == expression.multiindex and not (set(multiindex) & set(child.free_indices)):
-                return child
+        # TODO: safe to add back?
+        # if isinstance(expression, Indexed):
+        #     child, = expression.children
+        #     # Simplify ComponentTensor(Indexed(child, i), i) -> child
+        #     # Only fold if the child does not depend on the multiindex
+        #     if multiindex == expression.multiindex and not (set(multiindex) & set(child.free_indices)):
+        #         return child
 
         self = super(ComponentTensor, cls).__new__(cls)
         self.children = (expression,)
@@ -940,8 +932,9 @@ class ComponentTensor(NonTerminal):
         self.shape = shape
 
         # Collect free indices
-        # assert set(multiindex) <= set(expression.free_indices)  # loop_indices?
+        assert set(multiindex) <= set(expression.free_indices)
         self.free_indices = unique(set(expression.free_indices) - set(multiindex))
+        # self.free_indices = unique(set(expression.free_indices).symmetric_difference(set(multiindex)))
 
         return self
 
@@ -952,7 +945,7 @@ class ComponentTensor(NonTerminal):
 
 
 class IndexSum(Scalar, NonTerminal):
-    __slots__ = ('multiindex')
+    __slots__ = ('multiindex',)
     __back__ = ('multiindex',)
 
     def __new__(cls, summand, multiindex):
@@ -1060,6 +1053,10 @@ class ListTensor(NonTerminal):
         return tuple(self.array.flat)
 
     @property
+    def free_indices(self):
+        return unique(chain.from_iterable(c.free_indices for c in self.children))
+
+    @property
     def shape(self):
         return self.array.shape
 
@@ -1116,8 +1113,8 @@ class Delta(Scalar, NonIndexTerminal):
         if isinstance(i, tuple) and isinstance(j, tuple):
             # Handle multiindices
             return Product(*map(Delta, i, j, repeat(dtype)))
-        assert isinstance(i, IndexBase)
-        assert isinstance(j, IndexBase)
+        assert isinstance(i, IndexBase) or isinstance(i, Literal) and not i.shape
+        assert isinstance(j, IndexBase) or isinstance(j, Literal) and not j.shape
 
         # \delta_{i,i} = 1
         if i == j:

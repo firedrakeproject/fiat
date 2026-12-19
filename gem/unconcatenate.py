@@ -118,6 +118,7 @@ def find_group(expressions, splittable_indices):
 
 def is_variable_view(node: Node) -> bool:
     """Whether a node indexes into a variable, which split_variable can slice."""
+    raise NotImplementedError
     return (isinstance(node, FlexiblyIndexed)
             or (isinstance(node, Indexed) and isinstance(node.children[0], Variable)))
 

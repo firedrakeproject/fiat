@@ -16,7 +16,7 @@ from gem.gem import (Node, Failure, Identity, Constant, Literal, Zero,
                      Product, Sum, Comparison, Conditional, Division,
                      Index, VariableIndex, Indexed, FlexiblyIndexed,
                      IndexSum, ComponentTensor, ListTensor, Delta,
-                     partial_indexed, one)
+                     partial_indexed, one, as_gem_uint)
 
 
 @singledispatch
@@ -97,7 +97,14 @@ def replace_indices(node, self, subst):
 replace_indices.register(Node)(reuse_if_untouched_arg)
 
 
-def _replace_indices_atomic(i, self, subst):
+@replace_indices.register(Integral)
+def _(num, self, subst):
+    return as_gem_uint(num)
+
+
+@replace_indices.register(Index)
+@replace_indices.register(VariableIndex)
+def _(i, self, subst):
     if isinstance(i, VariableIndex):
         new_expr = self(i.expression, subst)
         return i if new_expr == i.expression else VariableIndex(new_expr)
@@ -108,8 +115,8 @@ def _replace_indices_atomic(i, self, subst):
 
 @replace_indices.register(Delta)
 def replace_indices_delta(node, self, subst):
-    i = _replace_indices_atomic(node.i, self, subst)
-    j = _replace_indices_atomic(node.j, self, subst)
+    i = self(node.i, subst)
+    j = self(node.j, subst)
     if i == node.i and j == node.j:
         return node
     else:
@@ -118,7 +125,7 @@ def replace_indices_delta(node, self, subst):
 
 @replace_indices.register(Indexed)
 def replace_indices_indexed(node, self, subst):
-    multiindex = tuple(_replace_indices_atomic(i, self, subst) for i in node.multiindex)
+    multiindex = tuple(self(i, subst) for i in node.multiindex)
     child, = node.children
 
     if isinstance(child, ComponentTensor):
