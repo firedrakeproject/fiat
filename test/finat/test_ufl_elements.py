@@ -74,3 +74,12 @@ def test_kmv_embedded_superdegree(cell, degrees):
     for degree in degrees:
         element = finat.ufl.FiniteElement("KMV", cell, degree)
         assert element.embedded_superdegree == FIAT.KongMulderVeldhuizen(ref_el, degree).degree()
+
+
+@pytest.mark.parametrize("family", ["Real", "DG"])
+def test_tensor_product_is_cellwise_constant(family):
+    A = finat.ufl.FiniteElement(family, ufl.interval, 0)
+    assert finat.ufl.TensorProductElement(A, A).is_cellwise_constant()
+
+    B = finat.ufl.FiniteElement("CG", ufl.interval, 1)
+    assert not finat.ufl.TensorProductElement(A, B).is_cellwise_constant()

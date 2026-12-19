@@ -485,3 +485,45 @@ def test_plain_integral_facet_moments(ref_to_phys):
     lengths = [ref_to_phys[2].phys_cell.volume_of_subcomplex(1, e) for e in range(3)]
     assert numpy.allclose(B, numpy.diag(lengths))
     assert numpy.allclose(B @ M.T, numpy.eye(3))
+
+
+@pytest.fixture(params=[
+    pytest.param(lambda: finat.Lagrange(ufc_simplex(2), 3), id="P3-triangle"),
+    pytest.param(lambda: finat.DiscontinuousLagrange(ufc_simplex(3), 2), id="DG2-tetrahedron"),
+    pytest.param(lambda: finat.TensorProductElement([finat.GaussLobattoLegendre(ufc_simplex(1), 4),
+                                                     finat.GaussLobattoLegendre(ufc_simplex(1), 4)]),
+                 id="GLL4-quadrilateral"),
+])
+def make_nodal_element(request):
+    """Return a function that makes a new instance of a nodal element."""
+    return request.param
+
+
+def tabulation_values(element, ps):
+    """Evaluate the values and the first derivatives of the basis at a point set."""
+    beta = element.get_indices()
+    return {alpha: evaluate([gem.ComponentTensor(gem.Indexed(table, beta), beta + ps.indices)])[0].arr
+            for alpha, table in element.basis_evaluation(1, ps).items()}
+
+
+def test_basis_tabulates_to_delta_at_its_dual_points(make_nodal_element):
+    element = make_nodal_element()
+    Q, x = element.dual_basis
+    table = element.basis_evaluation(0, x)[(0,) * element.cell.get_spatial_dimension()]
+    assert not gem.extract_type([table], gem.Literal)
+
+
+def test_tabulation_at_dual_points_matches_equal_element(make_nodal_element):
+    """The tabulation at the nodes of an element must not depend on whether
+    the points come from the element itself or from another equal element."""
+    element = make_nodal_element()
+    other = make_nodal_element()
+    Q, x = element.dual_basis
+    expected = tabulation_values(other, x)
+    result = tabulation_values(element, x)
+    assert result.keys() == expected.keys()
+    assert all(numpy.allclose(result[alpha], expected[alpha]) for alpha in expected)
+
+
+def test_dual_evaluation_of_basis_is_identity(make_nodal_element):
+    check_nodal(make_nodal_element())
