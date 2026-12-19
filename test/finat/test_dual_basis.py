@@ -182,6 +182,11 @@ def test_hexahedron_moment_dual_basis(family, degree):
     check_nodal(family(ufc_cell("hexahedron"), degree))
 
 
+@pytest.mark.parametrize("cell", ["quadrilateral", "hexahedron"])
+def test_scalar_serendipity_dual_basis(cell):
+    check_nodal(finat.Serendipity(ufc_cell(cell), 4))
+
+
 def test_moment_dual_basis_is_not_pointwise():
     element = finat.TrimmedSerendipityFace(ufc_cell("quadrilateral"), 2)
     assert not element.has_pointwise_dual_basis
