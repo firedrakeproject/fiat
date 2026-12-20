@@ -86,22 +86,6 @@ class SerendipityPolynomialSet(PolynomialSet):
         self.entity_ids = entity_ids
 
 
-class Serendipity(CiarletElement):
-    """Scalar serendipity on squares and cubes (Gillette, Kloefkorn and Sanders, Tables 3.1 and 3.2)."""
-
-    def __new__(cls, ref_el, degree):
-        if ref_el.get_spatial_dimension() == 1:
-            return Lagrange(ref_el, degree)
-        return super().__new__(cls)
-
-    def __init__(self, ref_el: Cell, degree: int) -> None:
-        poly_set = SerendipityPolynomialSet(ref_el, degree)
-        cube = poly_set.get_reference_element()
-        nodes = [PointEvaluation(ref_el, pt) for pt in unisolvent_pts(cube, degree)]
-        dual = DualSet(nodes, ref_el, poly_set.entity_ids)
-        super().__init__(poly_set, dual, degree, formdegree=0, ref_complex=ref_el, recombine_dual=True)
-
-
 def unisolvent_pts(K, deg):
     flat_el = flatten_reference_cube(K)
     dim = flat_el.get_spatial_dimension()
@@ -229,3 +213,19 @@ class SerendipityDualSet(DualSet):
                 entity_ids[d][e] = list(range(cur, len(nodes)))
 
         super().__init__(nodes, ref_el, entity_ids)
+
+
+class Serendipity(CiarletElement):
+    """Scalar serendipity on squares and cubes (Gillette, Kloefkorn and Sanders, Tables 3.1 and 3.2)."""
+
+    def __new__(cls, ref_el, degree):
+        if ref_el.get_spatial_dimension() == 1:
+            return Lagrange(ref_el, degree)
+        return super().__new__(cls)
+
+    def __init__(self, ref_el: Cell, degree: int) -> None:
+        poly_set = SerendipityPolynomialSet(ref_el, degree)
+        cube = poly_set.get_reference_element()
+        nodes = [PointEvaluation(ref_el, pt) for pt in unisolvent_pts(cube, degree)]
+        dual = DualSet(nodes, ref_el, poly_set.entity_ids)
+        super().__init__(poly_set, dual, degree, formdegree=0, ref_complex=ref_el, recombine_dual=True)
