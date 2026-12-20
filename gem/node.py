@@ -283,13 +283,11 @@ def reuse_if_untouched_arg(node, self, arg):
         return node.reconstruct(*new_children)
 
 
-def replace_node(expression: Node, mapping: Mapping[Node, Node], cut: Callable[[Node], bool] | None = None) -> Node:
-    """Replace subexpressions simultaneously in an expression DAG.
+def substitute(mapping: Mapping[Node, Node], cut: Callable[[Node], bool] | None = None) -> Memoizer:
+    """Return a simultaneous substitution for expression DAGs.
 
     Parameters
     ----------
-    expression : gem.node.Node
-        Root of the expression.
     mapping : collections.abc.Mapping
         Map from nodes to replacements.
     cut : collections.abc.Callable or None
@@ -297,8 +295,8 @@ def replace_node(expression: Node, mapping: Mapping[Node, Node], cut: Callable[[
 
     Returns
     -------
-    gem.node.Node
-        Expression with the specified substitutions.
+    gem.node.Memoizer
+        A callable that applies the substitutions once per distinct node.
     """
     def replace(node: Node, rec: Memoizer) -> Node:
         """Replace a node or descend into its children."""
@@ -308,4 +306,4 @@ def replace_node(expression: Node, mapping: Mapping[Node, Node], cut: Callable[[
             return mapping[node]
         return reuse_if_untouched(node, rec)
 
-    return Memoizer(replace)(expression)
+    return Memoizer(replace)

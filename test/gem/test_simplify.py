@@ -148,5 +148,5 @@ def test_simultaneous_substitution():
     x = gem.Variable("x", ())
     y = gem.Variable("y", ())
     expr = gem.ListTensor([x - y, (x - y)**2])
-    result = gem.node.replace_node(expr, {x: y, y: x})
-    assert result == gem.ListTensor([y - x, (y - x)**2])
+    swap = gem.node.substitute({x: y, y: x})
+    assert swap(expr) == gem.ListTensor([y - x, (y - x)**2])
