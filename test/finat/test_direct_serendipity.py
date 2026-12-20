@@ -98,3 +98,33 @@ def test_polynomial_reproduction_on_skew_quad(degree):
         return np.array([x**i * y**j for i in range(degree + 1) for j in range(degree + 1 - i)]).T
 
     np.testing.assert_allclose(values.arr @ polynomials(nodes), polynomials(points), atol=1e-12, rtol=1e-12)
+
+
+@pytest.mark.parametrize("backend", ["sympy", "symengine"])
+def test_symbolic_basis_derivative(backend):
+    from finat.direct_serendipity import ds_sym, diff
+
+    sp = pytest.importorskip(backend)
+    cell = FIAT.ufc_cell("quadrilateral")
+    vertices = np.asarray(cell.get_vertices(), dtype=int)
+    _, xx, basis = ds_sym(cell.topology, 2, vs=vertices, sp=sp)
+    weights = np.prod(get_pts(cell, 2), axis=1)
+    xy = sum(w * phi for w, phi in zip(weights, basis))
+    assert np.isclose(float(diff(xy, xx, (1, 1)).subs(dict(zip(xx, [0.3, 0.6])))), 1)
+
+
+@pytest.mark.parametrize("degree", [2, 3, 4])
+@pytest.mark.parametrize("alpha", [(1, 0), (0, 1), (1, 1)])
+def test_physical_derivative_of_xy(degree, alpha):
+    cell = FIAT.ufc_cell("quadrilateral")
+    element = finat.DirectSerendipity(cell, degree)
+    mapping = MyMapping(cell, [[0.1, 0.2], [0.2, 1.1], [1.3, 0.0], [1.05, 0.9]])
+    nodes = finat.point_set.PointSet(get_pts(cell, degree))
+    nodal_values = np.prod(mapping.physical_points(nodes).array, axis=1)
+
+    points = finat.point_set.PointSet(np.array([[0.2, 0.3], [0.4, 0.5]]))
+    x, y = mapping.physical_points(points).array.T
+    derivative = element.basis_evaluation(sum(alpha), points, coordinate_mapping=mapping)[alpha]
+    values, = gem.interpreter.evaluate([derivative])
+    expected = x**(1 - alpha[0]) * y**(1 - alpha[1])
+    np.testing.assert_allclose(values.arr @ nodal_values, expected, atol=1e-12, rtol=1e-12)
