@@ -12,6 +12,8 @@ dependencies = [
   "numpy>=1.16",
   "recursivenodes",
   "scipy",
+  "symengine",
+  "sympy",
 ]
 requires-python = ">=3.11"
 authors = [
@@ -31,7 +33,7 @@ Repository = "https://github.com/firedrakeproject/fiat.git"
 doc = [
   "sphinx",
 ]
-test = ["pytest", "sympy"]
+test = ["pytest"]
 
 [tool.setuptools]
 packages = ["FIAT", "finat", "finat.ufl", "gem"]

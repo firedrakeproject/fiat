@@ -268,25 +268,18 @@ class PointDerivative(Functional):
         super().__init__(ref_el, tuple(), {}, dpt_dict, "PointDeriv")
 
     def __call__(self, fn):
-        """Evaluate a partial derivative of a scalar function at the node."""
-        import gem
-        from gem.optimise import differentiate, substitute
-
+        """Evaluate the functional on the function fn. Note that this depends
+        on sympy being able to differentiate fn."""
+        import sympy
         x, = self.deriv_dict
-        X = tuple(gem.Variable(f"X[{i}]", ()) for i in range(len(x)))
-        try:
-            expr = gem.as_gem(fn(X))
-        except (AssertionError, AttributeError, TypeError, ValueError):
-            # Support callbacks that require symbolic functions from SymPy.
-            import sympy
-            X = tuple(sympy.Symbol(v.name) for v in X)
-            dvars = tuple(v for v, a in zip(X, self.alpha) for _ in range(a))
-            return sympy.lambdify(X, sympy.diff(fn(X), *dvars))(*x)
 
-        for v, a in zip(X, self.alpha):
-            for _ in range(a):
-                expr = differentiate(expr, v)
-        return substitute(expr, dict(zip(X, x))).value
+        X = tuple(sympy.Symbol(f"X[{i}]") for i in range(len(x)))
+
+        dvars = tuple(d for d, a in zip(X, self.alpha)
+                      for count in range(a))
+
+        df = sympy.lambdify(X, sympy.diff(fn(X), *dvars))
+        return df(*x)
 
 
 class PointDirectionalDerivative(Functional):

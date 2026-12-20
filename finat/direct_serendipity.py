@@ -1,7 +1,13 @@
-from types import ModuleType
+from itertools import chain, repeat
 
 import gem
 import numpy
+import sympy
+try:
+    import symengine
+    symbolics = symengine
+except ImportError:
+    symbolics = sympy
 from FIAT.polynomial_set import mis
 from FIAT.reference_element import UFCQuadrilateral
 from gem.utils import cached_property
@@ -9,7 +15,7 @@ from gem.utils import cached_property
 from finat.citations import cite
 from finat.finiteelementbase import FiniteElementBase
 from finat.physically_mapped import DirectlyDefinedElement
-from gem.optimise import differentiate
+from finat.sympy2gem import sympy2gem
 
 
 class DirectSerendipity(DirectlyDefinedElement, FiniteElementBase):
@@ -69,7 +75,7 @@ class DirectSerendipity(DirectlyDefinedElement, FiniteElementBase):
 
     @cached_property
     def _basis(self):
-        return ds_sym(self.cell.topology, self.degree)
+        return ds_sym(self.cell.topology, self.degree, sp=symbolics)
 
     def _basis_deriv(self, xx, alpha):
         key = (tuple(xx), alpha)
@@ -88,8 +94,10 @@ class DirectSerendipity(DirectlyDefinedElement, FiniteElementBase):
         :param ps: the point set.
         :param entity: the cell entity on which to tabulate.
         '''
-        # Bind the coordinates after differentiating the physical basis.
+        # Build everything in sympy
         vs, xx, _ = self._basis
+
+        # and convert -- all this can be used for each derivative!
         phys_verts = coordinate_mapping.physical_vertices()
 
         phys_points = gem.partial_indexed(
@@ -101,8 +109,8 @@ class DirectSerendipity(DirectlyDefinedElement, FiniteElementBase):
 
         repl.update(zip(xx, phys_points))
 
-        mapper = gem.node.Memoizer(gem.node.reuse_if_untouched)
-        mapper.cache.update(repl)
+        mapper = gem.node.Memoizer(sympy2gem)
+        mapper.bindings = repl
 
         result = {}
 
@@ -121,32 +129,11 @@ class DirectSerendipity(DirectlyDefinedElement, FiniteElementBase):
         return "physical"
 
 
-def _coordinates(vs: numpy.ndarray | None, sp: ModuleType | None = None) -> tuple[numpy.ndarray, numpy.ndarray]:
-    """Return vertex coordinates and the two independent variables.
-
-    Parameters
-    ----------
-    vs : numpy.ndarray or None
-        Physical vertices, or None for symbolic vertex coordinates.
-    sp : module or None
-        Optional symbolic backend for callers supplying their own expressions.
-
-    Returns
-    -------
-    tuple of numpy.ndarray
-        Vertex coordinates and point coordinates.
-    """
-    symbol = (lambda name: gem.Variable(name, ())) if sp is None else sp.Symbol
-    if vs is None:
-        vs = [[symbol(f"x{i}"), symbol(f"y{i}")] for i in range(4)]
-    return numpy.asarray(vs), numpy.asarray([symbol("x"), symbol("y")])
-
-
 def xysub(x, y):
     return {x[0]: y[0], x[1]: y[1]}
 
 
-def ds1_sym(ct, *, vs=None, sp=None):
+def ds1_sym(ct, *, vs=None, sp=symbolics):
     """Constructs lowest-order case of Arbogast's directly defined C^0 serendipity
     elements, which are a special case.
 
@@ -158,13 +145,19 @@ def ds1_sym(ct, *, vs=None, sp=None):
         physical cell independent variables (e.g. "x" and "y") and a list
         of the four basis functions.
     """
-    vs, xx = _coordinates(vs, sp)
-    substitute = gem.optimise.substitute if sp is None else sp.Basic.subs
+    if vs is None:
+        vs = numpy.asarray(list(zip(sp.symbols('x:4'),
+                                    sp.symbols('y:4'))))
+    else:
+        vs = numpy.asarray(vs)
+
+    xx = numpy.asarray(sp.symbols("x,y"))
 
     ts = numpy.zeros((4, 2), dtype=object)
     for e in range(4):
         v0id, v1id = ct[1][e][:]
-        ts[e, :] = vs[v1id, :] - vs[v0id, :]
+        for j in range(2):
+            ts[e, :] = vs[v1id, :] - vs[v0id, :]
 
     ns = numpy.zeros((4, 2), dtype=object)
     for e in (0, 3):
@@ -191,32 +184,32 @@ def ds1_sym(ct, *, vs=None, sp=None):
         dct = xysub(xx, xstars[e, :])
         i = 2*((3-e)//2)
         j = i + 1
-        xi = lams[i] * lams[j] * (1 + (-1)**(e+1) * Rs[e//2]) / substitute(lams[i], dct) / substitute(lams[j], dct) / 2
+        xi = lams[i] * lams[j] * (1 + (-1)**(e+1) * Rs[e//2]) / lams[i].subs(dct) / lams[j].subs(dct) / 2
         xis.append(xi)
 
     d = xysub(xx, vs[0, :])
-    r = lams[1] * lams[3] / substitute(lams[1], d) / substitute(lams[3], d)
+    r = lams[1] * lams[3] / lams[1].subs(d) / lams[3].subs(d)
     d = xysub(xx, vs[2, :])
-    r -= lams[0] * lams[3] / substitute(lams[0], d) / substitute(lams[3], d)
+    r -= lams[0] * lams[3] / lams[0].subs(d) / lams[3].subs(d)
     d = xysub(xx, vs[3, :])
-    r += lams[0] * lams[2] / substitute(lams[0], d) / substitute(lams[2], d)
+    r += lams[0] * lams[2] / lams[0].subs(d) / lams[2].subs(d)
     d = xysub(xx, vs[1, :])
-    r -= lams[1] * lams[2] / substitute(lams[1], d) / substitute(lams[2], d)
-    R = r - sum([substitute(r, xysub(xx, xstars[i, :])) * xis[i] for i in range(4)])
+    r -= lams[1] * lams[2] / lams[1].subs(d) / lams[2].subs(d)
+    R = r - sum([r.subs(xysub(xx, xstars[i, :])) * xis[i] for i in range(4)])
 
     n03 = numpy.array([[0, -1], [1, 0]]) @ (vs[3, :] - vs[0, :])
     lam03 = (xx - vs[0, :]) @ n03
     n12 = numpy.array([[0, -1], [1, 0]]) @ (vs[2, :] - vs[1, :])
     lam12 = (xx - vs[2, :]) @ n12
 
-    phi0tilde = lam12 - substitute(lam12, {xx[0]: vs[3, 0], xx[1]: vs[3, 1]}) * (1 + R) / 2
-    phi1tilde = lam03 - substitute(lam03, {xx[0]: vs[2, 0], xx[1]: vs[2, 1]}) * (1 - R) / 2
-    phi2tilde = lam03 - substitute(lam03, {xx[0]: vs[1, 0], xx[1]: vs[1, 1]}) * (1 - R) / 2
-    phi3tilde = lam12 - substitute(lam12, {xx[0]: vs[0, 0], xx[1]: vs[0, 1]}) * (1 + R) / 2
+    phi0tilde = lam12 - lam12.subs({xx[0]: vs[3, 0], xx[1]: vs[3, 1]}) * (1 + R) / 2
+    phi1tilde = lam03 - lam03.subs({xx[0]: vs[2, 0], xx[1]: vs[2, 1]}) * (1 - R) / 2
+    phi2tilde = lam03 - lam03.subs({xx[0]: vs[1, 0], xx[1]: vs[1, 1]}) * (1 - R) / 2
+    phi3tilde = lam12 - lam12.subs({xx[0]: vs[0, 0], xx[1]: vs[0, 1]}) * (1 + R) / 2
 
     phis = []
     for i, phitilde in enumerate([phi0tilde, phi1tilde, phi2tilde, phi3tilde]):
-        phi = phitilde / substitute(phitilde, {xx[0]: vs[i, 0], xx[1]: vs[i, 1]})
+        phi = phitilde / phitilde.subs({xx[0]: vs[i, 0], xx[1]: vs[i, 1]})
         phis.append(phi)
 
     return vs, xx, numpy.asarray(phis)
@@ -246,30 +239,21 @@ def newton_poly(nds, fs, xsym):
     return result
 
 
-def diff(expr: gem.Node, xx: tuple, alpha: tuple[int, ...]) -> gem.Node:
-    """Differentiate a basis function in physical coordinates.
+def diff(expr, xx, alpha):
+    """Differentiate expr with respect to xx.
 
-    Parameters
-    ----------
-    expr : gem.Node
-        Basis function.
-    xx : tuple
-        Physical coordinates.
-    alpha : tuple of int
-        Derivative multi-index.
-
-    Returns
-    -------
-    gem.Node
-        Differentiated basis function.
-    """
-    for x, order in zip(xx, alpha):
-        for _ in range(order):
-            expr = differentiate(expr, x) if isinstance(expr, gem.Node) else expr.diff(x)
-    return expr
+    :arg expr: symengine/symengine Expression to differentiate.
+    :arg xx: iterable of coordinates to differentiate with respect to.
+    :arg alpha: derivative multiindex, one entry for each entry of xx
+        indicating how many derivatives in that direction.
+    :returns: New symengine/symengine expression."""
+    if isinstance(expr, sympy.Expr):
+        return expr.diff(*(zip(xx, alpha)))
+    else:
+        return symengine.diff(expr, *(chain(*(repeat(x, a) for x, a in zip(xx, alpha)))))
 
 
-def dsr_sym(ct, r, *, vs=None, sp=None):
+def dsr_sym(ct, r, *, vs=None, sp=symbolics):
     """Constructs higher-order (>= 2) case of Arbogast's directly defined C^0 serendipity
     elements, which include all polynomials of degree r plus a couple of rational
     functions.
@@ -282,8 +266,12 @@ def dsr_sym(ct, r, *, vs=None, sp=None):
         physical cell independent variables (e.g. "x" and "y") and a list
         of the four basis functions.
     """
-    vs, xx = _coordinates(vs, sp)
-    substitute = gem.optimise.substitute if sp is None else sp.Basic.subs
+    if vs is None:  # do vertices symbolically
+        vs = numpy.asarray(list(zip(sp.symbols('x:4'),
+                                    sp.symbols('y:4'))))
+    else:
+        vs = numpy.asarray(vs)
+    xx = numpy.asarray(sp.symbols("x,y"))
 
     ts = numpy.zeros((4, 2), dtype=object)
     for e in range(4):
@@ -316,7 +304,7 @@ def dsr_sym(ct, r, *, vs=None, sp=None):
     elif r == 4:  # Just one point
         xbar = sum(vs[i, 0] for i in range(4)) / 4
         ybar = sum(vs[i, 1] for i in range(4)) / 4
-        internal_bfs = [bubble / substitute(bubble, xysub(xx, (xbar, ybar)))]
+        internal_bfs = [bubble / bubble.subs(xysub(xx, (xbar, ybar)))]
         internal_nodes = [(xbar, ybar)]
     else:  # build a triangular lattice inside the quad
         dx0 = (vs[1, :] - vs[0, :]) / (r-2)
@@ -353,16 +341,16 @@ def dsr_sym(ct, r, *, vs=None, sp=None):
                 k = rm4 - i - j
                 internal_nodes.append((v0 * i + v1 * j + v2 * k)/rm4)
                 ii = (i, j, k)
-                lag_cur = 1 if sp is None else sp.Integer(1)
+                lag_cur = sp.Integer(1)
                 for q in range(3):
                     for p in range(ii[q]):
                         lag_cur *= (rm4 * bary[q] - p) / (ii[q] - p)
-                lags.append(lag_cur)
+                lags.append(lag_cur.simplify())
 
         internal_bfs = []
         for lag, nd in zip(lags, internal_nodes):
             foo = lag * bubble
-            internal_bfs.append(foo / substitute(foo, xysub(xx, nd)))
+            internal_bfs.append(foo / foo.subs(xysub(xx, nd)))
 
     RV = (lams[0] - lams[1]) / (lams[0] + lams[1])
     RH = (lams[2] - lams[3]) / (lams[2] + lams[3])
@@ -370,7 +358,9 @@ def dsr_sym(ct, r, *, vs=None, sp=None):
     # R for each edge (1 on edge, zero on opposite
     Rs = [(1 - RV) / 2, (1 + RV) / 2, (1 - RH) / 2, (1 + RH) / 2]
 
-    nodes1d = [i/r if sp is None else sp.Rational(i, r) for i in range(1, r)]
+    nodes1d = [sp.Rational(i, r) for i in range(1, r)]
+
+    s = sp.Symbol('s')
 
     # for each edge:
     # I need its adjacent two edges and its opposite edge
@@ -399,7 +389,7 @@ def dsr_sym(ct, r, *, vs=None, sp=None):
     # subtracts off the value of function at internal nodes times those
     # internal basis functions
     def nodalize(f):
-        return f - sum(substitute(f, xysub(xx, nd)) * bf
+        return f - sum(f.subs(xysub(xx, nd)) * bf
                        for bf, nd in zip(internal_bfs, internal_nodes))
 
     edge_bfs = []
@@ -408,7 +398,7 @@ def dsr_sym(ct, r, *, vs=None, sp=None):
             lamadj0 = lams[adjacent_edges[ed][0]]
             lamadj1 = lams[adjacent_edges[ed][1]]
             ephi = lamadj0 * lamadj1 * Rs[ed]
-            phi = nodalize(ephi) / substitute(ephi, xysub(xx, xstars[ed]))
+            phi = nodalize(ephi) / ephi.subs(xysub(xx, xstars[ed]))
             edge_bfs.append([phi])
     else:
         for ed in range(4):
@@ -429,14 +419,15 @@ def dsr_sym(ct, r, *, vs=None, sp=None):
                 pvals = []
                 for nd in edge_nodes_cur:
                     sub = xysub(xx, nd)
-                    pval_cur = (-1 * substitute(Rcur, sub)**(r-2)
-                                / substitute(lam_op, sub))
+                    pval_cur = (-1 * Rcur.subs(sub)**(r-2)
+                                / lam_op.subs(sub))
                     pvals.append(pval_cur)
 
+                ptilde = newton_poly(nodes1d_cur, pvals, s)
                 xt = xx @ ts[ed]
                 vt0 = numpy.asarray((v0x, v0y)) @ ts[ed]
                 vt1 = numpy.asarray((v1x, v1y)) @ ts[ed]
-                p = newton_poly(nodes1d_cur, pvals, (xt-vt0) / (vt1-vt0))
+                p = ptilde.subs({s: (xt-vt0) / (vt1-vt0)})
 
                 prebf = (lams[adjacent_edges[ed][0]]
                          * lams[adjacent_edges[ed][1]]
@@ -444,7 +435,7 @@ def dsr_sym(ct, r, *, vs=None, sp=None):
                             + Rcur**(r-2) * Rs[ed]))
 
                 prebf = nodalize(prebf)
-                bfcur = prebf / substitute(prebf, xysub(xx, edge_nodes[ed][i]))
+                bfcur = prebf / prebf.subs(xysub(xx, edge_nodes[ed][i]))
                 edge_bfs_cur.append(bfcur)
 
             edge_bfs.append(edge_bfs_cur)
@@ -469,9 +460,9 @@ def dsr_sym(ct, r, *, vs=None, sp=None):
             edge_bfs_cur = edge_bfs[adj_ed]
             for k, (nd, edbf) in enumerate(zip(edge_nodes_cur, edge_bfs_cur)):
                 sb = xysub(xx, nd)
-                prebf -= substitute(lam0, sb) * substitute(lam1, sb) * edbf
+                prebf -= lam0.subs(sb) * lam1.subs(sb) * edbf
 
-        bf = nodalize(prebf) / substitute(prebf, xysub(xx, vs[v, :]))
+        bf = nodalize(prebf) / prebf.subs(xysub(xx, vs[v, :]))
         vertex_bfs.append(bf)
 
     bfs = vertex_bfs
@@ -487,7 +478,7 @@ def dsr_sym(ct, r, *, vs=None, sp=None):
     return vs, xx, numpy.asarray(bfs)
 
 
-def ds_sym(ct, r, *, vs=None, sp=None):
+def ds_sym(ct, r, *, vs=None, sp=symbolics):
     """Symbolically Constructs Arbogast's directly defined C^0 serendipity elements,
     which include all polynomials of degree r plus a couple of rational functions.
 

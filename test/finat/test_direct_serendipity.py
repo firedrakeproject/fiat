@@ -81,15 +81,3 @@ def test_kronecker(degree):
     vals = element.basis_evaluation(0, pts, coordinate_mapping=mapping)[z]
     numvals = gem.interpreter.evaluate([vals])[0].arr
     assert np.allclose(numvals, np.eye(*numvals.shape))
-
-
-@pytest.mark.parametrize("degree", [2, 3, 4])
-def test_mixed_derivative_of_xy(degree):
-    cell = FIAT.ufc_cell("quadrilateral")
-    element = finat.DirectSerendipity(cell, degree)
-    mapping = MyMapping(cell, cell.get_vertices())
-    nodes = np.asarray(get_pts(cell, degree))
-    points = finat.point_set.PointSet(np.array([[0.2, 0.3], [0.4, 0.5]]))
-    mixed = element.basis_evaluation(2, points, coordinate_mapping=mapping)[1, 1]
-    values, = gem.interpreter.evaluate([mixed])
-    np.testing.assert_allclose(values.arr @ np.prod(nodes, axis=1), 1)

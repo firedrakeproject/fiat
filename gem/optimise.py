@@ -5,7 +5,7 @@ from collections import OrderedDict, defaultdict
 from functools import singledispatch, partial
 from itertools import combinations, permutations, zip_longest
 from math import prod
-from numbers import Integral, Number
+from numbers import Integral
 
 import numpy
 
@@ -13,73 +13,10 @@ from gem.utils import groupby
 from gem.node import (Memoizer, MemoizerArg, reuse_if_untouched,
                       reuse_if_untouched_arg, traversal)
 from gem.gem import (Node, Failure, Identity, Constant, Literal, Zero,
-                     Product, Sum, Comparison, Conditional, Division, Power, Variable,
+                     Product, Sum, Comparison, Conditional, Division,
                      Index, VariableIndex, Indexed, FlexiblyIndexed,
                      IndexSum, ComponentTensor, ListTensor, Delta,
-                     partial_indexed, one, as_gem)
-
-
-def substitute(expression: Node, replacements: dict[Node, Node | Number]) -> Node:
-    """Substitute subexpressions simultaneously.
-
-    Parameters
-    ----------
-    expression : gem.Node
-        Expression to transform.
-    replacements : dict
-        Map from subexpressions to their replacements.
-
-    Returns
-    -------
-    gem.Node
-        Expression with the specified substitutions.
-    """
-    mapper = Memoizer(reuse_if_untouched)
-    mapper.cache.update((k, as_gem(v)) for k, v in replacements.items())
-    return mapper(expression)
-
-
-def differentiate(expression: Node, variable: Variable) -> Node:
-    """Differentiate a scalar rational expression.
-
-    Parameters
-    ----------
-    expression : gem.Node
-        Scalar expression built from arithmetic operations and constant powers.
-    variable : gem.Variable
-        Scalar differentiation variable.
-
-    Returns
-    -------
-    gem.Node
-        Partial derivative with respect to the variable.
-    """
-    if expression.shape or variable.shape:
-        raise ValueError("Differentiation requires a scalar expression and variable")
-
-    def derivative(node: Node, rec: Memoizer) -> Node:
-        """Apply the chain rule at one node."""
-        if isinstance(node, (Constant, Variable)):
-            return one if node == variable else Zero()
-        if isinstance(node, Sum):
-            return Sum(*map(rec, node.children))
-        if isinstance(node, Product):
-            a, b = node.children
-            return rec(a)*b + a*rec(b)
-        if isinstance(node, Division):
-            a, b = node.children
-            return (rec(a) - node*rec(b)) / b
-        if isinstance(node, Power):
-            a, b = node.children
-            if isinstance(b, Constant):
-                if b.value == 0:
-                    return Zero()
-                if b.value == 1:
-                    return rec(a)
-                return b * a**(b.value-1) * rec(a)
-        raise NotImplementedError(f"Cannot differentiate {type(node).__name__} in a scalar rational expression")
-
-    return Memoizer(derivative)(expression)
+                     partial_indexed, one)
 
 
 @singledispatch

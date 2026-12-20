@@ -18,10 +18,15 @@ and installation instructions.
 Requirements and dependencies
 =============================
 
-FIAT requires Python 3.11 or later. Pip installs the required packages
-listed in ``pyproject.toml``. Install the test dependencies with
-``pip install '.[test]'`` to run the test suite. These include SymPy for
-symbolic reference calculations and compatibility tests.
+FIAT requires Python version 2.7 or later and depends on the
+following Python packages:
+
+* NumPy
+* SymPy
+
+These packages will be automatically installed as part of the
+installation of FIAT, if not already present on your system.
+
 
 Installation instructions
 =========================
