@@ -18,50 +18,23 @@
 # Modified by David A. Ham (david.ham@imperial.ac.uk), 2019
 # Modified by Thomas Bendall (thomas.bendall@metoffice.gov.uk) 2021
 
-import numpy as np
-
 from FIAT.finite_element import CiarletElement
-from FIAT.polynomial_set import PolynomialSet
+from FIAT.polynomial_set import HypercubePolynomialSet, grad, koszul, polynomial_set_union_normalized, rotate
 from FIAT.reference_element import Cell
-from FIAT.serendipity import SerendipityDualSet, SerendipityGradientSpace
-
-
-def BrezziDouglasMariniCubeSpace(ref_el: Cell, degree: int, mapping: str) -> PolynomialSet:
-    r"""Return the rectangular BDM space :math:`\mathcal{S}_r\Lambda^1`.
-
-    Parameters
-    ----------
-    ref_el : FIAT.reference_element.Cell
-        Reference quadrilateral.
-    degree : int
-        Order :math:`r` of the space.
-    mapping : str
-        Piola mapping for the vector proxy.
-
-    Returns
-    -------
-    FIAT.polynomial_set.PolynomialSet
-        Vector polynomials of degree :math:`r` plus :math:`d\mathcal{J}_{r+1}\Lambda^0`.
-    """
-    if degree < 1 or ref_el.get_spatial_dimension() != 2:
-        raise ValueError("BDMC elements require a quadrilateral and degree >= 1")
-    gradients = SerendipityGradientSpace(ref_el, degree + 1)
-    cube = gradients.get_reference_element()
-    expansion = gradients.get_expansion_set()
-    axes = np.eye(2)[:, :, None]
-    P = np.eye(expansion.get_num_members(degree), expansion.get_num_members(gradients.get_embedded_degree()))
-    basis = [axis * phi for axis in axes for phi in P]
-    coeffs = np.concatenate((basis, gradients.get_coeffs()))
-    if mapping == "contravariant piola":
-        coeffs = np.stack((-coeffs[:, 1], coeffs[:, 0]), axis=1)
-    return PolynomialSet(cube, degree, gradients.get_embedded_degree(), expansion, coeffs)
+from FIAT.serendipity import SerendipityDualSet, SerendipityPolynomialSet
 
 
 class BrezziDouglasMariniCube(CiarletElement):
     """Rectangular BDM elements (Arnold and Awanou, *Finite element differential forms on cubical meshes*, (21))."""
 
     def __init__(self, ref_el: Cell, degree: int, mapping: str) -> None:
-        poly_set = BrezziDouglasMariniCubeSpace(ref_el, degree, mapping)
+        if degree < 1 or ref_el.get_spatial_dimension() != 2:
+            raise ValueError("BDMC elements require a quadrilateral and degree >= 1")
+        S = SerendipityPolynomialSet(ref_el, degree + 1)
+        P = HypercubePolynomialSet(ref_el, degree - 1)
+        poly_set = polynomial_set_union_normalized(grad(S), koszul(P))
+        if mapping == "contravariant piola":
+            poly_set = rotate(poly_set)
         dual = SerendipityDualSet(ref_el, degree, mapping, trimmed=False)
         super().__init__(poly_set, dual, degree, formdegree=1, mapping=mapping,
                          ref_complex=ref_el)

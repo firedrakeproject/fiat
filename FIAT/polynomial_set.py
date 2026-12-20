@@ -19,6 +19,7 @@ import math
 import numpy
 from itertools import chain
 from FIAT import expansions
+from FIAT.reference_element import Cell
 
 
 def mis(m, n):
@@ -128,6 +129,108 @@ class PolynomialSet(object):
 
     def __len__(self):
         return self.num_members
+
+
+class HypercubePolynomialSet(PolynomialSet):
+    r"""Scalar polynomials :math:`\mathcal{P}_r` of bounded total degree on the cube."""
+
+    def __init__(self, ref_el: Cell, degree: int) -> None:
+        if degree < 0:
+            raise ValueError("The degree of the polynomial space must be nonnegative")
+        expansion = expansions.HypercubeExpansionSet(ref_el)
+        super().__init__(expansion.ref_el, degree, degree, expansion, numpy.eye(expansion.get_num_members(degree)))
+
+
+def grad(poly_set: PolynomialSet) -> PolynomialSet:
+    """Apply the gradient to each scalar polynomial.
+
+    Parameters
+    ----------
+    poly_set : PolynomialSet
+        Scalar polynomials on a single cell.
+
+    Returns
+    -------
+    PolynomialSet
+        Generators of the gradient space, including any dependencies.
+    """
+    ref_el = poly_set.get_reference_element()
+    expansion = poly_set.get_expansion_set()
+    if poly_set.get_shape():
+        raise ValueError("The gradient requires scalar polynomials")
+    if ref_el.is_macrocell() or not ref_el.get_spatial_dimension():
+        raise NotImplementedError("The gradient requires a single positive-dimensional cell")
+    degree = poly_set.get_embedded_degree()
+    D = numpy.asarray(poly_set.get_dmats())
+    # Discard the highest degree in the hierarchical Legendre expansion.
+    # Keep the original expansion for bases that change with degree.
+    if isinstance(expansion, expansions.HypercubeExpansionSet):
+        degree = max(degree - 1, 0)
+        D = D[:, :expansion.get_num_members(degree)]
+    coeffs = numpy.moveaxis(D @ poly_set.get_coeffs().T, -1, 0)
+    return PolynomialSet(ref_el, max(poly_set.get_degree() - 1, 0), degree, expansion, coeffs)
+
+
+def koszul(poly_set: PolynomialSet) -> PolynomialSet:
+    r"""Contract each polynomial differential form with the position vector.
+
+    Parameters
+    ----------
+    poly_set : PolynomialSet
+        Scalar top forms or vector proxies of 2-forms in three dimensions.
+
+    Returns
+    -------
+    PolynomialSet
+        Generators of the Koszul image. Use the covariant proxy for
+        1-forms and the contravariant proxy for 2-forms in three dimensions.
+    """
+    from FIAT.quadrature_schemes import create_quadrature
+
+    ref_el = poly_set.get_reference_element()
+    dim = ref_el.get_spatial_dimension()
+    if dim not in (2, 3) or ref_el.is_macrocell():
+        raise NotImplementedError("Koszul vector proxies require a single cell in two or three dimensions")
+    expansion = poly_set.get_expansion_set()
+    degree = poly_set.get_embedded_degree() + 1
+    Q = create_quadrature(ref_el, 2 * degree, scheme="canonical")
+    pts = Q.get_points()
+    x = pts.T
+    values = poly_set.tabulate(pts)[(0,) * dim]
+    if poly_set.get_shape() == ():
+        if dim == 2:
+            x = numpy.stack((-x[1], x[0]))
+        image = x * values[:, None, :]
+    elif dim == 3 and poly_set.get_shape() == (3,):
+        image = numpy.cross(values, x[None], axis=1)
+    else:
+        raise ValueError("Expected scalar top forms or vector proxies of 2-forms in three dimensions")
+
+    # Expand the image in polynomials of one degree higher.
+    P = expansion.tabulate(degree, pts)
+    W = P * Q.get_weights()
+    coeffs = image @ numpy.linalg.solve(W @ P.T, W).T
+    return PolynomialSet(ref_el, poly_set.get_degree() + 1, degree, expansion, coeffs)
+
+
+def rotate(poly_set: PolynomialSet) -> PolynomialSet:
+    """Rotate planar vector polynomials by a positive right angle.
+
+    Parameters
+    ----------
+    poly_set : PolynomialSet
+        Vector polynomials with two components.
+
+    Returns
+    -------
+    PolynomialSet
+        Rotated vector polynomials.
+    """
+    if poly_set.get_shape() != (2,):
+        raise ValueError("Rotation requires two components")
+    x, y = numpy.moveaxis(poly_set.get_coeffs(), 1, 0)
+    return PolynomialSet(poly_set.get_reference_element(), poly_set.get_degree(), poly_set.get_embedded_degree(),
+                         poly_set.get_expansion_set(), numpy.stack((-y, x), axis=1))
 
 
 class ONPolynomialSet(PolynomialSet):

@@ -20,6 +20,7 @@ import numpy
 import sympy
 
 from FIAT import expansions, polynomial_set, reference_element
+from FIAT.bernstein import BernsteinPolynomialSet
 from FIAT.quadrature_schemes import create_quadrature
 from itertools import chain
 from unittest.mock import patch
@@ -35,6 +36,42 @@ def cell(request):
 def test_negative_polynomial_dimension(dim):
     cell = reference_element.default_simplex(dim)
     assert expansions.polynomial_dimension(cell, -1) == 0
+
+
+@pytest.mark.parametrize("degree", [0, 3])
+@pytest.mark.parametrize("space,cell", [(BernsteinPolynomialSet, reference_element.UFCTriangle()),
+                                        (polynomial_set.HypercubePolynomialSet, reference_element.UFCHexahedron())])
+def test_gradient_tabulation(space, cell, degree):
+    dim = cell.get_spatial_dimension()
+    P = space(cell, degree)
+    points = create_quadrature(cell, 2*degree + 1).get_points()
+    tab = P.tabulate(points, 1)
+    expected = numpy.stack([tab[a] for a in polynomial_set.mis(dim, 1)], axis=1)
+    actual = polynomial_set.grad(P).tabulate(points)[(0,) * dim]
+    numpy.testing.assert_allclose(actual, expected, atol=1e-13)
+
+
+@pytest.mark.parametrize("dim", [2, 3])
+def test_koszul_top_forms(dim):
+    cell = reference_element.ufc_hypercube(dim)
+    P = polynomial_set.HypercubePolynomialSet(cell, 2)
+    points = create_quadrature(cell, 8).get_points()
+    x = points.T
+    if dim == 2:
+        x = numpy.array([-x[1], x[0]])
+    expected = x * P.tabulate(points)[(0,) * dim][:, None, :]
+    actual = polynomial_set.koszul(P).tabulate(points)[(0,) * dim]
+    numpy.testing.assert_allclose(actual, expected, atol=1e-13)
+
+
+def test_koszul_two_forms():
+    cell = reference_element.ufc_simplex(3)
+    P = polynomial_set.ONPolynomialSet(cell, 2, shape=(3,))
+    points = create_quadrature(cell, 8).get_points()
+    values = P.tabulate(points)[0, 0, 0]
+    expected = numpy.cross(values, points, axisa=1, axisc=1)
+    actual = polynomial_set.koszul(P).tabulate(points)[0, 0, 0]
+    numpy.testing.assert_allclose(actual, expected, atol=1e-13)
 
 
 @pytest.mark.parametrize("shape", [(), (2,), (2, 2)])
@@ -80,6 +117,16 @@ def test_taylor_constrained_polynomial_set(dim, entity_dim, weights):
     P = polynomial_set.ONPolynomialSet(cell, degree - 1).tabulate(pts)[(0,) * dim]
     coeffs, *_ = numpy.linalg.lstsq(V.T, P.T, rcond=None)
     assert numpy.allclose(V.T @ coeffs, P.T)
+
+
+def test_hypercube_expansion_reconstruction():
+    interval = reference_element.DefaultLine()
+    square = reference_element.TensorProductCell(interval, interval)
+    expansion = expansions.HypercubeExpansionSet(reference_element.UFCQuadrilateral())
+    points = create_quadrature(square, 6).get_points()
+    actual = expansion.reconstruct(ref_el=square).tabulate(3, points)
+    expected = expansion.tabulate(3, (points + 1) / 2)
+    numpy.testing.assert_allclose(actual, expected, atol=1e-14)
 
 
 @pytest.mark.parametrize("degree", [10])

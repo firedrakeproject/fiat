@@ -99,6 +99,27 @@ def test_trimmed_serendipity_reproduces_koszul_fields(cell, family):
     np.testing.assert_allclose(actual, field(points.T), atol=1e-12)
 
 
+@pytest.mark.parametrize("degree", [1, 3])
+@pytest.mark.parametrize("cell,family,shift", [(UFCQuadrilateral(), TrimmedSerendipityCurl, 0),
+                                               (UFCHexahedron(), TrimmedSerendipityCurl, 0),
+                                               (UFCQuadrilateral(), BrezziDouglasMariniCubeEdge, 1)])
+def test_serendipity_gradients_span_curl_kernel(cell, family, shift, degree):
+    S = Serendipity(cell, degree + shift)
+    V = family(cell, degree)
+    dim = cell.get_spatial_dimension()
+    points = create_quadrature(cell, 2*V.degree()).get_points()
+    scalar = S.tabulate(1, points)
+    vector = V.tabulate(1, points)
+    directions = [tuple(axis) for axis in np.eye(dim, dtype=int)]
+    gradients = np.stack([scalar[a] for a in directions], axis=1)
+    curls = np.concatenate([vector[directions[i]][:, j] - vector[directions[j]][:, i]
+                            for i in range(dim) for j in range(i+1, dim)], axis=1)
+    values = vector[(0,) * dim]
+    combined = np.concatenate((values, gradients))
+    assert np.linalg.matrix_rank(combined.reshape(len(combined), -1)) == V.space_dimension()
+    assert V.space_dimension() - np.linalg.matrix_rank(curls) == S.space_dimension() - 1
+
+
 def test_trimmed_serendipity_face_requires_quadrilateral():
     with pytest.raises(ValueError, match="quadrilateral"):
         TrimmedSerendipityFace(UFCHexahedron(), 1)

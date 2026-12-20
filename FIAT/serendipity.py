@@ -16,14 +16,14 @@ from FIAT.finite_element import CiarletElement
 from FIAT.functional import FrobeniusIntegralMoment, PointEvaluation
 from FIAT.lagrange import Lagrange
 from FIAT.mardal_tai_winther import curl
-from FIAT.polynomial_set import PolynomialSet, mis
+from FIAT.polynomial_set import HypercubePolynomialSet, PolynomialSet, mis
 from FIAT.quadrature import QuadratureRule
 from FIAT.quadrature_schemes import create_quadrature
-from FIAT.reference_element import Cell, flatten_reference_cube, is_hypercube, make_lattice
+from FIAT.reference_element import Cell, flatten_reference_cube, is_hypercube, make_lattice, multiindex_equal
 
 
-def SerendipitySpace(ref_el: Cell, degree: int) -> tuple[PolynomialSet, dict[int, dict[int, list[int]]]]:
-    r"""Return the scalar serendipity space :math:`\mathcal{S}_r\Lambda^0`.
+class SerendipityPolynomialSet(PolynomialSet):
+    r"""Scalar serendipity space :math:`\mathcal{S}_r\Lambda^0` in entity order.
 
     Parameters
     ----------
@@ -32,49 +32,58 @@ def SerendipitySpace(ref_el: Cell, degree: int) -> tuple[PolynomialSet, dict[int
     degree : int
         Order :math:`r` of the space.
 
-    Returns
-    -------
-    FIAT.polynomial_set.PolynomialSet
-        Polynomial basis in entity order.
-    dict
+    Attributes
+    ----------
+    entity_ids : dict
         Indices of the basis functions associated with each entity.
     """
-    dim = ref_el.get_spatial_dimension()
-    if degree < 1 or dim not in (2, 3) or not is_hypercube(ref_el):
-        raise ValueError("Serendipity requires a quadrilateral or hexahedron and degree >= 1")
-    cube = flatten_reference_cube(ref_el)
-    expansion = HypercubeExpansionSet(cube)
-    total_degree = degree + dim - 1
-    _, B, H = serendipity_factors(expansion, total_degree)
 
-    # Extend each entity bubble by the vertex factors in the fixed directions.
-    vertices = list(product(range(2), repeat=dim))
-    basis = []
-    entity_ids = {}
-    for d, entities in cube.get_topology().items():
-        entity_ids[d] = {}
-        for e, ids in entities.items():
-            start = len(basis)
-            a, b = vertices[ids[0]], vertices[ids[-1]]
-            free = [i for i in range(dim) if a[i] != b[i]]
-            fixed = [H[i, a[i]] for i in range(dim) if a[i] == b[i]]
-            extension = (-1)**d * np.prod(fixed, axis=0)
-            if d == 0:
-                basis.append(extension)
-            else:
-                # Order the face coordinates cyclically as (y,z), (z,x), (x,y).
-                if d == 2 and free == [0, 2]:
-                    free.reverse()
-                for r in range(degree - 2*d + 1):
-                    powers = mis(d, r)
-                    if d == 2:
-                        powers.reverse()
-                    for alpha in powers:
-                        basis.append(extension * np.prod([B[i, j] for i, j in zip(free, alpha)], axis=0))
-            entity_ids[d][e] = list(range(start, len(basis)))
+    def __init__(self, ref_el: Cell, degree: int) -> None:
+        dim = ref_el.get_spatial_dimension()
+        if degree < 1 or dim not in (2, 3) or not is_hypercube(ref_el):
+            raise ValueError("Serendipity requires a quadrilateral or hexahedron and degree >= 1")
+        cube = flatten_reference_cube(ref_el)
+        expansion = HypercubeExpansionSet(cube)
+        total_degree = degree + dim - 1
 
-    poly_set = PolynomialSet(cube, degree, total_degree, expansion, np.array(basis))
-    return poly_set, entity_ids
+        # Expand the interval bubbles and vertex functions in shifted Legendre polynomials.
+        degrees = np.array([a for r in range(total_degree + 1) for a in multiindex_equal(dim, r)]).T
+        P = np.eye(total_degree + 1)
+        H = np.stack((P[0] - P[1], P[0] + P[1])) / 2
+        B = np.zeros((total_degree - 1, total_degree + 1))
+        # Expand x(1-x) = (P_0 - P_2)/6 on the unit interval.
+        for i, row in enumerate(B):
+            row[:i+3] = np.polynomial.legendre.legmul(P[i], [1/6, 0, -1/6])
+        B, H = (A.T[degrees].transpose(0, 2, 1) for A in (B, H))
+
+        # Extend each entity bubble by the vertex factors in the fixed directions.
+        vertices = list(product(range(2), repeat=dim))
+        basis = []
+        entity_ids = {}
+        for d, entities in cube.get_topology().items():
+            entity_ids[d] = {}
+            for e, ids in entities.items():
+                start = len(basis)
+                a, b = vertices[ids[0]], vertices[ids[-1]]
+                free = [i for i in range(dim) if a[i] != b[i]]
+                fixed = [H[i, a[i]] for i in range(dim) if a[i] == b[i]]
+                extension = (-1)**d * np.prod(fixed, axis=0)
+                if d == 0:
+                    basis.append(extension)
+                else:
+                    # Order the face coordinates cyclically as (y,z), (z,x), (x,y).
+                    if d == 2 and free == [0, 2]:
+                        free.reverse()
+                    for r in range(degree - 2*d + 1):
+                        powers = mis(d, r)
+                        if d == 2:
+                            powers.reverse()
+                        for alpha in powers:
+                            basis.append(extension * np.prod([B[i, j] for i, j in zip(free, alpha)], axis=0))
+                entity_ids[d][e] = list(range(start, len(basis)))
+
+        super().__init__(cube, degree, total_degree, expansion, np.array(basis))
+        self.entity_ids = entity_ids
 
 
 class Serendipity(CiarletElement):
@@ -86,10 +95,10 @@ class Serendipity(CiarletElement):
         return super().__new__(cls)
 
     def __init__(self, ref_el: Cell, degree: int) -> None:
-        poly_set, entity_ids = SerendipitySpace(ref_el, degree)
+        poly_set = SerendipityPolynomialSet(ref_el, degree)
         cube = poly_set.get_reference_element()
         nodes = [PointEvaluation(ref_el, pt) for pt in unisolvent_pts(cube, degree)]
-        dual = DualSet(nodes, ref_el, entity_ids)
+        dual = DualSet(nodes, ref_el, poly_set.entity_ids)
         super().__init__(poly_set, dual, degree, formdegree=0, ref_complex=ref_el, recombine_dual=True)
 
 
@@ -165,64 +174,6 @@ def unisolvent_pts_hex(K, deg):
     return pts
 
 
-def serendipity_factors(expansion: HypercubeExpansionSet, degree: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    r"""Return the interval factors of the serendipity basis.
-
-    Parameters
-    ----------
-    expansion : FIAT.expansions.HypercubeExpansionSet
-        Expansion on the reference cube.
-    degree : int
-        Maximum total degree of the products.
-
-    Returns
-    -------
-    P, B, H : numpy.ndarray
-        Coefficients of shifted Legendre polynomials, their products with
-        :math:`x(1-x)`, and the two linear vertex functions. Index each
-        array by axis and polynomial number, then multiply one factor per
-        axis to obtain the coefficients of a product.
-    """
-    indices = expansion.indices(degree).T
-    P = np.eye(degree + 1)
-    H = np.stack((P[0] - P[1], P[0] + P[1])) / 2
-    B = np.zeros((degree - 1, degree + 1))
-    # Expand x(1-x) = (P_0 - P_2)/6 on the unit interval.
-    for i, row in enumerate(B):
-        row[:i+3] = np.polynomial.legendre.legmul(P[i], [1/6, 0, -1/6])
-    return tuple(A.T[indices].transpose(0, 2, 1) for A in (P, B, H))
-
-
-def SerendipityGradientSpace(ref_el: Cell, degree: int) -> PolynomialSet:
-    r"""Return the gradients :math:`d\mathcal{J}_r\Lambda^0` modulo :math:`\mathcal{P}_{r-1}\Lambda^1`.
-
-    Parameters
-    ----------
-    ref_el : FIAT.reference_element.Cell
-        Reference quadrilateral or hexahedron.
-    degree : int
-        Order :math:`r` of the scalar serendipity space.
-
-    Returns
-    -------
-    FIAT.polynomial_set.PolynomialSet
-        Gradients of the scalar serendipity supplement.
-    """
-    dim = ref_el.get_spatial_dimension()
-    if degree < 1 or dim not in (2, 3) or not is_hypercube(ref_el):
-        raise ValueError("Serendipity requires a quadrilateral or hexahedron and degree >= 1")
-    cube = flatten_reference_cube(ref_el)
-    expansion = HypercubeExpansionSet(cube)
-    total_degree = degree + dim - 1
-    # Select the products of superlinear degree at most r outside P_r.
-    indices = expansion.indices(total_degree)
-    superlinear = np.where(indices == 1, 0, indices).sum(axis=1)
-    supplement = (indices.sum(axis=1) > degree) & (superlinear <= degree)
-    stop = expansion.get_num_members(total_degree - 1)
-    gradients = expansion.get_dmats(total_degree)[:, :stop, supplement]
-    return PolynomialSet(cube, degree - 1, total_degree - 1, expansion, np.moveaxis(gradients, -1, 0))
-
-
 class SerendipityDualSet(DualSet):
     r"""Moments for vector proxies of serendipity differential forms.
 
@@ -259,18 +210,19 @@ class SerendipityDualSet(DualSet):
             if enrich:
                 # Take the highest degree shell modulo the lower moments.
                 start = expansion.get_num_members(p + 1)
-                jet = expansion._tabulate(p + 2, points, 1)
-                grad = np.stack([jet[a][start:] for a in mis(d, 1)], axis=1)
+                P = HypercubePolynomialSet(facet, p + 2)
+                jet = P.take(range(start, len(P))).tabulate(points, 1)
+                grad = np.stack([jet[a] for a in mis(d, 1)], axis=1)
                 if hdiv:
                     tests.extend(grad)
                 elif d == 2:
-                    tests.extend(curl({a: v[start:] for a, v in jet.items()}))
+                    tests.extend(curl(jet))
                 else:
                     # Eliminate the gradient kernel of curl. Use potentials
                     # (0, q, r) where q depends on x and r on x or y.
-                    indices = expansion.indices(p + 2)[start:]
+                    degrees = np.array(list(multiindex_equal(d, p + 2)))
                     for i in range(1, d):
-                        G = grad[indices[:, :i].any(axis=1)]
+                        G = grad[degrees[:, :i].any(axis=1)]
                         tests.extend(np.cross(G, np.eye(d)[i], axisa=1, axisc=1))
 
             for e in sorted(top[d]):

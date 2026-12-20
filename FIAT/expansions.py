@@ -7,8 +7,6 @@
 and Sherwin.  These are parametrized over a reference element so as
 to allow users to get coordinates that they want."""
 
-from collections.abc import Iterator
-
 import numpy
 import math
 from FIAT import reference_element, jacobi
@@ -693,25 +691,18 @@ class HypercubeExpansionSet(ExpansionSet):
         self.ref_el = reference_element.flatten_reference_cube(ref_el)
         self.continuity = None
         vertices = numpy.asarray(self.ref_el.get_vertices())
-        self.origin = vertices[0]
-        self.scale = 2 / (vertices[-1] - vertices[0])
+        # Map the reference box to [-1, 1]^d.
+        A = numpy.diag(2 / (vertices[-1] - vertices[0]))
+        self.affine_mappings = [(A, -1 - A @ vertices[0])]
+        self.scale = 1.0
+        self.variant = None
 
-    def indices(self, degree: int) -> numpy.ndarray:
-        """Return the Legendre degrees along each axis in expansion order.
-
-        Parameters
-        ----------
-        degree : int
-            Maximum total degree.
-
-        Returns
-        -------
-        numpy.ndarray
-            One multi-index per polynomial.
-        """
-        dim = self.ref_el.get_spatial_dimension()
-        return numpy.array([a for k in range(degree + 1)
-                            for a in reference_element.multiindex_equal(dim, k)])
+    def reconstruct(self, ref_el: reference_element.Cell | None = None, scale: float | str | None = None,
+                    variant: str | None = None) -> "HypercubeExpansionSet":
+        """Reconstruct the Legendre products on a reference hypercube."""
+        if scale not in (None, 1) or variant is not None:
+            raise NotImplementedError("Legendre products support only unit scaling and the default variant")
+        return type(self)(ref_el or self.ref_el)
 
     def _tabulate_on_cell(self, n: int, pts: numpy.ndarray, order: int = 0,
                           cell: int = 0, direction: numpy.ndarray | None = None) -> dict:
@@ -720,62 +711,36 @@ class HypercubeExpansionSet(ExpansionSet):
             raise NotImplementedError("Directional derivatives of Legendre products are not implemented")
         dim = self.ref_el.get_spatial_dimension()
         shape = numpy.shape(pts)[:-1]
-        x = (numpy.reshape(pts, (-1, dim)) - self.origin) * self.scale - 1
-        indices = self.indices(n).T
-        values = [[self.scale[i]**k * jacobi.eval_jacobi_deriv_batch(0, 0, n, x[:, i:i+1], k)
+        A, b = self.affine_mappings[cell]
+        x = numpy.reshape(pts, (-1, dim)) @ A.T + b
+        degrees = numpy.array([a for r in range(n + 1) for a in reference_element.multiindex_equal(dim, r)]).T
+        values = [[A[i, i]**k * jacobi.eval_jacobi_deriv_batch(0, 0, n, x[:, i:i+1], k)
                    for k in range(order + 1)] for i in range(dim)]
         result = {}
         for r in range(order + 1):
             for alpha in reference_element.multiindex_equal(dim, r):
-                factors = [values[i][k][indices[i]] for i, k in enumerate(alpha)]
-                result[alpha] = numpy.prod(factors, axis=0).reshape((indices.shape[1], *shape))
+                factors = [values[i][k][degrees[i]] for i, k in enumerate(alpha)]
+                result[alpha] = numpy.prod(factors, axis=0).reshape((degrees.shape[1], *shape))
         return result
 
     def get_cell_node_map(self, n: int) -> numpy.ndarray:
         """Return the expansion indices on the single reference cell."""
         return numpy.arange(self.get_num_members(n))[None, :]
 
-    def coordinate_products(self, degree: int, order: int) -> Iterator[tuple[numpy.ndarray, numpy.ndarray]]:
-        r"""Yield the leading terms of :math:`x_i P_\alpha` for multi-indices of the given order.
-
-        Parameters
-        ----------
-        degree : int
-            Degree of the expansion.
-        order : int
-            Total degree of the Legendre products :math:`P_\alpha`.
-
-        Yields
-        ------
-        tuple of numpy.ndarray
-            Multi-index and coefficients of the terms of degree :math:`|\alpha|+1`
-            for each coordinate direction.
-        """
-        if not 0 <= order < degree:
-            raise ValueError("Coordinate products require 0 <= order < degree")
-        indices = self.indices(degree)
-        positions = {tuple(a): j for j, a in enumerate(indices)}
-        dim = len(self.scale)
-        unit = numpy.eye(dim, dtype=int)
-        # Use (2n + 1) t P_n = (n + 1) P_{n+1} + n P_{n-1}.
-        for alpha in indices[indices.sum(axis=1) == order]:
-            products = numpy.zeros((dim, len(indices)))
-            for i, n in enumerate(alpha):
-                products[i, positions[tuple(alpha + unit[i])]] = (n + 1) / ((2*n + 1) * self.scale[i])
-            yield alpha, products
-
     def get_dmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
         """Return the derivative matrices of the Legendre products."""
-        indices = self.indices(degree)
-        positions = {tuple(a): j for j, a in enumerate(indices)}
-        dmats = numpy.zeros((len(self.scale), len(indices), len(indices)))
+        dim = self.ref_el.get_spatial_dimension()
+        A, _ = self.affine_mappings[cell]
+        degrees = [a for r in range(degree + 1) for a in reference_element.multiindex_equal(dim, r)]
+        positions = {a: j for j, a in enumerate(degrees)}
+        dmats = numpy.zeros((dim, len(degrees), len(degrees)))
         # Use P_n' = sum_{j=n-1,n-3,...} (2j+1) P_j.
-        for col, alpha in enumerate(indices):
+        for col, alpha in enumerate(degrees):
             for i, n in enumerate(alpha):
-                beta = alpha.copy()
+                beta = list(alpha)
                 for j in range(n - 1, -1, -2):
                     beta[i] = j
-                    dmats[i, positions[tuple(beta)], col] = self.scale[i] * (2*j + 1)
+                    dmats[i, positions[tuple(beta)], col] = A[i, i] * (2*j + 1)
         return dmats
 
 
