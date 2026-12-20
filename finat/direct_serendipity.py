@@ -364,7 +364,6 @@ def dsr_sym(ct, r, *, vs=None, sp=symbolics):
 
     # for each edge:
     # I need its adjacent two edges and its opposite edge
-    # and its "tunnel R" RH or RV
     # This is very 2d specific.
     opposite_edges = {e: [eother for eother in ct[1]
                           if set(ct[1][e]).intersection(ct[1][eother]) == set()][0]
@@ -375,10 +374,8 @@ def dsr_sym(ct, r, *, vs=None, sp=symbolics):
                                        != set()]))
                       for e in ct[1]}
 
-    ae = adjacent_edges
-    tunnel_R_edges = {e: ((lams[ae[e][0]] - lams[ae[e][1]])
-                          / (lams[ae[e][0]] + lams[ae[e][1]]))
-                      for e in range(4)}
+    # Use a linear transverse factor in the supplements (Arbogast, Tao and Wang, Theorem 1).
+    transverse = {e: lams[i] - lams[j] for e, (i, j) in adjacent_edges.items()}
     edge_nodes = []
     for ed in range(4):
         ((v0x, v0y), (v1x, v1y)) = vs[ct[1][ed], :]
@@ -403,7 +400,7 @@ def dsr_sym(ct, r, *, vs=None, sp=symbolics):
     else:
         for ed in range(4):
             ((v0x, v0y), (v1x, v1y)) = vs[ct[1][ed], :]
-            Rcur = tunnel_R_edges[ed]
+            lam = transverse[ed]
             lam_op = lams[opposite_edges[ed]]
 
             edge_bfs_cur = []
@@ -419,7 +416,7 @@ def dsr_sym(ct, r, *, vs=None, sp=symbolics):
                 pvals = []
                 for nd in edge_nodes_cur:
                     sub = xysub(xx, nd)
-                    pval_cur = (-1 * Rcur.subs(sub)**(r-2)
+                    pval_cur = (-1 * lam.subs(sub)**(r-2)
                                 / lam_op.subs(sub))
                     pvals.append(pval_cur)
 
@@ -432,7 +429,7 @@ def dsr_sym(ct, r, *, vs=None, sp=symbolics):
                 prebf = (lams[adjacent_edges[ed][0]]
                          * lams[adjacent_edges[ed][1]]
                          * (lams[opposite_edges[ed]] * p
-                            + Rcur**(r-2) * Rs[ed]))
+                            + lam**(r-2) * Rs[ed]))
 
                 prebf = nodalize(prebf)
                 bfcur = prebf / prebf.subs(xysub(xx, edge_nodes[ed][i]))

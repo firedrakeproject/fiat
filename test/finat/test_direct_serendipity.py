@@ -81,3 +81,20 @@ def test_kronecker(degree):
     vals = element.basis_evaluation(0, pts, coordinate_mapping=mapping)[z]
     numvals = gem.interpreter.evaluate([vals])[0].arr
     assert np.allclose(numvals, np.eye(*numvals.shape))
+
+
+@pytest.mark.parametrize("degree", [3, 4])
+def test_polynomial_reproduction_on_skew_quad(degree):
+    cell = FIAT.ufc_cell("quadrilateral")
+    element = finat.DirectSerendipity(cell, degree)
+    mapping = MyMapping(cell, [[0.1, 0.2], [0.2, 1.1], [1.3, 0.0], [1.05, 0.9]])
+    nodes = finat.point_set.PointSet(get_pts(cell, degree))
+    points = finat.point_set.PointSet(np.array([[0.2, 0.3], [0.4, 0.5]]))
+    basis = element.basis_evaluation(0, points, coordinate_mapping=mapping)[0, 0]
+    values, = gem.interpreter.evaluate([basis])
+
+    def polynomials(ps):
+        x, y = mapping.physical_points(ps).array.T
+        return np.array([x**i * y**j for i in range(degree + 1) for j in range(degree + 1 - i)]).T
+
+    np.testing.assert_allclose(values.arr @ polynomials(nodes), polynomials(points), atol=1e-12, rtol=1e-12)
