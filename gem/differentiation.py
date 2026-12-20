@@ -73,3 +73,21 @@ def differentiate(variable: Variable) -> Memoizer:
     mapper = Memoizer(_differentiate)
     mapper.variable = variable
     return mapper
+
+
+def diff(f: Node, x: Variable) -> Node:
+    """Differentiate a GEM expression with respect to a scalar variable.
+
+    Parameters
+    ----------
+    f : gem.Node
+        Arithmetic expression or list tensor of arithmetic expressions.
+    x : gem.Variable
+        Scalar variable. Hold all other variables fixed.
+
+    Returns
+    -------
+    gem.Node
+        Partial derivative of ``f`` with the same shape as ``f``.
+    """
+    return differentiate(x)(f)
