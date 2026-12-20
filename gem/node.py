@@ -2,7 +2,6 @@
 expression DAG languages."""
 
 import collections
-from collections.abc import Callable, Mapping
 import gem
 from itertools import repeat
 
@@ -281,29 +280,3 @@ def reuse_if_untouched_arg(node, self, arg):
         return node
     else:
         return node.reconstruct(*new_children)
-
-
-def substitute(mapping: Mapping[Node, Node], cut: Callable[[Node], bool] | None = None) -> Memoizer:
-    """Return a simultaneous substitution for expression DAGs.
-
-    Parameters
-    ----------
-    mapping : collections.abc.Mapping
-        Map from nodes to replacements.
-    cut : collections.abc.Callable or None
-        Skip subexpressions for which this predicate returns true.
-
-    Returns
-    -------
-    gem.node.Memoizer
-        A callable that applies the substitutions once per distinct node.
-    """
-    def replace(node: Node, rec: Memoizer) -> Node:
-        """Replace a node or descend into its children."""
-        if cut is not None and cut(node):
-            return node
-        if node in mapping:
-            return mapping[node]
-        return reuse_if_untouched(node, rec)
-
-    return Memoizer(replace)

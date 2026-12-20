@@ -11,7 +11,8 @@ except ImportError:
 from FIAT.polynomial_set import mis
 from FIAT.reference_element import UFCQuadrilateral
 from gem.differentiation import differentiate
-from gem.node import Memoizer, substitute
+from gem.node import Memoizer
+from gem.unconcatenate import replace_node
 from gem.utils import cached_property
 
 from finat.citations import cite
@@ -104,8 +105,7 @@ class DirectSerendipity(DirectlyDefinedElement, FiniteElementBase):
         for n in range(1, order + 1):
             for i, j in mis(2, n):
                 derivatives[i, j] = dx(derivatives[i-1, j]) if i else dy(derivatives[i, j-1])
-        bind = substitute(repl)
-        return {alpha: bind(phi) for alpha, phi in derivatives.items()}
+        return {alpha: replace_node(phi, repl) for alpha, phi in derivatives.items()}
 
     def point_evaluation(self, order, point, entity=None, coordinate_mapping=None):
         """Tabulate at a symbolic reference point with arbitrary free indices."""

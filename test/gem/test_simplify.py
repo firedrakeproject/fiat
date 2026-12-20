@@ -142,11 +142,3 @@ def test_factorise_list_tensors_preserves_value():
     bindings = {x: numpy.array([5.0, 7.0])}
     expected, actual = evaluate([expression, factorised], bindings=bindings)
     numpy.testing.assert_array_equal(actual.broadcast(expected.fids), expected.arr)
-
-
-def test_simultaneous_substitution():
-    x = gem.Variable("x", ())
-    y = gem.Variable("y", ())
-    expr = gem.ListTensor([x - y, (x - y)**2])
-    swap = gem.node.substitute({x: y, y: x})
-    assert swap(expr) == gem.ListTensor([y - x, (y - x)**2])
