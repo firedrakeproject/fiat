@@ -18,7 +18,6 @@ from gem.utils import cached_property
 from finat.citations import cite
 from finat.finiteelementbase import FiniteElementBase
 from finat.physically_mapped import DirectlyDefinedElement, adjugate_and_determinant
-from finat.point_set import PointSingleton
 
 
 class DirectSerendipity(DirectlyDefinedElement, FiniteElementBase):
@@ -106,11 +105,6 @@ class DirectSerendipity(DirectlyDefinedElement, FiniteElementBase):
             for i, j in mis(2, n):
                 derivatives[i, j] = dx(derivatives[i-1, j]) if i else dy(derivatives[i, j-1])
         return {alpha: replace_node(phi, repl) for alpha, phi in derivatives.items()}
-
-    def point_evaluation(self, order, point, entity=None, coordinate_mapping=None):
-        """Tabulate at a symbolic reference point with arbitrary free indices."""
-        ps = PointSingleton(tuple(point))
-        return self.basis_evaluation(order, ps, entity, coordinate_mapping)
 
     def mapping(self):
         return "physical"
