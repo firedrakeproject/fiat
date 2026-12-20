@@ -121,9 +121,9 @@ def ds1_sym(ct, *, vs=None, sp=symbolics):
     elements, which are a special case.
 
     :arg ct: The cell topology of the reference quadrilateral.
-    :kwarg sp: GEM, SymPy or SymEngine.
     :kwarg vs: (Optional) coordinates of cell on which to construct the basis.
         If it is None, this function constructs symbols for the vertices.
+    :kwarg sp: GEM, SymPy or SymEngine.
 
     :returns: Arrays of vertex coordinates, independent point coordinates
         and nodal basis functions.
@@ -180,9 +180,10 @@ def dsr_sym(ct, r, *, vs=None, sp=symbolics):
     functions.
 
     :arg ct: The cell topology of the reference quadrilateral.
-    :kwarg sp: GEM, SymPy or SymEngine.
+    :arg r: The polynomial degree of the element.
     :kwarg vs: (Optional) coordinates of cell on which to construct the basis.
         If it is None, this function constructs symbols for the vertices.
+    :kwarg sp: GEM, SymPy or SymEngine.
 
     :returns: Arrays of vertex coordinates, independent point coordinates
         and nodal basis functions.
@@ -284,9 +285,10 @@ def ds_sym(ct, r, *, vs=None, sp=symbolics):
     """Construct the degree-r direct serendipity basis on a physical quadrilateral.
 
     :arg ct: The cell topology of the reference quadrilateral.
-    :kwarg sp: GEM, SymPy or SymEngine.
+    :arg r: The polynomial degree of the element.
     :kwarg vs: (Optional) coordinates of cell on which to construct the basis.
         If it is None, this function constructs symbols for the vertices.
+    :kwarg sp: GEM, SymPy or SymEngine.
 
     :returns: Arrays of vertex coordinates, independent point coordinates
         and nodal basis functions.
