@@ -19,7 +19,7 @@
 # Modified by Thomas Bendall (thomas.bendall@metoffice.gov.uk) 2021
 
 from FIAT.finite_element import CiarletElement
-from FIAT.polynomial_set import HypercubePolynomialSet, grad, koszul, polynomial_set_union_normalized, rotate
+from FIAT.polynomial_set import HypercubePolynomialSet, grad, koszul, perp, polynomial_set_union_normalized
 from FIAT.reference_element import Cell
 from FIAT.serendipity import SerendipityDualSet, SerendipityPolynomialSet
 
@@ -34,7 +34,7 @@ class BrezziDouglasMariniCube(CiarletElement):
         P = HypercubePolynomialSet(ref_el, degree - 1)
         poly_set = polynomial_set_union_normalized(grad(S), koszul(P))
         if mapping == "contravariant piola":
-            poly_set = rotate(poly_set)
+            poly_set = perp(poly_set)
         dual = SerendipityDualSet(ref_el, degree, mapping, trimmed=False)
         super().__init__(poly_set, dual, degree, formdegree=1, mapping=mapping,
                          ref_complex=ref_el)

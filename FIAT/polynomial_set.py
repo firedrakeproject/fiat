@@ -213,8 +213,8 @@ def koszul(poly_set: PolynomialSet) -> PolynomialSet:
     return PolynomialSet(ref_el, poly_set.get_degree() + 1, degree, expansion, coeffs)
 
 
-def rotate(poly_set: PolynomialSet) -> PolynomialSet:
-    """Rotate planar vector polynomials by a positive right angle.
+def perp(poly_set: PolynomialSet) -> PolynomialSet:
+    """Map each planar vector polynomial :math:`(u, v)` to :math:`(-v, u)`.
 
     Parameters
     ----------
