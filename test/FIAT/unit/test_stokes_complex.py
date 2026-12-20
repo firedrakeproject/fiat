@@ -25,6 +25,8 @@ from FIAT.guzman_neilan import (
 from FIAT.restricted import RestrictedElement
 from FIAT.quadrature import FacetQuadratureRule
 
+from ..utils import span_equal, span_greater_equal
+
 T = ufc_simplex(2)
 S = ufc_simplex(3)
 
@@ -39,19 +41,6 @@ def rHCT(cell):
 
 def rAQ(cell):
     return RestrictedElement(AQ(cell, reduced=True), indices=list(range(9)))
-
-
-def span_greater_equal(A, B):
-    # span(A) >= span(B)
-    A = A.reshape(A.shape[0], -1).T
-    B = B.reshape(B.shape[0], -1).T
-    x, *_ = numpy.linalg.lstsq(A, B)
-    return numpy.allclose(A @ x, B)
-
-
-def span_equal(A, B):
-    # span(A) == span(B)
-    return span_greater_equal(A, B) and span_greater_equal(B, A)
 
 
 def div(U):

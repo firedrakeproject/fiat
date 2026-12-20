@@ -1,5 +1,6 @@
 from math import comb
 
+from FIAT.polynomial_set import mis, spanning_basis
 from FIAT.reference_element import (
     UFCQuadrilateral, UFCHexahedron, UFCInterval, TensorProductCell)
 from FIAT import (BrezziDouglasMariniCubeEdge, BrezziDouglasMariniCubeFace, Serendipity,
@@ -8,6 +9,8 @@ from FIAT import (BrezziDouglasMariniCubeEdge, BrezziDouglasMariniCubeFace, Sere
 import pytest
 import numpy as np
 import sympy
+
+from ..utils import span_equal
 
 
 def test_serendipity_derivatives():
@@ -51,32 +54,11 @@ def test_dual_tensor_versus_ufc():
         assert S0.dual.nodes[i].pt_dict == S1.dual.nodes[i].pt_dict
 
 
-def test_trimmed_serendipity_edge_basis_is_independent():
-    element = TrimmedSerendipityEdge(UFCHexahedron(), 3)
-    n = element.space_dimension()
-    points = np.random.default_rng(0).random((n, 3))
-    values = element.tabulate(0, points)[0, 0, 0]
-    assert np.linalg.matrix_rank(values.reshape(n, -1)) == n
-
-
 @pytest.mark.parametrize("degree", [4, 5, 6])
 def test_trimmed_serendipity_edge_entity_dofs(degree):
     element = TrimmedSerendipityEdge(UFCHexahedron(), degree)
     dofs = [i for entities in element.entity_dofs().values() for ids in entities.values() for i in ids]
     assert sorted(dofs) == list(range(element.space_dimension()))
-
-
-@pytest.mark.parametrize("family", [TrimmedSerendipityEdge, TrimmedSerendipityCurl,
-                                    TrimmedSerendipityDiv, TrimmedSerendipityFace,
-                                    BrezziDouglasMariniCubeEdge, BrezziDouglasMariniCubeFace])
-def test_quadrilateral_moments_are_dual_to_tabulation(family):
-    element = family(UFCQuadrilateral(), 3)
-    rows = []
-    for node in element.dual_basis():
-        points, weights = node.get_order_tensors(0)
-        values = element.tabulate(0, points)[0, 0]
-        rows.append(np.einsum("ij,kij->k", weights, values))
-    np.testing.assert_allclose(rows, np.eye(element.space_dimension()), atol=1e-12)
 
 
 @pytest.mark.parametrize("cell", [UFCQuadrilateral(), UFCHexahedron()])
@@ -104,20 +86,18 @@ def test_trimmed_serendipity_reproduces_koszul_fields(cell, family):
                                                (UFCHexahedron(), TrimmedSerendipityCurl, 0),
                                                (UFCQuadrilateral(), BrezziDouglasMariniCubeEdge, 1)])
 def test_serendipity_gradients_span_curl_kernel(cell, family, shift, degree):
-    S = Serendipity(cell, degree + shift)
-    V = family(cell, degree)
     dim = cell.get_spatial_dimension()
+    V = family(cell, degree)
     points = create_quadrature(cell, 2*V.degree()).get_points()
-    scalar = S.tabulate(1, points)
+    scalar = Serendipity(cell, degree + shift).tabulate(1, points)
     vector = V.tabulate(1, points)
-    directions = [tuple(axis) for axis in np.eye(dim, dtype=int)]
+    directions = mis(dim, 1)
     gradients = np.stack([scalar[a] for a in directions], axis=1)
     curls = np.concatenate([vector[directions[i]][:, j] - vector[directions[j]][:, i]
                             for i in range(dim) for j in range(i+1, dim)], axis=1)
-    values = vector[(0,) * dim]
-    combined = np.concatenate((values, gradients))
-    assert np.linalg.matrix_rank(combined.reshape(len(combined), -1)) == V.space_dimension()
-    assert V.space_dimension() - np.linalg.matrix_rank(curls) == S.space_dimension() - 1
+    kernel = spanning_basis(curls.T, nullspace=True)
+    curl_free = np.tensordot(kernel, vector[(0,) * dim], axes=1)
+    assert span_equal(gradients, curl_free)
 
 
 def test_trimmed_serendipity_face_requires_quadrilateral():

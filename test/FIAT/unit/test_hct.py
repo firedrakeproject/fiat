@@ -6,19 +6,14 @@ from FIAT.reference_element import ufc_simplex
 from FIAT.functional import PointEvaluation
 from FIAT.macro import CkPolynomialSet
 
+from ..utils import span_greater_equal
+
 
 @pytest.fixture
 def cell():
     K = ufc_simplex(2)
     K.vertices = ((0.0, 0.1), (1.17, -0.09), (0.15, 1.84))
     return K
-
-
-def span_greater_equal(A, B):
-    # span(A) >= span(B)
-    _, residual, *_ = numpy.linalg.lstsq(A.reshape(A.shape[0], -1).T,
-                                         B.reshape(B.shape[0], -1).T)
-    return numpy.allclose(residual, 0)
 
 
 def make_points(K, degree):
