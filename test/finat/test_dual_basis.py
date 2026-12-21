@@ -16,7 +16,8 @@ from finat.point_set import PointSet, UnionPointSet
 from finat.quadrature import QuadratureRule
 from finat.quadrature_element import QuadratureElement
 from gem.interpreter import evaluate
-from FIAT import ufc_simplex
+from FIAT import BrezziDouglasMariniCubeEdge, ufc_cell, ufc_simplex
+from FIAT.finite_element import FiniteElement
 
 
 @pytest.mark.parametrize("dim", (2, 3))
@@ -153,6 +154,20 @@ def test_hdivcurl_dual_basis(family, degree):
     # index, and the weights contract against that tabulation.
     element = create_element(finat.ufl.FiniteElement(family, hdivcurl_cell(family), degree))
     check_dual_basis(element)
+
+
+def test_unimplemented_fiat_dual_basis():
+    cell = ufc_cell("quadrilateral")
+    # Use the placeholder nodes without the element-specific dual_basis override.
+    dual = BrezziDouglasMariniCubeEdge(cell, 1).get_dual_set()
+    element = finat.fiat_elements.FiatElement(FiniteElement(cell, dual, 1))
+    with pytest.raises(NotImplementedError):
+        element.dual_basis
+
+
+def test_unimplemented_fiat_dual_basis_is_not_pointwise():
+    element = finat.TrimmedSerendipityFace(ufc_cell("quadrilateral"), 2)
+    assert not element.has_pointwise_dual_basis
 
 
 def test_non_nodal_enriched_element_has_no_dual_basis():

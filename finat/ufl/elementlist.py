@@ -476,6 +476,8 @@ def canonical_element_description(family, cell, order, form_degree):
     if family == "Kong-Mulder-Veldhuizen":
         if tdim is not None and order is not None:
             embedded_degree = KongMulderVeldhuizenMonomialSet(tdim, order).degree
+    elif short_name in ("BDMCE", "BDMCF") and order is not None:
+        embedded_degree = order + 1
     elif family == "Mardal-Tai-Winther":
         embedded_degree = tdim + 1
     elif family == "Bernardi-Raugel" and order is not None:
