@@ -36,10 +36,12 @@ jobs:
         run: |
           python -m pip install '.[test]'
           python -m pip install coveralls pytest-cov
+      - name: Test GEM
+        run: python -m pytest --cov=gem/ test/gem
       - name: Test FIAT
         run: DATA_REPO_GIT="" python -m pytest --cov=FIAT/ test/FIAT
       - name: Test FInAT
-        run: DATA_REPO_GIT="" python -m pytest --cov=finat/ --cov=gem/ test/finat
+        run: python -m pytest --cov=finat/ test/finat
 
   docs:
     runs-on: ubuntu-latest
