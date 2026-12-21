@@ -32,6 +32,20 @@ from FIAT.orientation_utils import Orientation as FIATOrientation
 uint_type = numpy.dtype(numpy.uintc)
 
 
+# TODO: have some sort of Node class that this can inherit from
+class MultiIndex(tuple):
+
+    dtype = uint_type
+
+    @property
+    def children(self):
+        return tuple(self)
+
+    @property
+    def free_indices(self):
+        return unique(chain.from_iterable(c.free_indices for c in self))
+
+
 class Node(NodeBase):
     """Abstract GEM node class."""
 
@@ -243,6 +257,11 @@ class Zero(Constant):
 
     def __init__(self, shape=(), dtype=None):
         self.shape = shape
+
+        # quite ick, but should always be fine to do
+        if dtype is None:
+            dtype = uint_type
+
         self._dtype = dtype
 
     @property
@@ -282,13 +301,16 @@ class Literal(Constant):
     __back__ = ('dtype',)
 
     def __new__(cls, array, dtype=None):
-        return super(Literal, cls).__new__(cls)
-
-    def __init__(self, array, dtype=None):
         array = asarray(array)
         if dtype is not None:
             array = array.astype(dtype)
+
+        if (array == 0).all():
+            return Zero(array.shape, dtype=dtype)
+
+        self = super(Literal, cls).__new__(cls)
         self.array = array
+        return self
 
     @property
     def _dtype(self):
@@ -584,8 +606,12 @@ class Conditional(Scalar, Operator):
 
         self = super(Conditional, cls).__new__(cls)
         self.children = condition, then, else_
-        self.dtype = Node.inherit_dtype_from_children((then, else_))
         return self
+
+    @property
+    def dtype(self):
+        _, then, else_ = self.children
+        return Node.inherit_dtype_from_children((then, else_))
 
 
 class IndexBase(Scalar, Terminal):
@@ -648,7 +674,7 @@ class VariableIndex(IndexBase):
     """An index that is constant during a single execution of the
     kernel, but whose value is not known at compile time."""
 
-    __slots__ = ('expression',)
+    __slots__ = ('children',)
     __front__ = ('expression',)
 
     def __init__(self, expression):
@@ -656,9 +682,14 @@ class VariableIndex(IndexBase):
         assert not expression.shape
         if expression.dtype != uint_type:
             raise ValueError(f"expression.dtype ({expression.dtype}) != uint_type ({uint_type})")
-        self.expression = expression
+        self.children = (expression,)
         IndexBase._count += 1
         self.count = IndexBase._count
+
+    @property
+    def expression(self):
+        expr, = self.children
+        return expr
 
     @property
     def free_indices(self):
@@ -677,29 +708,27 @@ class VariableIndex(IndexBase):
     def __hash__(self):
         return hash((type(self), self.expression))
 
-    def __str__(self):
-        return str(self.expression)
-
     def __repr__(self):
-        return "%r(%r)" % (type(self), self.expression,)
+        return f"{type(self).__name__}({self.expression})"
 
     def __reduce__(self):
         return type(self), (self.expression,)
 
 
 class Indexed(Scalar, NonTerminal):
-    __slots__ = ('multiindex', 'indirect_children')
-    __back__ = ('multiindex',)
+    __slots__ = ('multiindex',)
 
     def __new__(cls, aggregate, multiindex):
         # Accept numpy or any integer, but cast to int.
-        multiindex = tuple(as_gem_uint(i) if isinstance(i, Integral) else i
-                           for i in multiindex)
+        multiindex = MultiIndex(
+            as_gem_uint(i) if isinstance(i, Integral) else i
+            for i in multiindex
+        )
 
         # Set index extents from shape
         assert len(aggregate.shape) == len(multiindex)
         for index, extent in zip(multiindex, aggregate.shape):
-            assert isinstance(index, IndexBase | numbers.Integral) or isinstance(index, Literal) and not index.shape
+            assert isinstance(index, numbers.Integral) or not index.shape
             if isinstance(index, Index):
                 index.set_extent(extent)
 
@@ -735,32 +764,28 @@ class Indexed(Scalar, NonTerminal):
         #             multiindex = ll
 
         # All indices fixed
-        if all(isinstance(i, Integral) for i in multiindex):
+        if all(isinstance(i, Constant) for i in multiindex):
+            ii = tuple(i.value for i in multiindex)
             if isinstance(aggregate, Constant):
-                return Literal(aggregate.array[multiindex], dtype=aggregate.dtype)
+                return Literal(aggregate.array[ii], dtype=aggregate.dtype)
             elif isinstance(aggregate, ListTensor):
-                return aggregate.array[multiindex]
+                return aggregate.array[ii]
 
         self = super(Indexed, cls).__new__(cls)
-        self.children = (aggregate,)
+        self.children = (aggregate, multiindex)
         self.multiindex = multiindex
-        self.indirect_children = tuple(i.expression for i in self.multiindex if isinstance(i, VariableIndex))
 
         new_indices = []
         for i in multiindex:
             if isinstance(i, IndexBase):
                 new_indices.extend(i.free_indices)
-            # elif isinstance(i, VariableIndex):
-            #     new_indices.extend(i.expression.free_indices)
-            # if isinstance(i, IndexBase):
-            #     new_indices.append(i)
         self.free_indices = unique(aggregate.free_indices + tuple(new_indices))
 
         return self
 
     @property
     def aggregate(self):
-        agg, = self.children
+        agg, ii = self.children
         return agg
 
     def index_ordering(self):
@@ -903,10 +928,11 @@ def FlexiblyIndexed(variable, dim2idxs):
 
 class ComponentTensor(NonTerminal):
     __slots__ = ('multiindex', 'shape')
-    __back__ = ('multiindex',)
 
     def __new__(cls, expression, multiindex):
         assert not expression.shape
+
+        multiindex = MultiIndex(multiindex)
 
         # Empty multiindex
         if not multiindex:
@@ -930,26 +956,24 @@ class ComponentTensor(NonTerminal):
         #         return child
 
         self = super(ComponentTensor, cls).__new__(cls)
-        self.children = (expression,)
+        self.children = (expression, multiindex)
         self.multiindex = multiindex
         self.shape = shape
 
         # Collect free indices
         assert set(multiindex) <= set(expression.free_indices)
         self.free_indices = unique(set(expression.free_indices) - set(multiindex))
-        # self.free_indices = unique(set(expression.free_indices).symmetric_difference(set(multiindex)))
 
         return self
 
     @property
     def expression(self):
-        expr, = self.children
+        expr, ii = self.children
         return expr
 
 
 class IndexSum(Scalar, NonTerminal):
     __slots__ = ('multiindex',)
-    __back__ = ('multiindex',)
 
     def __new__(cls, summand, multiindex):
         # Sum zeros
@@ -963,21 +987,21 @@ class IndexSum(Scalar, NonTerminal):
             assert numpy.prod([index.extent for index in unroll]) == 1
             summand = Indexed(ComponentTensor(summand, unroll),
                               (0,) * len(unroll))
-            multiindex = tuple(index for index in multiindex
-                               if index not in unroll)
+            multiindex = MultiIndex(index for index in multiindex
+                                    if index not in unroll)
 
         # No indices case
-        multiindex = tuple(multiindex)
+        multiindex = MultiIndex(multiindex)
         if not multiindex:
             return summand
 
         # Flatten nested sums
         if isinstance(summand, IndexSum):
-            A, = summand.children
+            A = summand.summand
             return IndexSum(A, summand.multiindex + multiindex)
 
         self = super(IndexSum, cls).__new__(cls)
-        self.children = (summand,)
+        self.children = (summand, multiindex)
         self.multiindex = multiindex
 
         # Collect shape and free indices
@@ -988,7 +1012,7 @@ class IndexSum(Scalar, NonTerminal):
 
     @property
     def summand(self):
-        s, = self.children
+        s, ii = self.children
         return s
 
 
@@ -1103,6 +1127,10 @@ class Concatenate(NonTerminal):
         return self
 
     @property
+    def free_indices(self):
+        return unique(chain.from_iterable(c.free_indices for c in self.children))
+
+    @property
     def shape(self):
         return (int(sum(numpy.prod(child.shape, dtype=int) for child in self.children)),)
 
@@ -1116,16 +1144,21 @@ class Delta(Scalar, NonIndexTerminal):
         if isinstance(i, tuple) and isinstance(j, tuple):
             # Handle multiindices
             return Product(*map(Delta, i, j, repeat(dtype)))
-        assert isinstance(i, IndexBase) or isinstance(i, Literal) and not i.shape
-        assert isinstance(j, IndexBase) or isinstance(j, Literal) and not j.shape
+
+        if isinstance(i, Integral):
+            i = Literal(i)
+        if isinstance(j, Integral):
+            j = Literal(j)
+
+        assert not i.shape
+        assert not j.shape
 
         # \delta_{i,i} = 1
         if i == j:
             return one
-
-        # Fixed indices
-        if isinstance(i, Integral) and isinstance(j, Integral):
-            return one if i == j else Zero()
+        elif isinstance(i, Constant) and isinstance(j, Constant):
+            # Fixed indices
+            return Zero()
 
         self = super(Delta, cls).__new__(cls)
         self.i = i

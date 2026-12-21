@@ -16,7 +16,7 @@ from gem.gem import (Node, Failure, Identity, Constant, Literal, Zero,
                      Product, Sum, Comparison, Conditional, Division,
                      Index, VariableIndex, Indexed, FlexiblyIndexed,
                      IndexSum, ComponentTensor, ListTensor, Delta,
-                     partial_indexed, one, as_gem_uint)
+                     partial_indexed, one, as_gem_uint, MultiIndex)
 
 
 @singledispatch
@@ -31,6 +31,7 @@ def literal_rounding(node, self):
 
 
 literal_rounding.register(Node)(reuse_if_untouched)
+literal_rounding.register(MultiIndex)(reuse_if_untouched)
 
 
 @literal_rounding.register(Literal)
@@ -67,6 +68,7 @@ def _replace_division(node, self):
 
 
 _replace_division.register(Node)(reuse_if_untouched)
+_replace_division.register(MultiIndex)(reuse_if_untouched)
 
 
 @_replace_division.register(Division)
@@ -95,6 +97,7 @@ def replace_indices(node, self, subst):
 
 
 replace_indices.register(Node)(reuse_if_untouched_arg)
+replace_indices.register(MultiIndex)(reuse_if_untouched_arg)
 
 
 @replace_indices.register(Integral)
@@ -125,8 +128,8 @@ def replace_indices_delta(node, self, subst):
 
 @replace_indices.register(Indexed)
 def replace_indices_indexed(node, self, subst):
-    multiindex = tuple(self(i, subst) for i in node.multiindex)
-    child, = node.children
+    child, multiindex = node.children
+    multiindex = tuple(self(i, subst) for i in multiindex)
 
     if isinstance(child, ComponentTensor):
         # Indexing into ComponentTensor
@@ -172,7 +175,7 @@ def replace_indices_indexsum(node, self, subst):
     # so that the sum does not capture it.
     renames = {i: Index(extent=i.extent) for i in node.multiindex if i in targets}
     indices = tuple(renames.get(i, i) for i in node.multiindex)
-    child, = node.children
+    child = node.summand
     summand = self(child, tuple(sorted((*subst, *renames.items()))))
     if not renames and summand == child:
         return node
@@ -206,6 +209,7 @@ def _constant_fold_zero(node, self):
 
 
 _constant_fold_zero.register(Node)(reuse_if_untouched)
+_constant_fold_zero.register(MultiIndex)(reuse_if_untouched)
 
 
 @_constant_fold_zero.register(Literal)
@@ -412,8 +416,7 @@ def replace_unit_vectors(sum_indices, factors):
     for k, factor in enumerate(factors):
         if not isinstance(factor, Indexed) or len(factor.multiindex) != 1:
             continue
-        index, = factor.multiindex
-        table, = factor.children
+        table, (index,) = factor.children
         if index in sum_indices and isinstance(table, Literal):
             entries = numpy.flatnonzero(table.array)
             if len(entries) == 1 and table.array[entries[0]] == 1:
@@ -743,6 +746,9 @@ def traverse_product(expression, stop_at=None, renamer=None, index_replacer=None
     stack = [expression]
     while stack:
         expr = stack.pop()
+        if isinstance(expr, MultiIndex):
+            continue
+
         if stop_at is not None and stop_at(expr):
             terms.append(expr)
         elif isinstance(expr, IndexSum):
@@ -779,6 +785,9 @@ def traverse_sum(expression, stop_at=None):
     result = []
     while stack:
         expr = stack.pop()
+        if isinstance(expr, MultiIndex):
+            continue
+
         if stop_at is not None and stop_at(expr):
             result.append(expr)
         elif isinstance(expr, Sum):
@@ -822,7 +831,7 @@ def contraction(expression):
     lt_fis = OrderedDict()  # ListTensor free indices
     for node in traversal((expression,)):
         if isinstance(node, Indexed):
-            child, = node.children
+            child = node.aggregate
             if isinstance(child, ListTensor):
                 lt_fis.update(zip_longest(node.multiindex, ()))
     lt_fis = tuple(index for index in lt_fis if index in expression.free_indices)
@@ -846,6 +855,12 @@ def _replace_delta(node, self):
 
 
 _replace_delta.register(Node)(reuse_if_untouched)
+
+
+@_replace_delta.register
+def _(ii: MultiIndex, self):
+    # don't recurse further
+    return ii
 
 
 @_replace_delta.register(Delta)
@@ -892,6 +907,12 @@ def _unroll_indexsum(node, self):
 
 
 _unroll_indexsum.register(Node)(reuse_if_untouched)
+
+
+@_unroll_indexsum.register
+def _(ii: MultiIndex, self):
+    # don't traverse further
+    return ii
 
 
 @_unroll_indexsum.register(IndexSum)  # noqa

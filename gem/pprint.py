@@ -115,10 +115,15 @@ def _to_str_index(index, ctx, prec):
     return str(index)
 
 
+@_to_str.register(gem.VariableIndex)
+def _to_str_index(index, ctx, prec):
+    return to_str(index.expression, ctx)
+
+
 @_to_str.register(gem.Zero)
 def _to_str_zero(node, ctx, prec):
     assert not node.shape
-    return "%g" % node.value
+    return str(node.value)
 
 
 @_to_str.register(gem.Literal)
@@ -126,7 +131,7 @@ def _to_str_literal(node, ctx, prec):
     if node.shape:
         return repr(node.array.tolist())
     else:
-        return "%g" % node.value
+        return str(node.value)
 
 
 @_to_str.register(gem.Tensor)
@@ -147,16 +152,8 @@ def _to_str_listtensor(node, ctx, prec):
 
 @_to_str.register(gem.Indexed)
 def _to_str_indexed(node, ctx, prec):
-    child, = node.children
-    result = to_str(child, ctx)
-    dimensions = []
-    for index in node.multiindex:
-        if isinstance(index, gem.Index):
-            dimensions.append(ctx.index(index))
-        elif isinstance(index, int):
-            dimensions.append(str(index))
-        else:
-            dimensions.append(to_str(index.expression, ctx))
+    result = to_str(node.aggregate, ctx)
+    dimensions = [to_str(i, ctx) for i in node.multiindex]
     result += '[' + ','.join(dimensions) + ']'
     return result
 
@@ -196,6 +193,15 @@ def _to_str_product(node, ctx, prec):
 def _to_str_mathfunction(node, ctx, prec):
     child, = node.children
     return f"{node.name}({to_str(child, ctx)})"
+
+
+@_to_str.register
+def _(div: gem.Division, ctx, prec):
+    a, b = [to_str(c, ctx, prec=3) for c in div.children]
+    result = f"{a} / {b}"
+    if prec is not None and prec > 3:
+        result = f"({result})"
+    return result
 
 
 @_to_str.register

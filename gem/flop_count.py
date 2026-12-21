@@ -16,6 +16,12 @@ def flops(expr):
     raise NotImplementedError(f"Don't know how to count flops of {type(expr)}")
 
 
+@flops.register
+def _(ii: gem.MultiIndex, /) -> int:
+    # Index expressions do no FLOPs
+    return 0
+
+
 @flops.register(gem.Failure)
 def flops_failure(expr):
     raise TypeError("Not expecting a Failure node")
@@ -91,12 +97,11 @@ def flops_conditional(expr):
     return condition + max(then, else_)
 
 
-@flops.register(gem.Indexed)
-def flops_indexed(expr):
-    aggregate = sum(expression_flops(child)
-                    for child in expr.children)
+@flops.register
+def _(indexed: gem.Indexed, /) -> int:
     # Average flops per entry
-    return aggregate / numpy.prod(expr.children[0].shape, dtype=int)
+    agg = indexed.aggregate
+    return expression_flops(agg) / numpy.prod(agg.shape, dtype=int)
 
 
 @flops.register(gem.IndexSum)

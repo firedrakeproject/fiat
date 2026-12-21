@@ -457,7 +457,7 @@ class FiniteElementBase(metaclass=ABCMeta):
         while children:
             nodes = []
             for c in children:
-                if isinstance(c, gem.Delta):
+                if isinstance(c, gem.Delta | gem.MultiIndex):
                     pass
                 elif isinstance(c, gem.gem.Terminal):
                     return False
