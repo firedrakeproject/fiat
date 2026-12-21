@@ -36,7 +36,7 @@ The split indices ja1, ja2, jb1, and jb2 have extents 8, 7, 7, and 8
 respectively (see the RTCF7 element construction above).  So the
 result of unconcatenate will be the list of pairs
 
-     [(v_1, e_2), (v_2, e_2)]
+     [(v_1, e_1), (v_2, e_2)]
 
 where v_1 is the first 56 entries of v, reshaped as an 8 x 7 matrix,
 indexed with (ja1, ja2), and similarly, v_2 is the second 56 entries
@@ -62,6 +62,7 @@ from gem.gem import (ComponentTensor, Concatenate, FlexiblyIndexed,
 from gem.optimise import (make_rename_map, make_renamer,
                           remove_componenttensors)
 from gem.interpreter import evaluate
+from gem.replace import replace
 
 
 __all__ = ['flatten', 'split_contraction', 'unconcatenate']
@@ -192,35 +193,6 @@ def split_variable(variable_ref, index, multiindices):
         yield sub_ref
 
 
-def _replace_node(node, self):
-    """Replace subexpressions using a given mapping.
-
-    :param node: root of expression
-    :param self: function for recursive calls
-    """
-    assert isinstance(node, Node)
-    if self.cut(node):
-        return node
-    try:
-        return self.mapping[node]
-    except KeyError:
-        return reuse_if_untouched(node, self)
-
-
-def replace_node(expression, mapping, cut=None):
-    """Replace subexpressions using a given mapping.
-
-    :param expression: a GEM expression
-    :param mapping: a :py:class:`dict` containing the substitutions
-    :param cut: cutting predicate; if returns true, it is assumed that
-                no replacements would take place in the subexpression.
-    """
-    mapper = Memoizer(_replace_node)
-    mapper.mapping = mapping
-    mapper.cut = cut or (lambda node: False)
-    return mapper(expression)
-
-
 def split_group(cache: dict, concat_group: list[Node]) -> tuple[Index, tuple, list[dict]]:
     """Splits a group of indexed Concatenate nodes into their blocks.
 
@@ -273,7 +245,7 @@ def _unconcatenate(cache, pairs):
     index, multiindices, mappings = split_group(cache, concat_group)
 
     def cut(node):
-        """No need to rebuild expression of independent of the
+        """No need to rebuild expression independent of the
         relevant concatenation index."""
         return index not in node.free_indices
 
@@ -284,14 +256,14 @@ def _unconcatenate(cache, pairs):
             split_pairs.append((var, expr))
         elif isinstance(var, FlexiblyIndexed):
             for v, m in zip(split_variable(var, index, multiindices), mappings):
-                split_pairs.append((v, replace_node(expr, m, cut)))
+                split_pairs.append((v, replace(expr, m, cut)))
         else:
             # A computed variable is split along its own Concatenate nodes
             for m in mappings:
-                v = replace_node(var, m, cut)
+                v = replace(var, m, cut)
                 if index in v.free_indices:
                     raise ValueError(f"Cannot split {index} out of {type(var).__name__}")
-                split_pairs.append((v, replace_node(expr, m, cut)))
+                split_pairs.append((v, replace(expr, m, cut)))
 
     # Run again, there may be other Concatenate groups
     return _unconcatenate(cache, split_pairs)
@@ -356,7 +328,7 @@ def _split_contraction(cache: dict, expression: Node, indices: tuple[Index, ...]
     rest = tuple(i for i in indices if i != index)
     terms = []
     for multiindex, mapping in zip(multiindices, mappings):
-        term = replace_node(expression, mapping, cut)
+        term = replace(expression, mapping, cut)
         if index in term.free_indices:
             raise ValueError(f"Cannot split {index}: it indexes a node that is "
                              "neither a Concatenate nor a variable view.")

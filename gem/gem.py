@@ -229,7 +229,7 @@ class Constant(NonIndexTerminal):
 
     Convention:
      - array: numpy array of values
-     - value: float or complex value (scalars only)
+     - value: int, float or complex value (scalars only)
     """
     pass
 
@@ -413,6 +413,9 @@ class Division(Scalar, Operator):
             return a
 
         if isinstance(a, Constant) and isinstance(b, Constant):
+            # Do not specify a dtype here so we fall back to whatever scalar
+            # type is given by the compiler. If a and b are integers we want
+            # to avoid accidentally doing a // b.
             return Literal(a.value / b.value)
 
         self = super(Division, cls).__new__(cls)
@@ -1407,7 +1410,7 @@ def as_gem(expr, dtype=None):
     dtype : numpy.dtype, optional
         The dtype of the node that ``expr`` combines with. A number then
         converts to the smallest dtype that holds both its value and
-        ``dtype``. Without ``dtype``, a number converts to float or complex.
+        ``dtype``. Without ``dtype``, numpy infers the dtype from the number.
 
     Returns
     -------
