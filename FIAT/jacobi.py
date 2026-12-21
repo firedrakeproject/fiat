@@ -100,3 +100,28 @@ def eval_jacobi_deriv_batch(a, b, n, xs, order=1):
             z *= 0.5 * (f + l)
         results[j, :] *= z
     return results
+
+
+def alpha_raising_matrix(alpha: int, size: int) -> numpy.ndarray:
+    """Return the Jacobi alpha-raising matrix on [0, 1].
+
+    For a polynomial with coefficients c in the orthonormal Jacobi basis
+    with parameters (alpha, 0), R @ c gives its coefficients in the
+    orthonormal basis with parameters (alpha + 1, 0).
+
+    Parameters
+    ----------
+    alpha : int
+        Exponent of the weight (1-y)**alpha.
+    size : int
+        Number of orthonormal Jacobi modes.
+
+    Returns
+    -------
+    numpy.ndarray
+        Upper bidiagonal matrix R of shape (size, size).
+    """
+    q = numpy.arange(size)
+    h = 2*q + alpha + 1
+    return (numpy.diag((q+alpha+1) / numpy.sqrt(h*(h+1)))
+            - numpy.diag(q[1:] / numpy.sqrt(h[1:]*(h[1:]-1)), 1))

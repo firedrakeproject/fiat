@@ -21,31 +21,6 @@ def morton_index3(p, q=0, r=0):
     return (p + q + r)*(p + q + r + 1)*(p + q + r + 2)//6 + (q + r)*(q + r + 1)//2 + r
 
 
-def _jacobi_alpha_raising_matrix(alpha: int, size: int) -> numpy.ndarray:
-    """Return the Jacobi alpha-raising matrix on [0, 1].
-
-    For a polynomial with coefficients c in the orthonormal Jacobi basis
-    with parameters (alpha, 0), R @ c gives its coefficients in the
-    orthonormal basis with parameters (alpha + 1, 0).
-
-    Parameters
-    ----------
-    alpha : int
-        Exponent of the weight (1-y)**alpha.
-    size : int
-        Number of orthonormal Jacobi modes.
-
-    Returns
-    -------
-    numpy.ndarray
-        Upper bidiagonal matrix R of shape (size, size).
-    """
-    q = numpy.arange(size)
-    h = 2*q + alpha + 1
-    return (numpy.diag((q+alpha+1) / numpy.sqrt(h*(h+1)))
-            - numpy.diag(q[1:] / numpy.sqrt(h[1:]*(h[1:]-1)), 1))
-
-
 def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
     """Return coordinate multiplication on the UFC simplex.
 
@@ -78,7 +53,7 @@ def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
                                  for prefix in mis(d-1, p)])
             end = start + len(modes)
             alpha = 2*p + d - 1
-            R = _jacobi_alpha_raising_matrix(alpha, degree-p+1)
+            R = jacobi.alpha_raising_matrix(alpha, degree-p+1)
             # Use the adjoint to lower alpha and multiply by (1-y).
             weight = R.T @ R
             for rows in modes:
@@ -91,7 +66,7 @@ def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
             if previous is not None:
                 previous_start, previous_rows, previous_R = previous
                 # Raise alpha by two when the prefix degree increases by one.
-                raise_twice = (_jacobi_alpha_raising_matrix(alpha-1, degree-p+2) @ previous_R)[:-1]
+                raise_twice = (jacobi.alpha_raising_matrix(alpha-1, degree-p+2) @ previous_R)[:-1]
                 block = numpy.kron(X[:, start:end, previous_start:start], raise_twice)
                 Y[:-1, rows[:, None], previous_rows] = block
                 Y[:-1, previous_rows[:, None], rows] = block.transpose(0, 2, 1)
