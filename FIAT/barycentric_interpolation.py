@@ -75,7 +75,6 @@ class LagrangeLineExpansionSet(expansions.LineExpansionSet):
         self.degree = max(len(wts) for wts in self.weights)-1
         self.recurrence_order = self.degree + 1
         super().__init__(ref_el)
-        self.is_hierarchical = False
         self.continuity = None if len(self.x) == sum(len(xk) for xk in self.nodes) else "C0"
 
     def get_num_members(self, n):
@@ -89,6 +88,10 @@ class LagrangeLineExpansionSet(expansions.LineExpansionSet):
 
     def get_dmats(self, degree, cell=0):
         return [self.dmats[cell].T]
+
+    def get_embedding(self, degree: int, embedded_degree: int) -> None:
+        """Return no indices. Lagrange modes depend on the interpolation nodes."""
+        return None
 
     def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
         """Reject coordinate multiplication in this basis."""
