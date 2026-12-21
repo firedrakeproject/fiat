@@ -21,24 +21,28 @@ def morton_index3(p, q=0, r=0):
     return (p + q + r)*(p + q + r + 1)*(p + q + r + 2)//6 + (q + r)*(q + r + 1)//2 + r
 
 
-def _jacobi_raise(a: int, size: int) -> numpy.ndarray:
-    """Raise the Jacobi parameter from a to a+1 on [0, 1].
+def _jacobi_alpha_raising_matrix(alpha: int, size: int) -> numpy.ndarray:
+    """Return the Jacobi alpha-raising matrix on [0, 1].
+
+    For a polynomial with coefficients c in the orthonormal Jacobi basis
+    with parameters (alpha, 0), R @ c gives its coefficients in the
+    orthonormal basis with parameters (alpha + 1, 0).
 
     Parameters
     ----------
-    a : int
-        Exponent of the weight (1-y)**a.
+    alpha : int
+        Exponent of the weight (1-y)**alpha.
     size : int
         Number of orthonormal Jacobi modes.
 
     Returns
     -------
     numpy.ndarray
-        Columns of coefficients in the new basis.
+        Upper bidiagonal matrix R of shape (size, size).
     """
     q = numpy.arange(size)
-    h = 2*q + a + 1
-    return (numpy.diag((q+a+1) / numpy.sqrt(h*(h+1)))
+    h = 2*q + alpha + 1
+    return (numpy.diag((q+alpha+1) / numpy.sqrt(h*(h+1)))
             - numpy.diag(q[1:] / numpy.sqrt(h[1:]*(h[1:]-1)), 1))
 
 
@@ -70,12 +74,12 @@ def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
         for p in range(degree+1):
             if start == X.shape[1]:
                 break
-            modes = numpy.array([[idx(*alpha, q) for q in range(degree-p+1)]
-                                 for alpha in mis(d-1, p)])
+            modes = numpy.array([[idx(*prefix, q) for q in range(degree-p+1)]
+                                 for prefix in mis(d-1, p)])
             end = start + len(modes)
-            a = 2*p + d - 1
-            R = _jacobi_raise(a, degree-p+1)
-            # Use the adjoint to lower a and multiply by (1-y).
+            alpha = 2*p + d - 1
+            R = _jacobi_alpha_raising_matrix(alpha, degree-p+1)
+            # Use the adjoint to lower alpha and multiply by (1-y).
             weight = R.T @ R
             for rows in modes:
                 Y[-1][numpy.ix_(rows, rows)] = numpy.eye(len(rows)) - weight
@@ -86,8 +90,8 @@ def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
             Y[:-1, rows[:, None], rows] = numpy.kron(X[:, start:end, start:end], weight)
             if previous is not None:
                 previous_start, previous_rows, previous_R = previous
-                # Raise a by two when the prefix degree increases by one.
-                raise_twice = (_jacobi_raise(a-1, degree-p+2) @ previous_R)[:-1]
+                # Raise alpha by two when the prefix degree increases by one.
+                raise_twice = (_jacobi_alpha_raising_matrix(alpha-1, degree-p+2) @ previous_R)[:-1]
                 block = numpy.kron(X[:, start:end, previous_start:start], raise_twice)
                 Y[:-1, rows[:, None], previous_rows] = block
                 Y[:-1, previous_rows[:, None], rows] = block.transpose(0, 2, 1)
