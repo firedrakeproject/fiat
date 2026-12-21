@@ -144,8 +144,6 @@ class PolynomialSet(object):
             return NotImplemented
         if self.get_shape() != other.get_shape():
             raise ValueError("Polynomial spaces must have the same value shape")
-        if self.expansion_set != other.expansion_set or self.expansion_set.variant != other.expansion_set.variant:
-            raise ValueError("Polynomial spaces must use the same expansion")
         return polynomial_set_union_normalized(self, other)
 
     def __len__(self):
@@ -369,7 +367,6 @@ def polynomial_set_union_normalized(A, B):
     not contain any of the same members of the set, as we construct a
     span via SVD.
     """
-    assert A.get_reference_element() == B.get_reference_element()
     new_coeffs = construct_new_coeffs(A.get_reference_element(), A, B)
 
     deg = max(A.get_degree(), B.get_degree())
@@ -384,8 +381,8 @@ def polynomial_set_union_normalized(A, B):
 
 def construct_new_coeffs(ref_el, A, B):
     """Express both sets of generators in the higher-degree expansion."""
-    if A.get_expansion_set().continuity != B.get_expansion_set().continuity:
-        raise ValueError("Continuity of expansion sets does not match.")
+    if A.get_expansion_set() != B.get_expansion_set():
+        raise ValueError("Polynomial spaces must use the same expansion")
     if A.get_embedded_degree() == B.get_embedded_degree():
         return numpy.concatenate((A.coeffs, B.coeffs), axis=0)
 

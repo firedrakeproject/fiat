@@ -474,7 +474,6 @@ class ExpansionSet(object):
 
     def __init__(self, ref_el, scale=None, variant=None):
         self.ref_el = ref_el
-        self.variant = variant
         sd = ref_el.get_spatial_dimension()
         top = ref_el.get_topology()
         # Map the UFC simplex onto [-1, 1]
@@ -859,6 +858,7 @@ class ExpansionSet(object):
     def __eq__(self, other):
         return (type(self) is type(other) and
                 self.ref_el == other.ref_el and
+                self.variant == other.variant and
                 self.continuity == other.continuity)
 
 

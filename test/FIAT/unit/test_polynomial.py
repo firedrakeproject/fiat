@@ -38,6 +38,10 @@ def test_negative_polynomial_dimension(dim):
     assert expansions.polynomial_dimension(cell, -1) == 0
 
 
+def test_expansion_equality_distinguishes_dual_modes(cell):
+    assert expansions.ExpansionSet(cell) != expansions.ExpansionSet(cell, variant="dual")
+
+
 @pytest.mark.parametrize("variant", [None, "bubble", "dual"])
 @pytest.mark.parametrize("split", [False, True])
 def test_sum_preserves_lower_degree_modes(variant, split):
