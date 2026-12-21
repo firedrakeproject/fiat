@@ -21,7 +21,7 @@ def replace(
     mapping : Mapping[gem.gem.Node, gem.gem.Node]
         A mapping containing the substitutions.
     cut : Callable[[gem.gem.Node], bool] | None
-        Cutting predicate. If ``cut(node))`` returns ``True``, it is assumed that
+        Cutting predicate. If ``cut(node)`` returns ``True``, it is assumed that
         no replacements would take place in the subexpression. Defaults to always
         returning ``False``.
     return_used : bool
@@ -32,7 +32,7 @@ def replace(
     -------
     gem.gem.Node | tuple[gem.gem.Node, set]
         The replaced expression, optionally with the set of keys in
-        ``replace_map`` that were used.
+        ``mapping`` that were used.
     """
     def maybe_replace(e, self):
         if isinstance(e, gem.Node) and cut(e):
@@ -63,10 +63,8 @@ def _replace(obj, self, /):
 _replace.register(gem.Node)(reuse_if_untouched)
 
 
-@_replace.register(numbers.Number)
-@_replace.register(gem.Terminal)
-@_replace.register(gem.Index)
-def _(obj, self, /):
+@_replace.register
+def _(obj: numbers.Number | gem.Index, self, /):
     return obj
 
 
@@ -76,24 +74,22 @@ def _(vi: gem.VariableIndex, self, /) -> gem.VariableIndex:
 
 
 @_replace.register
-def _(ct: gem.ComponentTensor, self, /) -> gem.ComponentTensor:
-    return type(ct)(
-        self(ct.expression),
-        tuple(self(i) for i in ct.multiindex),
-    )
+def _(delta: gem.Delta, self, /) -> gem.Node:
+    return delta.reconstruct(self(delta.i), self(delta.j))
 
 
 @_replace.register
-def _(indexed: gem.Indexed, self, /) -> gem.Indexed:
-    return type(indexed)(
-        self(indexed.aggregate),
-        tuple(self(i) for i in indexed.multiindex),
-    )
+def _(node: gem.ComponentTensor | gem.Indexed | gem.IndexSum, self, /) -> gem.Node:
+    child, = node.children
+    return type(node)(self(child), tuple(map(self, node.multiindex)))
 
 
 @_replace.register
-def _(indexsum: gem.IndexSum, self, /) -> gem.IndexSum:
-    return type(indexsum)(
-        self(indexsum.summand),
-        tuple(self(i) for i in indexsum.multiindex),
+def _(indexed: gem.FlexiblyIndexed, self, /) -> gem.FlexiblyIndexed:
+    variable = self(indexed.variable)
+    dim2idxs = tuple(
+        (self(offset) if isinstance(offset, gem.Node) else offset,
+         tuple((self(i), self(stride)) for i, stride in entries))
+        for offset, entries in indexed.dim2idxs
     )
+    return type(indexed)(variable, dim2idxs)

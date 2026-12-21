@@ -435,9 +435,8 @@ class Division(Scalar, Operator):
             return a
 
         if isinstance(a, Constant) and isinstance(b, Constant):
-            # Do not specify a dtype here so we fall back to whatever scalar
-            # type is given by the compiler. If a and b are integers we want
-            # to avoid accidentally doing a // b.
+            # Let NumPy infer the dtype from the quotient. Inheriting the
+            # dtype of integer operands would truncate the result.
             return Literal(a.value / b.value)
 
         self = super(Division, cls).__new__(cls)
