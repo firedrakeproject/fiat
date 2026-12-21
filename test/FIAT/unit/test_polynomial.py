@@ -15,14 +15,17 @@
 # You should have received a copy of the GNU Lesser General Public License
 # along with FIAT. If not, see <http://www.gnu.org/licenses/>.
 
-import pytest
+from itertools import chain
+from unittest.mock import patch
+
 import numpy
+import pytest
 import sympy
 
 from FIAT import expansions, polynomial_set, reference_element
+from FIAT.macro import AlfeldSplit
 from FIAT.quadrature_schemes import create_quadrature
-from itertools import chain
-from unittest.mock import patch
+from FIAT.raviart_thomas import RTSpace
 
 
 @pytest.fixture(params=(1, 2, 3))
@@ -236,8 +239,6 @@ def test_union_of_polysets(cell, degree):
 @pytest.mark.parametrize("degree", [0, 1, 5])
 @pytest.mark.parametrize("split", [False, True])
 def test_coordinate_multiplication(cell, degree, split):
-    from FIAT.macro import AlfeldSplit
-
     if split:
         cell = AlfeldSplit(reference_element.ufc_simplex(cell.get_spatial_dimension()))
     dim = cell.get_spatial_dimension()
@@ -253,8 +254,6 @@ def test_coordinate_multiplication(cell, degree, split):
 
 @pytest.mark.parametrize("degree", [1, 3])
 def test_raviart_thomas_radial_polynomials(cell, degree):
-    from FIAT.raviart_thomas import RTSpace
-
     dim = cell.get_spatial_dimension()
     pts = create_quadrature(cell, 2*degree).get_points()
     basis = RTSpace(cell, degree).tabulate(pts)[(0,) * dim]
