@@ -236,6 +236,6 @@ def test_refactorise_cancels_deltas():
 
     factored, under_sum, nested = collect_monomials([expr], classifier)[0]
 
-    assert factored == Monomial((), (A_pj, A_pj), gem.Literal(1))
+    assert factored == Monomial((), (A_pj, A_pj), gem.Literal(1.))
     assert nested == Monomial((), (), gem.Product(C_p, B_p))
     assert under_sum.sum_indices == (q,)

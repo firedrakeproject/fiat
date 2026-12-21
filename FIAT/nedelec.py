@@ -10,7 +10,6 @@ from FIAT import (polynomial_set, expansions, dual_set,
 import numpy
 from itertools import chain
 from FIAT.check_format_variant import check_format_variant, parse_quadrature_scheme
-from FIAT.quadrature_schemes import create_quadrature
 from FIAT.quadrature import FacetQuadratureRule
 
 
@@ -32,19 +31,9 @@ def NedelecSpace2D(ref_el, degree):
                                   for i in range(sd))))
     vec_Pk_from_Pkp1 = vec_Pkp1.take(vec_Pk_indices)
 
-    Pkp1 = polynomial_set.ONPolynomialSet(ref_el, k + 1)
-    PkH = Pkp1.take(list(range(dimPkm1, dimPk)))
-
-    Q = create_quadrature(ref_el, 2 * (k + 1))
-    Qpts, Qwts = Q.get_points(), Q.get_weights()
-
-    PkH_at_Qpts = PkH.tabulate(Qpts)[(0,) * sd]
-    Pkp1_at_Qpts = Pkp1.tabulate(Qpts)[(0,) * sd]
-
-    CrossX = numpy.dot(numpy.array([[0.0, 1.0], [-1.0, 0.0]]), Qpts.T)
-    PkHCrossX_at_Qpts = PkH_at_Qpts[:, None, :] * CrossX[None, :, :]
-    PkHCrossX_coeffs = numpy.dot(numpy.multiply(PkHCrossX_at_Qpts, Qwts),
-                                 Pkp1_at_Qpts.T)
+    X = vec_Pkp1.get_expansion_set().get_xmats(k)
+    x, y = X[:, :, dimPkm1:]
+    PkHCrossX_coeffs = numpy.stack((y.T, -x.T), axis=1)
     PkHcrossX = polynomial_set.PolynomialSet(ref_el,
                                              k + 1,
                                              k + 1,
@@ -72,22 +61,10 @@ def NedelecSpace3D(ref_el, degree):
                                   for i in range(sd))))
     vec_Pk = vec_Pkp1.take(vec_Pk_indices)
 
-    vec_Pke_indices = list(chain(*(range(i * dimPkp1 + dimPkm1, i * dimPkp1 + dimPk)
-                                   for i in range(sd))))
-    vec_Pke = vec_Pkp1.take(vec_Pke_indices)
-
-    Pkp1 = polynomial_set.ONPolynomialSet(ref_el, k + 1)
-
-    Q = create_quadrature(ref_el, 2 * (k + 1))
-    Qpts, Qwts = Q.get_points(), Q.get_weights()
-
-    Pke_qpts = vec_Pke.tabulate(Qpts)[(0,) * sd]
-    Pkp1_at_Qpts = Pkp1.tabulate(Qpts)[(0,) * sd]
-
-    x = Qpts.T
-    PkCrossX_at_Qpts = numpy.cross(Pke_qpts, x[None, :, :], axis=1)
-    PkCrossXcoeffs = numpy.dot(numpy.multiply(PkCrossX_at_Qpts, Qwts), Pkp1_at_Qpts.T)
-
+    X = vec_Pkp1.get_expansion_set().get_xmats(k)
+    x = X[:, :, dimPkm1:].transpose(2, 1, 0)
+    cross = numpy.cross(numpy.eye(sd)[:, None, None, :], x)
+    PkCrossXcoeffs = cross.reshape(-1, dimPkp1, sd).transpose(0, 2, 1)
     PkCrossX = polynomial_set.PolynomialSet(ref_el,
                                             k + 1,
                                             k + 1,
