@@ -185,31 +185,25 @@ def koszul(poly_set: PolynomialSet) -> PolynomialSet:
         Generators of the Koszul image. Use the covariant proxy for
         1-forms and the contravariant proxy for 2-forms in three dimensions.
     """
-    from FIAT.quadrature_schemes import create_quadrature
-
     ref_el = poly_set.get_reference_element()
     dim = ref_el.get_spatial_dimension()
     if dim not in (2, 3) or ref_el.is_macrocell():
         raise NotImplementedError("Koszul vector proxies require a single cell in two or three dimensions")
     expansion = poly_set.get_expansion_set()
     degree = poly_set.get_embedded_degree() + 1
-    Q = create_quadrature(ref_el, 2 * degree, scheme="canonical")
-    pts = Q.get_points()
-    x = pts.T
-    values = poly_set.tabulate(pts)[(0,) * dim]
+    X = expansion.get_xmats(degree - 1)
+    values = poly_set.get_coeffs()
     if poly_set.get_shape() == ():
         if dim == 2:
-            x = numpy.stack((-x[1], x[0]))
-        image = x * values[:, None, :]
+            X = numpy.stack((-X[1], X[0]))
+        coeffs = numpy.moveaxis(X @ values.T, -1, 0)
     elif dim == 3 and poly_set.get_shape() == (3,):
-        image = numpy.cross(values, x[None], axis=1)
+        x, y, z = X
+        u, v, w = values.transpose(1, 2, 0)
+        cross = numpy.stack((z @ v - y @ w, x @ w - z @ u, y @ u - x @ v))
+        coeffs = numpy.moveaxis(cross, -1, 0)
     else:
         raise ValueError("Expected scalar top forms or vector proxies of 2-forms in three dimensions")
-
-    # Expand the image in polynomials of one degree higher.
-    P = expansion.tabulate(degree, pts)
-    W = P * Q.get_weights()
-    coeffs = image @ numpy.linalg.solve(W @ P.T, W).T
     return PolynomialSet(ref_el, poly_set.get_degree() + 1, degree, expansion, coeffs)
 
 

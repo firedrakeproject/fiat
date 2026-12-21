@@ -907,7 +907,7 @@ class HypercubeExpansionSet(ExpansionSet):
         shape = numpy.shape(pts)[:-1]
         A, b = self.affine_mappings[cell]
         x = numpy.reshape(pts, (-1, dim)) @ A.T + b
-        degrees = numpy.array([a for r in range(n + 1) for a in reference_element.multiindex_equal(dim, r)]).T
+        degrees = numpy.array(self._indices(n)).T
         values = [[A[i, i]**k * jacobi.eval_jacobi_deriv_batch(0, 0, n, x[:, i:i+1], k)
                    for k in range(order + 1)] for i in range(dim)]
         result = {}
@@ -921,11 +921,63 @@ class HypercubeExpansionSet(ExpansionSet):
         """Return the expansion indices on the single reference cell."""
         return numpy.arange(self.get_num_members(n))[None, :]
 
+    def _indices(self, degree: int) -> list[tuple[int, ...]]:
+        """Enumerate the multi-indices of the Legendre products.
+
+        Parameters
+        ----------
+        degree : int
+            Maximum total degree.
+
+        Returns
+        -------
+        list[tuple[int, ...]]
+            Multi-indices in expansion order.
+        """
+        dim = self.ref_el.get_spatial_dimension()
+        return [a for r in range(degree + 1) for a in reference_element.multiindex_equal(dim, r)]
+
+    def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
+        """Return coordinate multiplication for shifted Legendre products.
+
+        Parameters
+        ----------
+        degree : int
+            Degree of the input expansion.
+        cell : int
+            Reference cell index.
+
+        Returns
+        -------
+        numpy.ndarray
+            Matrices with one column per input mode and one row per mode
+            of the expansion of degree one higher.
+        """
+        if degree < 0:
+            raise ValueError("Coordinate multiplication requires a nonnegative degree")
+        A, b = self.affine_mappings[cell]
+        modes = self._indices(degree+1)
+        positions = {alpha: j for j, alpha in enumerate(modes)}
+        size = self.get_num_members(degree)
+        X = numpy.zeros((len(A), len(modes), size))
+        # Use (2n+1) t P_n = (n+1) P_{n+1} + n P_{n-1} with t = A_ii x_i + b_i.
+        for col, alpha in enumerate(modes[:size]):
+            for i, n in enumerate(alpha):
+                beta = list(alpha)
+                X[i, col, col] = -b[i] / A[i, i]
+                scale = 1 / ((2*n+1) * A[i, i])
+                beta[i] = n+1
+                X[i, positions[tuple(beta)], col] = (n+1) * scale
+                if n:
+                    beta[i] = n-1
+                    X[i, positions[tuple(beta)], col] = n * scale
+        return X
+
     def get_dmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
         """Return the derivative matrices of the Legendre products."""
         dim = self.ref_el.get_spatial_dimension()
         A, _ = self.affine_mappings[cell]
-        degrees = [a for r in range(degree + 1) for a in reference_element.multiindex_equal(dim, r)]
+        degrees = self._indices(degree)
         positions = {a: j for j, a in enumerate(degrees)}
         dmats = numpy.zeros((dim, len(degrees), len(degrees)))
         # Use P_n' = sum_{j=n-1,n-3,...} (2j+1) P_j.

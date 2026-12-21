@@ -344,3 +344,14 @@ def test_coordinate_product_rule(cell, degree):
     for i, (d, dnext) in enumerate(zip(D, Dnext)):
         for j, x in enumerate(X):
             numpy.testing.assert_allclose(dnext @ x - x @ d, (i == j) * inclusion, atol=1e-12)
+
+
+@pytest.mark.parametrize("degree", [0, 4])
+@pytest.mark.parametrize("cell", [reference_element.UFCQuadrilateral(), reference_element.UFCHexahedron(),
+                                  reference_element.TensorProductCell(reference_element.DefaultLine(),
+                                                                      reference_element.UFCInterval())])
+def test_hypercube_coordinate_multiplication(cell, degree):
+    U = expansions.HypercubeExpansionSet(cell)
+    pts = create_quadrature(cell, 2*degree+2).get_points()
+    products = U.get_xmats(degree).transpose(0, 2, 1) @ U.tabulate(degree+1, pts)
+    numpy.testing.assert_allclose(products, pts.T[:, None, :] * U.tabulate(degree, pts), atol=1e-13)
