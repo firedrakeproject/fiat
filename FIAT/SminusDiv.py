@@ -73,8 +73,7 @@ class TrimmedSerendipityDiv(FiniteElement):
 
             if (degree >= 2):
                 entity_ids[2][0] = list(range(cur, cur + 2*triangular_number(degree - 2) + degree))
-
-            cur += 2*triangular_number(degree - 2) + degree
+                cur += len(entity_ids[2][0])
 
         self.flat_el = flat_el
         nodes = [None] * cur
