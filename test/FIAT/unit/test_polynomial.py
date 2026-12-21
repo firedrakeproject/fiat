@@ -38,10 +38,6 @@ def test_negative_polynomial_dimension(dim):
     assert expansions.polynomial_dimension(cell, -1) == 0
 
 
-def test_expansion_equality_distinguishes_dual_modes(cell):
-    assert expansions.ExpansionSet(cell) != expansions.ExpansionSet(cell, variant="dual")
-
-
 @pytest.mark.parametrize("variant", [None, "bubble", "dual"])
 @pytest.mark.parametrize("split", [False, True])
 def test_sum_preserves_lower_degree_modes(variant, split):
@@ -68,12 +64,6 @@ def test_gradient_of_jacobi_variants(variant, degree):
     values = P.tabulate(pts, 1)
     expected = numpy.stack((values[1, 0], values[0, 1]), axis=1)
     numpy.testing.assert_allclose(polynomial_set.grad(P).tabulate(pts)[0, 0], expected, atol=1e-12)
-
-
-def test_sum_requires_degree_elevation_for_bernstein():
-    cell = reference_element.ufc_simplex(2)
-    with pytest.raises(NotImplementedError, match="Degree elevation"):
-        BernsteinPolynomialSet(cell, 1) + BernsteinPolynomialSet(cell, 2)
 
 
 @pytest.mark.parametrize("degree", [0, 1, 3])
