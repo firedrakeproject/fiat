@@ -231,3 +231,36 @@ def test_union_of_polysets(cell, degree):
     same_vals = same_deg.tabulate(Qpts)[(0,) * sd]
     diff_vals = different_deg.tabulate(Qpts)[(0,) * sd]
     assert numpy.allclose(same_vals - diff_vals, 0)
+
+
+@pytest.mark.parametrize("degree", [0, 1, 5])
+@pytest.mark.parametrize("split", [False, True])
+def test_coordinate_multiplication(cell, degree, split):
+    from FIAT.macro import AlfeldSplit
+
+    if split:
+        cell = AlfeldSplit(reference_element.ufc_simplex(cell.get_spatial_dimension()))
+    dim = cell.get_spatial_dimension()
+    U = expansions.ExpansionSet(cell)
+    for c, vertices in cell.get_topology()[dim].items():
+        pts = numpy.array(reference_element.make_lattice(cell.get_vertices_of_subcomplex(vertices),
+                                                         degree+dim+2, interior=1))
+        inputs = U.tabulate(degree, pts)[U.get_cell_node_map(degree)[c] if split else slice(None)]
+        outputs = U.tabulate(degree+1, pts)[U.get_cell_node_map(degree+1)[c] if split else slice(None)]
+        products = U.get_xmats(degree, cell=c).transpose(0, 2, 1) @ outputs
+        numpy.testing.assert_allclose(products, pts.T[:, None, :] * inputs, atol=1e-12)
+
+
+@pytest.mark.parametrize("degree", [1, 3])
+def test_raviart_thomas_radial_polynomials(cell, degree):
+    from FIAT.raviart_thomas import RTSpace
+
+    dim = cell.get_spatial_dimension()
+    pts = create_quadrature(cell, 2*degree).get_points()
+    basis = RTSpace(cell, degree).tabulate(pts)[(0,) * dim]
+    modes = expansions.ExpansionSet(cell).tabulate(degree-1, pts)
+    radial = modes[:, None, :] * pts.T
+    matrix = basis.reshape(len(basis), -1).T
+    target = radial.reshape(len(radial), -1).T
+    coeffs, *_ = numpy.linalg.lstsq(matrix, target, rcond=None)
+    numpy.testing.assert_allclose(matrix @ coeffs, target, atol=1e-12)

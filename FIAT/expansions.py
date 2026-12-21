@@ -21,6 +21,82 @@ def morton_index3(p, q=0, r=0):
     return (p + q + r)*(p + q + r + 1)*(p + q + r + 2)//6 + (q + r)*(q + r + 1)//2 + r
 
 
+def _jacobi_raise(a: int, size: int) -> numpy.ndarray:
+    """Raise the Jacobi parameter from a to a+1 on [0, 1].
+
+    Parameters
+    ----------
+    a : int
+        Exponent of the weight (1-y)**a.
+    size : int
+        Number of orthonormal Jacobi modes.
+
+    Returns
+    -------
+    numpy.ndarray
+        Columns of coefficients in the new basis.
+    """
+    q = numpy.arange(size)
+    h = 2*q + a + 1
+    return (numpy.diag((q+a+1) / numpy.sqrt(h*(h+1)))
+            - numpy.diag(q[1:] / numpy.sqrt(h[1:]*(h[1:]-1)), 1))
+
+
+def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
+    """Return coordinate multiplication on the UFC simplex.
+
+    Parameters
+    ----------
+    dim : int
+        Simplex dimension.
+    degree : int
+        Maximum degree of the output modes.
+
+    Returns
+    -------
+    numpy.ndarray
+        Symmetric matrices of coordinate products truncated to the output space.
+    """
+    from FIAT.polynomial_set import mis
+
+    X = numpy.zeros((0, 1, 1))
+    for d in range(1, dim+1):
+        # Group modes by prefix degree p, then by prefix and final index q.
+        idx = (lambda p: p, morton_index2, morton_index3)[d-1]
+        size = math.comb(degree+d, d)
+        Y = numpy.zeros((d, size, size))
+        start = 0
+        previous = None
+        for p in range(degree+1):
+            if start == X.shape[1]:
+                break
+            modes = numpy.array([[idx(*alpha, q) for q in range(degree-p+1)]
+                                 for alpha in mis(d-1, p)])
+            end = start + len(modes)
+            a = 2*p + d - 1
+            R = _jacobi_raise(a, degree-p+1)
+            # Use the adjoint to lower a and multiply by (1-y).
+            weight = R.T @ R
+            for rows in modes:
+                Y[-1][numpy.ix_(rows, rows)] = numpy.eye(len(rows)) - weight
+
+            # Multiply earlier coordinates by (1-y). Couple only prefix
+            # degrees p and p-1 by orthogonality and symmetry.
+            rows = modes.ravel()
+            Y[:-1, rows[:, None], rows] = numpy.kron(X[:, start:end, start:end], weight)
+            if previous is not None:
+                previous_start, previous_rows, previous_R = previous
+                # Raise a by two when the prefix degree increases by one.
+                raise_twice = (_jacobi_raise(a-1, degree-p+2) @ previous_R)[:-1]
+                block = numpy.kron(X[:, start:end, previous_start:start], raise_twice)
+                Y[:-1, rows[:, None], previous_rows] = block
+                Y[:-1, previous_rows[:, None], rows] = block.transpose(0, 2, 1)
+            previous = start, rows, R
+            start = end
+        X = Y
+    return X
+
+
 def jrc(a, b, n):
     """Jacobi recurrence coefficients"""
     an = (2*n+1+a+b)*(2*n+2+a+b) / (2*(n+1)*(n+1+a+b))
@@ -577,6 +653,37 @@ class ExpansionSet(object):
                     jumps[r][numpy.ix_(cell_node_map[c0], ijump)] -= derivs[c0][alpha][:, ipts]
                     cur += len(ipts)
         return jumps
+
+    def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
+        """Return the matrices of multiplication by each coordinate.
+
+        Parameters
+        ----------
+        degree : int
+            Degree of the input expansion.
+        cell : int
+            Index of the simplex in the reference complex.
+
+        Returns
+        -------
+        numpy.ndarray
+            Entry (i, j, k) is the coefficient of output mode j at degree
+            degree+1 in the product of coordinate i with input mode k.
+        """
+        if degree < 0:
+            raise ValueError("Coordinate multiplication requires a nonnegative degree")
+        if self.variant is not None:
+            raise NotImplementedError("Coordinate multiplication requires the orthogonal expansion")
+        dim = self.ref_el.get_spatial_dimension()
+        size = polynomial_dimension(self.base_ref_el, degree)
+        X = _dubiner_xmats(dim, degree+1)[:, :, :size]
+        # Map UFC coordinates to the vertices of this simplex.
+        vertices = numpy.asarray(self.ref_el.get_vertices_of_subcomplex(self.ref_el.get_topology()[dim][cell]))
+        origin = vertices[0]
+        result = numpy.einsum("ji,jkl->ikl", vertices[1:] - origin, X)
+        diag = numpy.arange(size)
+        result[:, diag, diag] += origin[:, None]
+        return result * (self.get_scale(degree, cell) / self.get_scale(degree+1, cell))
 
     def get_dmats(self, degree, cell=0):
         """Returns a numpy array with the expansion coefficients dmat[k, j, i]
