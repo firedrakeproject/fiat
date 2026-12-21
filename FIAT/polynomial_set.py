@@ -150,6 +150,43 @@ class PolynomialSet(object):
         return self.num_members
 
 
+class ONPolynomialSet(PolynomialSet):
+    """Constructs an orthonormal basis out of expansion set by having an
+    identity matrix of coefficients.  Can be used to specify ON bases
+    for vector- and tensor-valued sets as well.
+    """
+    def __init__(self, ref_el, degree, shape=(), **kwargs):
+        expansion_set = expansions.ExpansionSet(ref_el, **kwargs)
+        num_components = numpy.prod(shape, dtype=int)
+        num_exp_functions = expansion_set.get_num_members(degree)
+        num_members = num_components * num_exp_functions
+        embedded_degree = degree
+
+        # set up coefficients
+        if shape == ():
+            coeffs = numpy.eye(num_members)
+        else:
+            coeffs = numpy.zeros((num_members, *shape, num_exp_functions))
+            cur = 0
+            exp_bf = range(num_exp_functions)
+            for idx in numpy.ndindex(shape):
+                cur_bf = range(cur, cur+num_exp_functions)
+                coeffs[(cur_bf, *idx, exp_bf)] = 1.0
+                cur += num_exp_functions
+
+        super().__init__(ref_el, degree, embedded_degree, expansion_set, coeffs)
+
+
+class HypercubePolynomialSet(PolynomialSet):
+    r"""Scalar polynomials :math:`\mathcal{P}_r` of bounded total degree on the cube."""
+
+    def __init__(self, ref_el: Cell, degree: int) -> None:
+        if degree < 0:
+            raise ValueError("The degree of the polynomial space must be nonnegative")
+        expansion = expansions.HypercubeExpansionSet(ref_el)
+        super().__init__(expansion.ref_el, degree, degree, expansion, numpy.eye(expansion.get_num_members(degree)))
+
+
 def grad(poly_set: PolynomialSet) -> PolynomialSet:
     """Apply the gradient to each scalar polynomial.
 
@@ -234,43 +271,6 @@ def perp(poly_set: PolynomialSet) -> PolynomialSet:
     x, y = numpy.moveaxis(poly_set.get_coeffs(), 1, 0)
     return PolynomialSet(poly_set.get_reference_element(), poly_set.get_degree(), poly_set.get_embedded_degree(),
                          poly_set.get_expansion_set(), numpy.stack((-y, x), axis=1))
-
-
-class ONPolynomialSet(PolynomialSet):
-    """Constructs an orthonormal basis out of expansion set by having an
-    identity matrix of coefficients.  Can be used to specify ON bases
-    for vector- and tensor-valued sets as well.
-    """
-    def __init__(self, ref_el, degree, shape=(), **kwargs):
-        expansion_set = expansions.ExpansionSet(ref_el, **kwargs)
-        num_components = numpy.prod(shape, dtype=int)
-        num_exp_functions = expansion_set.get_num_members(degree)
-        num_members = num_components * num_exp_functions
-        embedded_degree = degree
-
-        # set up coefficients
-        if shape == ():
-            coeffs = numpy.eye(num_members)
-        else:
-            coeffs = numpy.zeros((num_members, *shape, num_exp_functions))
-            cur = 0
-            exp_bf = range(num_exp_functions)
-            for idx in numpy.ndindex(shape):
-                cur_bf = range(cur, cur+num_exp_functions)
-                coeffs[(cur_bf, *idx, exp_bf)] = 1.0
-                cur += num_exp_functions
-
-        super().__init__(ref_el, degree, embedded_degree, expansion_set, coeffs)
-
-
-class HypercubePolynomialSet(PolynomialSet):
-    r"""Scalar polynomials :math:`\mathcal{P}_r` of bounded total degree on the cube."""
-
-    def __init__(self, ref_el: Cell, degree: int) -> None:
-        if degree < 0:
-            raise ValueError("The degree of the polynomial space must be nonnegative")
-        expansion = expansions.HypercubeExpansionSet(ref_el)
-        super().__init__(expansion.ref_el, degree, degree, expansion, numpy.eye(expansion.get_num_members(degree)))
 
 
 def project(f, U, Q):
