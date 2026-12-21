@@ -6,28 +6,34 @@
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
 from FIAT import dual_set, finite_element, functional, macro
-from FIAT.polynomial_set import ONPolynomialSet, grad, koszul
+from FIAT.polynomial_set import ONPolynomialSet, PolynomialSet, grad, koszul
+from FIAT.reference_element import Simplex
 import numpy
 from FIAT.check_format_variant import check_format_variant, parse_quadrature_scheme
 from FIAT.quadrature import FacetQuadratureRule
 
 
-def NedelecSpace2D(ref_el, degree):
-    """Construct the first-kind Nédélec space on a triangle."""
-    if ref_el.get_spatial_dimension() != 2:
-        raise ValueError("NedelecSpace2D requires a triangle")
+def NedelecSpace(ref_el: Simplex, degree: int) -> PolynomialSet:
+    """Construct the first-kind Nédélec space on a simplex.
+
+    Parameters
+    ----------
+    ref_el : FIAT.reference_element.Simplex
+        Reference triangle or tetrahedron.
+    degree : int
+        Order of the element.
+
+    Returns
+    -------
+    FIAT.polynomial_set.PolynomialSet
+        Gradients of scalar polynomials plus Koszul images of 2-forms.
+    """
+    sd = ref_el.get_spatial_dimension()
+    if not ref_el.is_simplex() or sd not in (2, 3) or degree < 1:
+        raise ValueError("Nédélec elements require a triangle or tetrahedron and degree >= 1")
     P = ONPolynomialSet(ref_el, degree)
-    Q = ONPolynomialSet(ref_el, degree - 1)
+    Q = ONPolynomialSet(ref_el, degree - 1, shape=() if sd == 2 else (sd,))
     return grad(P) + koszul(Q)
-
-
-def NedelecSpace3D(ref_el, degree):
-    """Construct the first-kind Nédélec space on a tetrahedron."""
-    if ref_el.get_spatial_dimension() != 3:
-        raise ValueError("NedelecSpace3D requires a tetrahedron")
-    P = ONPolynomialSet(ref_el, degree)
-    V = ONPolynomialSet(ref_el, degree - 1, (3,))
-    return grad(P) + koszul(V)
 
 
 class NedelecDual(dual_set.DualSet):
@@ -140,12 +146,8 @@ class Nedelec(finite_element.CiarletElement):
         if ref_el.is_macrocell():
             base_element = type(self)(ref_el.get_parent(), degree)
             poly_set = macro.MacroPolynomialSet(ref_el, base_element)
-        elif ref_el.get_spatial_dimension() == 3:
-            poly_set = NedelecSpace3D(ref_el, degree)
-        elif ref_el.get_spatial_dimension() == 2:
-            poly_set = NedelecSpace2D(ref_el, degree)
         else:
-            raise Exception("Not implemented")
+            poly_set = NedelecSpace(ref_el, degree)
         dual = NedelecDual(ref_el, degree, variant, interpolant_deg, quad_scheme)
         formdegree = 1  # 1-form
         super().__init__(poly_set, dual, degree, formdegree, mapping="covariant piola")
