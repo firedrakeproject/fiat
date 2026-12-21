@@ -146,8 +146,6 @@ class PolynomialSet(object):
             raise ValueError("Polynomial spaces must have the same value shape")
         if self.expansion_set != other.expansion_set or self.expansion_set.variant != other.expansion_set.variant:
             raise ValueError("Polynomial spaces must use the same expansion")
-        if self.embedded_degree != other.embedded_degree and not self.expansion_set.is_hierarchical:
-            raise NotImplementedError("Different embedded degrees require a hierarchical expansion")
         return polynomial_set_union_normalized(self, other)
 
     def __len__(self):
@@ -175,11 +173,11 @@ def grad(poly_set: PolynomialSet) -> PolynomialSet:
         raise NotImplementedError("The gradient requires a single positive-dimensional cell")
     degree = poly_set.get_embedded_degree()
     D = numpy.asarray(poly_set.get_dmats())
-    if degree and expansion.is_hierarchical:
-        # Account for the normalization of the constant mode at degree zero.
-        scale = expansion.get_scale(degree) / expansion.get_scale(degree - 1)
+    embedding = expansion.get_embedding(degree - 1, degree) if degree else None
+    if embedding is not None:
+        indices, scale = embedding
+        D = D[:, indices] / scale
         degree -= 1
-        D = scale * D[:, :expansion.get_num_members(degree)]
     coeffs = numpy.moveaxis(D @ poly_set.get_coeffs().T, -1, 0)
     return PolynomialSet(ref_el, max(poly_set.get_degree() - 1, 0), degree, expansion, coeffs)
 
@@ -385,33 +383,21 @@ def polynomial_set_union_normalized(A, B):
 
 
 def construct_new_coeffs(ref_el, A, B):
-    """
-    Constructs new coefficients for the set union of A and B
-    If A and B are discontinuous and do not have the same degree the smaller one
-    is extended to match the larger.
-
-    This does not handle the case that A and B have continuity but not the same degree.
-    """
-
+    """Express both sets of generators in the higher-degree expansion."""
     if A.get_expansion_set().continuity != B.get_expansion_set().continuity:
         raise ValueError("Continuity of expansion sets does not match.")
+    if A.get_embedded_degree() == B.get_embedded_degree():
+        return numpy.concatenate((A.coeffs, B.coeffs), axis=0)
 
-    if A.get_embedded_degree() != B.get_embedded_degree() and A.get_expansion_set().continuity is None:
-        higher = A if A.get_embedded_degree() > B.get_embedded_degree() else B
-        lower = B if A.get_embedded_degree() > B.get_embedded_degree() else A
-
-        diff = higher.coeffs.shape[-1] - lower.coeffs.shape[-1]
-
-        # pad only the 0th axis with the difference in size
-        padding = [(0, 0) for i in range(len(lower.coeffs.shape) - 1)] + [(0, diff)]
-        embedded_coeffs = numpy.pad(lower.coeffs, padding)
-
-        new_coeffs = numpy.concatenate((embedded_coeffs, higher.coeffs), axis=0)
-    elif A.get_embedded_degree() == B.get_embedded_degree():
-        new_coeffs = numpy.concatenate((A.coeffs, B.coeffs), axis=0)
-    else:
-        raise NotImplementedError("Extending of coefficients is not implemented for PolynomialSets with continuity and different degrees")
-    return new_coeffs
+    lower, higher = sorted((A, B), key=PolynomialSet.get_embedded_degree)
+    embedding = lower.expansion_set.get_embedding(lower.embedded_degree, higher.embedded_degree)
+    if embedding is None:
+        raise NotImplementedError("Degree elevation is not implemented for this expansion")
+    indices, scale = embedding
+    shape = (*lower.coeffs.shape[:-1], higher.coeffs.shape[-1])
+    coeffs = numpy.zeros(shape, dtype=numpy.result_type(lower.coeffs, scale))
+    coeffs[..., indices] = scale * lower.coeffs
+    return numpy.concatenate((coeffs, higher.coeffs), axis=0)
 
 
 class ONSymTensorPolynomialSet(PolynomialSet):

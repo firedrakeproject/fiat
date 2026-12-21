@@ -6,7 +6,7 @@
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
 from FIAT import dual_set, finite_element, functional, macro
-from FIAT.nedelec import NedelecSpace2D
+from FIAT.nedelec import NedelecSpace
 from FIAT.polynomial_set import ONPolynomialSet, koszul, perp
 from FIAT.check_format_variant import check_format_variant, parse_quadrature_scheme
 from FIAT.quadrature import FacetQuadratureRule
@@ -18,7 +18,7 @@ def RTSpace(ref_el, degree):
     if sd == 1:
         return ONPolynomialSet(ref_el, degree, (sd,))
     if sd == 2:
-        return perp(NedelecSpace2D(ref_el, degree))
+        return perp(NedelecSpace(ref_el, degree))
     P = ONPolynomialSet(ref_el, degree - 1)
     V = ONPolynomialSet(ref_el, degree - 1, (sd,))
     return V + koszul(P)

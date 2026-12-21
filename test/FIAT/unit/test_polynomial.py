@@ -38,9 +38,37 @@ def test_negative_polynomial_dimension(dim):
     assert expansions.polynomial_dimension(cell, -1) == 0
 
 
+@pytest.mark.parametrize("variant", [None, "bubble", "dual"])
+@pytest.mark.parametrize("split", [False, True])
+def test_sum_preserves_lower_degree_modes(variant, split):
+    from FIAT.macro import AlfeldSplit
+
+    cell = reference_element.ufc_simplex(2)
+    if split:
+        cell = AlfeldSplit(cell)
+    P = polynomial_set.ONPolynomialSet(cell, 3, variant=variant)
+    Q = polynomial_set.ONPolynomialSet(cell, 5, variant=variant).take([-1])
+    pts = create_quadrature(cell, 10).get_points()
+    basis = (P + Q).tabulate(pts)[0, 0]
+    expected = P.tabulate(pts)[0, 0]
+    coeffs, *_ = numpy.linalg.lstsq(basis.T, expected.T, rcond=None)
+    numpy.testing.assert_allclose(coeffs.T @ basis, expected, atol=1e-12)
+
+
+@pytest.mark.parametrize("variant", ["bubble", "dual"])
+@pytest.mark.parametrize("degree", [1, 4])
+def test_gradient_of_jacobi_variants(variant, degree):
+    cell = reference_element.ufc_simplex(2)
+    P = polynomial_set.ONPolynomialSet(cell, degree, variant=variant)
+    pts = create_quadrature(cell, 2*degree).get_points()
+    values = P.tabulate(pts, 1)
+    expected = numpy.stack((values[1, 0], values[0, 1]), axis=1)
+    numpy.testing.assert_allclose(polynomial_set.grad(P).tabulate(pts)[0, 0], expected, atol=1e-12)
+
+
 def test_sum_requires_degree_elevation_for_bernstein():
     cell = reference_element.ufc_simplex(2)
-    with pytest.raises(NotImplementedError, match="hierarchical"):
+    with pytest.raises(NotImplementedError, match="Degree elevation"):
         BernsteinPolynomialSet(cell, 1) + BernsteinPolynomialSet(cell, 2)
 
 

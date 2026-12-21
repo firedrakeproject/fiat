@@ -26,7 +26,10 @@ class BernsteinExpansionSet(ExpansionSet):
         if not (ref_el.is_simplex() or ref_el.is_macrocell()):
             raise ValueError("Bernstein expansion sets require a simplex or macrocell")
         super().__init__(ref_el, scale=1.0)
-        self.is_hierarchical = False
+
+    def get_embedding(self, degree: int, embedded_degree: int) -> None:
+        """Return no indices. Bernstein modes require degree elevation."""
+        return None
 
     def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
         """Reject coordinate multiplication in this basis."""

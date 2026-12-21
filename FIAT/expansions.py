@@ -328,6 +328,8 @@ def dubiner_recurrence(dim: int,
     phi = results[0]
     phi[0] = scale
     if dim == 0 or n == 0:
+        for axis in range(dim):
+            phi[0] *= math.sqrt(dubiner_norm2(axis, 0, 0, variant))
         return results
     if dim > 3 or dim < 0:
         raise ValueError("Invalid number of spatial dimensions")
@@ -489,7 +491,6 @@ class ExpansionSet(object):
         self.variant = variant
         self.continuity = "C0" if variant == "bubble" else None
         self.recurrence_order = math.inf
-        self.is_hierarchical = self.continuity is None and len(self.affine_mappings) == 1
         self._dmats_cache = {}
         self._cell_node_map_cache = {}
 
@@ -510,16 +511,11 @@ class ExpansionSet(object):
             elif scale == "l2 piola":
                 scale = 1.0 / vol
         elif n == 0 and sd > 1 and len(self.affine_mappings) == 1:
-            # return 1 for n=0 to make regression tests pass
+            # Preserve the unit constant on an unsplit simplex.
             scale = 1
         if self.variant in ("bubble", "dual"):
-            factor = 2**sd / math.sqrt(math.prod(range(3, 2*sd + 2, 2)))
-            scale *= factor if self.variant == "bubble" else 1 / factor
-        if self.variant == "dual":
-            factor = (-1)**sd * 2**sd
-            if n > 0:
-                factor /= math.prod(range(3, 2 * sd + 2, 2))
-            scale *= factor
+            numerator = 2**sd if self.variant == "bubble" else (-1)**sd
+            scale *= numerator / math.sqrt(math.prod(range(3, 2*sd + 2, 2)))
         return scale
 
     def get_num_members(self, n):
@@ -697,6 +693,34 @@ class ExpansionSet(object):
                     jumps[r][numpy.ix_(cell_node_map[c0], ijump)] -= derivs[c0][alpha][:, ipts]
                     cur += len(ipts)
         return jumps
+
+    def get_embedding(self, degree: int, embedded_degree: int) -> tuple[numpy.ndarray, float] | None:
+        """Locate lower-degree modes in a higher-degree expansion.
+
+        Parameters
+        ----------
+        degree : int
+            Degree of the source expansion.
+        embedded_degree : int
+            Degree of the target expansion.
+
+        Returns
+        -------
+        tuple[numpy.ndarray, float] or None
+            Target indices in source order and the factor that converts
+            source coefficients, or None if the modes change with degree.
+        """
+        if not 0 <= degree <= embedded_degree:
+            raise ValueError("Embedding requires 0 <= degree <= embedded_degree")
+        if self.continuity == "C0" and degree == 0:
+            return None
+        source = polynomial_entity_ids(self.ref_el, degree, self.continuity)
+        target = polynomial_entity_ids(self.ref_el, embedded_degree, self.continuity)
+        # Take the first modes on each entity in the source ordering.
+        indices = [j for d, entities in source.items()
+                   for e, modes in entities.items()
+                   for j in target[d][e][:len(modes)]]
+        return numpy.array(indices, dtype=int), self.get_scale(degree) / self.get_scale(embedded_degree)
 
     def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
         """Return the matrices of multiplication by each coordinate.
@@ -889,7 +913,6 @@ class HypercubeExpansionSet(ExpansionSet):
             raise ValueError("Legendre products require a hypercube")
         self.ref_el = reference_element.flatten_reference_cube(ref_el)
         self.continuity = None
-        self.is_hierarchical = True
         vertices = numpy.asarray(self.ref_el.get_vertices())
         # Map the reference box to [-1, 1]^d.
         A = numpy.diag(2 / (vertices[-1] - vertices[0]))
