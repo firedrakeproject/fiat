@@ -155,6 +155,29 @@ if petsctools is not None:
   year={2017},
   institution={Tech. Rep. ICES REPORT 17-28, Institute for Computational Engineering and Sciences}
 }""")
+    petsctools.add_citation("Gillette2019", """
+@article{Gillette2019,
+  author = {Andrew Gillette and Tyler Kloefkorn and Victoria Sanders},
+  title = {{Computational Serendipity and Tensor Product Finite Element Differential Forms}},
+  journal = {The SMAI Journal of Computational Mathematics},
+  volume = {5},
+  pages = {1--21},
+  year = {2019},
+  doi = {10.5802/smai-jcm.41}
+}""")
+    petsctools.add_citation("Crum2022", """
+@article{Crum2022,
+  author = {Justin Crum and Cyrus Cheng and David A. Ham and Lawrence Mitchell
+            and Robert C. Kirby and Joshua A. Levine and Andrew Gillette},
+  title = {{Bringing Trimmed Serendipity Methods to Computational Practice in Firedrake}},
+  journal = {ACM Transactions on Mathematical Software},
+  volume = {48},
+  number = {1},
+  articleno = {8},
+  numpages = {19},
+  year = {2022},
+  doi = {10.1145/3490485}
+}""")
     petsctools.add_citation("Gopalakrishnan2024", """
 @article{gopalakrishnan2024johnson,
   title={{The Johnson-Mercier elasticity element in any dimensions}},
