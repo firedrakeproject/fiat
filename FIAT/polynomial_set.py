@@ -126,8 +126,117 @@ class PolynomialSet(object):
         return PolynomialSet(self.ref_el, self.degree, self.embedded_degree,
                              self.expansion_set, new_coeffs)
 
+    def __add__(self, other: "PolynomialSet") -> "PolynomialSet":
+        """Form the sum of two polynomial spaces.
+
+        Parameters
+        ----------
+        other : PolynomialSet
+            Polynomials in the same expansion with the same value shape.
+
+        Returns
+        -------
+        PolynomialSet
+            A basis of the sum, with linear dependencies removed.
+        """
+        if not isinstance(other, PolynomialSet):
+            return NotImplemented
+        if self.get_shape() != other.get_shape():
+            raise ValueError("Polynomial spaces must have the same value shape")
+        if self.expansion_set != other.expansion_set or self.expansion_set.variant != other.expansion_set.variant:
+            raise ValueError("Polynomial spaces must use the same expansion")
+        if self.embedded_degree != other.embedded_degree and not self.expansion_set.is_hierarchical:
+            raise NotImplementedError("Different embedded degrees require a hierarchical expansion")
+        return polynomial_set_union_normalized(self, other)
+
     def __len__(self):
         return self.num_members
+
+
+def grad(poly_set: PolynomialSet) -> PolynomialSet:
+    """Apply the gradient to each scalar polynomial.
+
+    Parameters
+    ----------
+    poly_set : PolynomialSet
+        Scalar polynomials on a single cell.
+
+    Returns
+    -------
+    PolynomialSet
+        Generators of the gradient space, including any dependencies.
+    """
+    ref_el = poly_set.get_reference_element()
+    expansion = poly_set.get_expansion_set()
+    if poly_set.get_shape():
+        raise ValueError("The gradient requires scalar polynomials")
+    if ref_el.is_macrocell() or not ref_el.get_spatial_dimension():
+        raise NotImplementedError("The gradient requires a single positive-dimensional cell")
+    degree = poly_set.get_embedded_degree()
+    D = numpy.asarray(poly_set.get_dmats())
+    if degree and expansion.is_hierarchical:
+        # Account for the normalization of the constant mode at degree zero.
+        scale = expansion.get_scale(degree) / expansion.get_scale(degree - 1)
+        degree -= 1
+        D = scale * D[:, :expansion.get_num_members(degree)]
+    coeffs = numpy.moveaxis(D @ poly_set.get_coeffs().T, -1, 0)
+    return PolynomialSet(ref_el, max(poly_set.get_degree() - 1, 0), degree, expansion, coeffs)
+
+
+def koszul(poly_set: PolynomialSet) -> PolynomialSet:
+    r"""Contract each polynomial differential form with the position vector.
+
+    Parameters
+    ----------
+    poly_set : PolynomialSet
+        Scalar top forms or vector proxies of 2-forms in three dimensions.
+
+    Returns
+    -------
+    PolynomialSet
+        Generators of the Koszul image. Use the covariant proxy for
+        1-forms and the contravariant proxy for 2-forms in three dimensions.
+    """
+    ref_el = poly_set.get_reference_element()
+    dim = ref_el.get_spatial_dimension()
+    if dim not in (2, 3) or ref_el.is_macrocell():
+        raise NotImplementedError("Koszul vector proxies require a single cell in two or three dimensions")
+    expansion = poly_set.get_expansion_set()
+    degree = poly_set.get_embedded_degree() + 1
+    X = expansion.get_xmats(degree - 1)
+    values = poly_set.get_coeffs()
+    if poly_set.get_shape() == ():
+        if dim == 2:
+            X = numpy.stack((-X[1], X[0]))
+        coeffs = numpy.moveaxis(X @ values.T, -1, 0)
+    elif dim == 3 and poly_set.get_shape() == (3,):
+        x, y, z = X
+        u, v, w = values.transpose(1, 2, 0)
+        cross = numpy.stack((z @ v - y @ w, x @ w - z @ u, y @ u - x @ v))
+        coeffs = numpy.moveaxis(cross, -1, 0)
+    else:
+        raise ValueError("Expected scalar top forms or vector proxies of 2-forms in three dimensions")
+    return PolynomialSet(ref_el, poly_set.get_degree() + 1, degree, expansion, coeffs)
+
+
+def perp(poly_set: PolynomialSet) -> PolynomialSet:
+    """Map each planar vector polynomial :math:`(u, v)` to :math:`(-v, u)`.
+
+    Parameters
+    ----------
+    poly_set : PolynomialSet
+        Vector polynomials with two components.
+
+    Returns
+    -------
+    PolynomialSet
+        Rotated vector polynomials.
+    """
+    if poly_set.get_shape() != (2,):
+        raise ValueError("Rotation requires two components")
+    x, y = numpy.moveaxis(poly_set.get_coeffs(), 1, 0)
+    return PolynomialSet(poly_set.get_reference_element(), poly_set.get_degree(), poly_set.get_embedded_degree(),
+                         poly_set.get_expansion_set(), numpy.stack((-y, x), axis=1))
 
 
 class ONPolynomialSet(PolynomialSet):

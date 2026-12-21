@@ -20,6 +20,7 @@ import numpy
 import sympy
 
 from FIAT import expansions, polynomial_set, reference_element
+from FIAT.bernstein import BernsteinPolynomialSet
 from FIAT.quadrature_schemes import create_quadrature
 from itertools import chain
 from unittest.mock import patch
@@ -35,6 +36,58 @@ def cell(request):
 def test_negative_polynomial_dimension(dim):
     cell = reference_element.default_simplex(dim)
     assert expansions.polynomial_dimension(cell, -1) == 0
+
+
+def test_sum_requires_degree_elevation_for_bernstein():
+    cell = reference_element.ufc_simplex(2)
+    with pytest.raises(NotImplementedError, match="hierarchical"):
+        BernsteinPolynomialSet(cell, 1) + BernsteinPolynomialSet(cell, 2)
+
+
+@pytest.mark.parametrize("degree", [0, 1, 3])
+@pytest.mark.parametrize("space", [BernsteinPolynomialSet, polynomial_set.ONPolynomialSet])
+@pytest.mark.parametrize("dim", [1, 2, 3])
+def test_gradient_tabulation(space, dim, degree):
+    cell = reference_element.ufc_simplex(dim)
+    P = space(cell, degree)
+    points = create_quadrature(cell, 2*degree + 1).get_points()
+    tab = P.tabulate(points, 1)
+    expected = numpy.stack([tab[a] for a in polynomial_set.mis(dim, 1)], axis=1)
+    actual = polynomial_set.grad(P).tabulate(points)[(0,) * dim]
+    numpy.testing.assert_allclose(actual, expected, atol=1e-13)
+
+
+@pytest.mark.parametrize("dim", [2, 3])
+@pytest.mark.parametrize("degree", [0, 2])
+def test_koszul_top_forms(dim, degree):
+    cell = reference_element.ufc_simplex(dim)
+    P = polynomial_set.ONPolynomialSet(cell, degree)
+    points = create_quadrature(cell, 8).get_points()
+    x = points.T
+    if dim == 2:
+        x = numpy.array([-x[1], x[0]])
+    expected = x * P.tabulate(points)[(0,) * dim][:, None, :]
+    actual = polynomial_set.koszul(P).tabulate(points)[(0,) * dim]
+    numpy.testing.assert_allclose(actual, expected, atol=1e-13)
+
+
+def test_koszul_two_forms():
+    cell = reference_element.ufc_simplex(3)
+    P = polynomial_set.ONPolynomialSet(cell, 2, shape=(3,))
+    points = create_quadrature(cell, 8).get_points()
+    values = P.tabulate(points)[0, 0, 0]
+    expected = numpy.cross(values, points, axisa=1, axisc=1)
+    actual = polynomial_set.koszul(P).tabulate(points)[0, 0, 0]
+    numpy.testing.assert_allclose(actual, expected, atol=1e-13)
+
+
+def test_perp_tabulation():
+    cell = reference_element.ufc_simplex(2)
+    V = polynomial_set.ONPolynomialSet(cell, 2, (2,))
+    points = create_quadrature(cell, 4).get_points()
+    u, v = V.tabulate(points)[0, 0].transpose(1, 0, 2)
+    actual = polynomial_set.perp(V).tabulate(points)[0, 0]
+    numpy.testing.assert_allclose(actual, numpy.stack((-v, u), axis=1))
 
 
 @pytest.mark.parametrize("shape", [(), (2,), (2, 2)])
@@ -223,8 +276,8 @@ def test_union_of_polysets(cell, degree):
     PkHx_coeffs = numpy.dot(numpy.multiply(PkHx_at_Qpts, Qwts), Pkp1_at_Qpts.T)
     PkHx = polynomial_set.PolynomialSet(cell, k, k + 1, vec_Pkp1.get_expansion_set(), PkHx_coeffs)
 
-    same_deg = polynomial_set.polynomial_set_union_normalized(vec_Pk_from_Pkp1, PkHx)
-    different_deg = polynomial_set.polynomial_set_union_normalized(vecPk, PkHx)
+    same_deg = vec_Pk_from_Pkp1 + PkHx
+    different_deg = vecPk + PkHx
 
     Q = create_quadrature(cell, 2*(degree))
     Qpts, _ = Q.get_points(), Q.get_weights()

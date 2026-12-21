@@ -487,6 +487,7 @@ class ExpansionSet(object):
         self.variant = variant
         self.continuity = "C0" if variant == "bubble" else None
         self.recurrence_order = math.inf
+        self.is_hierarchical = self.continuity is None and len(self.affine_mappings) == 1
         self._dmats_cache = {}
         self._cell_node_map_cache = {}
 

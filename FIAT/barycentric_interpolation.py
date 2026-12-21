@@ -75,6 +75,7 @@ class LagrangeLineExpansionSet(expansions.LineExpansionSet):
         self.degree = max(len(wts) for wts in self.weights)-1
         self.recurrence_order = self.degree + 1
         super().__init__(ref_el)
+        self.is_hierarchical = False
         self.continuity = None if len(self.x) == sum(len(xk) for xk in self.nodes) else "C0"
 
     def get_num_members(self, n):

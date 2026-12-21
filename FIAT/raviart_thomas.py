@@ -5,37 +5,23 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
-from FIAT import (expansions, polynomial_set, dual_set,
-                  finite_element, functional, macro)
-from itertools import chain
+from FIAT import dual_set, finite_element, functional, macro
+from FIAT.nedelec import NedelecSpace2D
+from FIAT.polynomial_set import ONPolynomialSet, koszul, perp
 from FIAT.check_format_variant import check_format_variant, parse_quadrature_scheme
 from FIAT.quadrature import FacetQuadratureRule
 
 
 def RTSpace(ref_el, degree):
-    """Constructs a basis for the Raviart-Thomas space
-    (P_{degree-1})^d + P_{degree-1} x"""
+    """Construct the Raviart–Thomas space on a simplex."""
     sd = ref_el.get_spatial_dimension()
-
-    k = degree - 1
-    vec_Pkp1 = polynomial_set.ONPolynomialSet(ref_el, k + 1, (sd,))
-
-    dimPkp1 = expansions.polynomial_dimension(ref_el, k + 1)
-    dimPk = expansions.polynomial_dimension(ref_el, k)
-    dimPkm1 = expansions.polynomial_dimension(ref_el, k - 1)
-
-    vec_Pk_indices = list(chain(*(range(i * dimPkp1, i * dimPkp1 + dimPk)
-                                  for i in range(sd))))
-    vec_Pk_from_Pkp1 = vec_Pkp1.take(vec_Pk_indices)
-
-    X = vec_Pkp1.get_expansion_set().get_xmats(k)
-    PkHx_coeffs = X[:, :, dimPkm1:].transpose(2, 0, 1)
-    PkHx = polynomial_set.PolynomialSet(ref_el,
-                                        k,
-                                        k + 1,
-                                        vec_Pkp1.get_expansion_set(),
-                                        PkHx_coeffs)
-    return polynomial_set.polynomial_set_union_normalized(vec_Pk_from_Pkp1, PkHx)
+    if sd == 1:
+        return ONPolynomialSet(ref_el, degree, (sd,))
+    if sd == 2:
+        return perp(NedelecSpace2D(ref_el, degree))
+    P = ONPolynomialSet(ref_el, degree - 1)
+    V = ONPolynomialSet(ref_el, degree - 1, (sd,))
+    return V + koszul(P)
 
 
 class RTDualSet(dual_set.DualSet):
@@ -60,7 +46,7 @@ class RTDualSet(dual_set.DualSet):
             # Facet nodes are \int_F v\cdot n p ds where p \in P_q
             q = degree - 1
             Q_ref = parse_quadrature_scheme(facet, interpolant_deg + q, quad_scheme)
-            Pq = polynomial_set.ONPolynomialSet(facet, q if sd > 1 else 0)
+            Pq = ONPolynomialSet(facet, q if sd > 1 else 0)
             Pq_at_qpts = Pq.tabulate(Q_ref.get_points())[(0,)*(sd - 1)]
             for f in top[sd - 1]:
                 cur = len(nodes)
@@ -75,7 +61,7 @@ class RTDualSet(dual_set.DualSet):
             if q > 0:
                 cell = ref_el.construct_subelement(sd)
                 Q_ref = parse_quadrature_scheme(cell, interpolant_deg + q - 1, quad_scheme)
-                Pqm1 = polynomial_set.ONPolynomialSet(cell, q - 1)
+                Pqm1 = ONPolynomialSet(cell, q - 1)
                 Pqm1_at_qpts = Pqm1.tabulate(Q_ref.get_points())[(0,) * sd]
 
                 for entity in top[sd]:
