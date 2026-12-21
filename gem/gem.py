@@ -41,6 +41,9 @@ class MultiIndex(tuple):
     def children(self):
         return tuple(self)
 
+    def reconstruct(self, *args):
+        return type(self)(args)
+
     @property
     def free_indices(self):
         return unique(chain.from_iterable(c.free_indices for c in self))
@@ -674,7 +677,6 @@ class VariableIndex(IndexBase):
     kernel, but whose value is not known at compile time."""
 
     __slots__ = ('children',)
-    __front__ = ('expression',)
 
     def __init__(self, expression):
         expression = as_gem_uint(expression)
