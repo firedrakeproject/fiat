@@ -20,7 +20,7 @@
 import numpy as np
 
 from FIAT.finite_element import CiarletElement
-from FIAT.polynomial_set import HypercubePolynomialSet, PolynomialSet, grad, koszul, perp, polynomial_set_union_normalized
+from FIAT.polynomial_set import HypercubePolynomialSet, PolynomialSet, grad, koszul, perp
 from FIAT.reference_element import Cell, flatten_reference_cube, is_hypercube, multiindex_equal
 from FIAT.serendipity import SerendipityDualSet, SerendipityPolynomialSet
 
@@ -54,11 +54,11 @@ class TrimmedSerendipity(CiarletElement):
 
         if k == 1:
             S = SerendipityPolynomialSet(cube, degree)
-            poly_set = polynomial_set_union_normalized(grad(S), koszul(A))
+            poly_set = grad(S) + koszul(A)
             if hdiv:
                 poly_set = perp(poly_set)
         else:
-            poly_set = polynomial_set_union_normalized(A, koszul(P))
+            poly_set = A + koszul(P)
         dual = SerendipityDualSet(ref_el, degree, mapping, trimmed=True)
         super().__init__(poly_set, dual, degree, formdegree=k, mapping=mapping, ref_complex=ref_el)
 

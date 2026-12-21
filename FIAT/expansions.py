@@ -487,6 +487,7 @@ class ExpansionSet(object):
         self.variant = variant
         self.continuity = "C0" if variant == "bubble" else None
         self.recurrence_order = math.inf
+        self.is_hierarchical = self.continuity is None and len(self.affine_mappings) == 1
         self._dmats_cache = {}
         self._cell_node_map_cache = {}
 
@@ -884,6 +885,7 @@ class HypercubeExpansionSet(ExpansionSet):
             raise ValueError("Legendre products require a hypercube")
         self.ref_el = reference_element.flatten_reference_cube(ref_el)
         self.continuity = None
+        self.is_hierarchical = True
         vertices = numpy.asarray(self.ref_el.get_vertices())
         # Map the reference box to [-1, 1]^d.
         A = numpy.diag(2 / (vertices[-1] - vertices[0]))

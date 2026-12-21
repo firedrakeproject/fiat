@@ -127,6 +127,29 @@ class PolynomialSet(object):
         return PolynomialSet(self.ref_el, self.degree, self.embedded_degree,
                              self.expansion_set, new_coeffs)
 
+    def __add__(self, other: "PolynomialSet") -> "PolynomialSet":
+        """Form the sum of two polynomial spaces.
+
+        Parameters
+        ----------
+        other : PolynomialSet
+            Polynomials in the same expansion with the same value shape.
+
+        Returns
+        -------
+        PolynomialSet
+            A basis of the sum, with linear dependencies removed.
+        """
+        if not isinstance(other, PolynomialSet):
+            return NotImplemented
+        if self.get_shape() != other.get_shape():
+            raise ValueError("Polynomial spaces must have the same value shape")
+        if self.expansion_set != other.expansion_set or self.expansion_set.variant != other.expansion_set.variant:
+            raise ValueError("Polynomial spaces must use the same expansion")
+        if self.embedded_degree != other.embedded_degree and not self.expansion_set.is_hierarchical:
+            raise NotImplementedError("Different embedded degrees require a hierarchical expansion")
+        return polynomial_set_union_normalized(self, other)
+
     def __len__(self):
         return self.num_members
 
@@ -152,11 +175,11 @@ def grad(poly_set: PolynomialSet) -> PolynomialSet:
         raise NotImplementedError("The gradient requires a single positive-dimensional cell")
     degree = poly_set.get_embedded_degree()
     D = numpy.asarray(poly_set.get_dmats())
-    # Discard the highest degree in the hierarchical Legendre expansion.
-    # Keep the original expansion for bases that change with degree.
-    if isinstance(expansion, expansions.HypercubeExpansionSet):
-        degree = max(degree - 1, 0)
-        D = D[:, :expansion.get_num_members(degree)]
+    if degree and expansion.is_hierarchical:
+        # Account for the normalization of the constant mode at degree zero.
+        scale = expansion.get_scale(degree) / expansion.get_scale(degree - 1)
+        degree -= 1
+        D = scale * D[:, :expansion.get_num_members(degree)]
     coeffs = numpy.moveaxis(D @ poly_set.get_coeffs().T, -1, 0)
     return PolynomialSet(ref_el, max(poly_set.get_degree() - 1, 0), degree, expansion, coeffs)
 

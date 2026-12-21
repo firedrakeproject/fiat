@@ -19,7 +19,7 @@
 # Modified by Thomas Bendall (thomas.bendall@metoffice.gov.uk) 2021
 
 from FIAT.finite_element import CiarletElement
-from FIAT.polynomial_set import HypercubePolynomialSet, grad, koszul, perp, polynomial_set_union_normalized
+from FIAT.polynomial_set import HypercubePolynomialSet, grad, koszul, perp
 from FIAT.reference_element import Cell
 from FIAT.serendipity import SerendipityDualSet, SerendipityPolynomialSet
 
@@ -32,7 +32,7 @@ class BrezziDouglasMariniCube(CiarletElement):
             raise ValueError("BDMC elements require a quadrilateral and degree >= 1")
         S = SerendipityPolynomialSet(ref_el, degree + 1)
         P = HypercubePolynomialSet(ref_el, degree - 1)
-        poly_set = polynomial_set_union_normalized(grad(S), koszul(P))
+        poly_set = grad(S) + koszul(P)
         if mapping == "contravariant piola":
             poly_set = perp(poly_set)
         dual = SerendipityDualSet(ref_el, degree, mapping, trimmed=False)
