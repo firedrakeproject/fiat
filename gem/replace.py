@@ -61,35 +61,14 @@ def _replace(obj, self, /):
 
 
 _replace.register(gem.Node)(reuse_if_untouched)
+_replace.register(gem.MultiIndex)(reuse_if_untouched)
 
 
 @_replace.register
-def _(obj: numbers.Number | gem.Index, self, /):
+def _(obj: numbers.Number, self, /):
     return obj
-
-
-@_replace.register
-def _(vi: gem.VariableIndex, self, /) -> gem.VariableIndex:
-    return type(vi)(self(vi.expression))
 
 
 @_replace.register
 def _(delta: gem.Delta, self, /) -> gem.Node:
     return delta.reconstruct(self(delta.i), self(delta.j))
-
-
-@_replace.register
-def _(node: gem.ComponentTensor | gem.Indexed | gem.IndexSum, self, /) -> gem.Node:
-    child, = node.children
-    return type(node)(self(child), tuple(map(self, node.multiindex)))
-
-
-@_replace.register
-def _(indexed: gem.FlexiblyIndexed, self, /) -> gem.FlexiblyIndexed:
-    variable = self(indexed.variable)
-    dim2idxs = tuple(
-        (self(offset) if isinstance(offset, gem.Node) else offset,
-         tuple((self(i), self(stride)) for i, stride in entries))
-        for offset, entries in indexed.dim2idxs
-    )
-    return type(indexed)(variable, dim2idxs)
