@@ -244,7 +244,7 @@ def _unconcatenate(cache, pairs):
     index, multiindices, mappings = split_group(cache, concat_group)
 
     def cut(node):
-        """No need to rebuild expression independent of the
+        """No need to rebuild expressions independent of the
         relevant concatenation index."""
         return index not in node.free_indices
 
