@@ -22,5 +22,5 @@ __all__ = [
 from gem.optimise import select_expression
 __all__ += ["select_expression"]
 
-from gem.unconcatenate import replace_node
-__all__ += ["replace_node"]
+from gem.replace import replace
+__all__ += ["replace"]

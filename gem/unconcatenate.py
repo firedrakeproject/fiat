@@ -36,7 +36,7 @@ The split indices ja1, ja2, jb1, and jb2 have extents 8, 7, 7, and 8
 respectively (see the RTCF7 element construction above).  So the
 result of unconcatenate will be the list of pairs
 
-     [(v_1, e_2), (v_2, e_2)]
+     [(v_1, e_1), (v_2, e_2)]
 
 where v_1 is the first 56 entries of v, reshaped as an 8 x 7 matrix,
 indexed with (ja1, ja2), and similarly, v_2 is the second 56 entries
@@ -50,8 +50,6 @@ and apply "matrix-vector multifunction" for each pair after
 unconcatenation, and then add up the results.
 """
 
-import numbers
-from collections.abc import Callable, Mapping
 from functools import singledispatch
 from itertools import chain
 
@@ -59,11 +57,12 @@ import numpy
 
 from gem.node import Memoizer, reuse_if_untouched, traversal
 from gem.gem import (ComponentTensor, Concatenate, FlexiblyIndexed,
-                     Index, VariableIndex, IndexSum, Indexed, Literal, MathFunction, Node,
-                     Product, Variable, Terminal, partial_indexed, reshape, view)
+                     Index, IndexSum, Indexed, Literal, MathFunction, Node,
+                     Product, Variable, partial_indexed, reshape, view)
 from gem.optimise import (make_rename_map, make_renamer,
                           remove_componenttensors)
 from gem.interpreter import evaluate
+from gem.replace import replace
 
 
 __all__ = ['flatten', 'split_contraction', 'unconcatenate']
@@ -193,130 +192,6 @@ def split_variable(variable_ref, index, multiindices):
         yield sub_ref
 
 
-@singledispatch
-def _replace(obj, self, /):
-    raise TypeError(f"Do not know what to do with {type(obj).__name__}")
-
-
-_replace.register(Node)(reuse_if_untouched)
-
-
-@_replace.register(numbers.Number)
-@_replace.register(Terminal)
-@_replace.register(Index)
-def _(obj, self, /):
-    return obj
-
-
-@_replace.register
-def _(vi: VariableIndex, self, /) -> VariableIndex:
-    return type(vi)(self(vi.expression))
-
-
-@_replace.register
-def _(ct: ComponentTensor, self, /) -> ComponentTensor:
-    return type(ct)(
-        self(ct.expression),
-        tuple(self(i) for i in ct.multiindex),
-    )
-
-
-@_replace.register
-def _(indexed: Indexed, self, /) -> Indexed:
-    return type(indexed)(
-        self(indexed.aggregate),
-        tuple(self(i) for i in indexed.multiindex),
-    )
-
-
-@_replace.register
-def _(indexed: FlexiblyIndexed, self, /) -> FlexiblyIndexed:
-    new_var = self(indexed.variable)
-    new_dim2idxs = []
-    for per_axis in indexed.dim2idxs:
-        new_per_axis = [per_axis[0]]  # first entry is an offset
-        for entries in per_axis[1:]:
-            new_per_axis.append(
-                tuple((self(idx), self(stride)) for idx, stride in entries)
-            )
-        new_dim2idxs.append(tuple(new_per_axis))
-    return type(indexed)(new_var, new_dim2idxs)
-
-
-@_replace.register
-def _(indexsum: IndexSum, self, /) -> IndexSum:
-    return type(indexsum)(
-        self(indexsum.summand),
-        tuple(self(i) for i in indexsum.multiindex),
-    )
-
-
-def _replace_node(node, self):
-    """Replace subexpressions using a given mapping.
-
-    :param node: root of expression
-    :param self: function for recursive calls
-    """
-    assert isinstance(node, Node)
-    if self.cut(node):
-        return node
-    try:
-        replaced = self.mapping[node]
-    except KeyError:
-        return reuse_if_untouched(node, self)
-    else:
-        self.used.add(node)
-        return replaced
-
-
-def replace_node(
-    expression: Node,
-    mapping: Mapping[Node, Node],
-    cut: Callable[[Node], bool] | None = None,
-    return_used: bool = False,
-) -> Node:
-    """Replace subexpressions using a given mapping.
-
-    Parameters
-    ----------
-    expression : gem.gem.Node
-        A GEM expression.
-    mapping : Mapping[gem.gem.Node, gem.gem.Node]
-        A mapping containing the substitutions.
-    cut : Callable[[gem.gem.Node], bool] | None
-        Cutting predicate; if returns ``True``, it is assumed that no replacements
-        would take place in the subexpression. Defaults to always returning ``False``.
-    return_used : bool
-        Whether to return the entries in ``mapping`` that were used. This
-        can be useful for higher-level checks. Default is ``False``.
-
-    Returns
-    -------
-    gem.gem.Node | tuple[gem.gem.Node, set]
-        The replaced expression, optionally with the set of entries in
-        ``replace_map`` that were used.
-    """
-    def maybe_replace(e, self):
-        if cut(e):
-            return e
-
-        try:
-            replaced = mapping[e]
-        except KeyError:
-            return _replace(e, self)
-        else:
-            used.add(e)
-            return replaced
-
-    if cut is None:
-        cut = lambda e: False
-
-    replacer = Memoizer(maybe_replace)
-    used = set()
-    replaced = replacer(expression)
-    return (replaced, used) if return_used else replaced
-
-
 def split_group(cache: dict, concat_group: list[Node]) -> tuple[Index, tuple, list[dict]]:
     """Splits a group of indexed Concatenate nodes into their blocks.
 
@@ -369,7 +244,7 @@ def _unconcatenate(cache, pairs):
     index, multiindices, mappings = split_group(cache, concat_group)
 
     def cut(node):
-        """No need to rebuild expression of independent of the
+        """No need to rebuild expression independent of the
         relevant concatenation index."""
         return index not in node.free_indices
 
@@ -380,14 +255,14 @@ def _unconcatenate(cache, pairs):
             split_pairs.append((var, expr))
         elif isinstance(var, FlexiblyIndexed):
             for v, m in zip(split_variable(var, index, multiindices), mappings):
-                split_pairs.append((v, replace_node(expr, m, cut)))
+                split_pairs.append((v, replace(expr, m, cut)))
         else:
             # A computed variable is split along its own Concatenate nodes
             for m in mappings:
-                v = replace_node(var, m, cut)
+                v = replace(var, m, cut)
                 if index in v.free_indices:
                     raise ValueError(f"Cannot split {index} out of {type(var).__name__}")
-                split_pairs.append((v, replace_node(expr, m, cut)))
+                split_pairs.append((v, replace(expr, m, cut)))
 
     # Run again, there may be other Concatenate groups
     return _unconcatenate(cache, split_pairs)
@@ -452,7 +327,7 @@ def _split_contraction(cache: dict, expression: Node, indices: tuple[Index, ...]
     rest = tuple(i for i in indices if i != index)
     terms = []
     for multiindex, mapping in zip(multiindices, mappings):
-        term = replace_node(expression, mapping, cut)
+        term = replace(expression, mapping, cut)
         if index in term.free_indices:
             raise ValueError(f"Cannot split {index}: it indexes a node that is "
                              "neither a Concatenate nor a variable view.")

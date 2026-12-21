@@ -234,7 +234,7 @@ class Constant(Terminal):
 
     Convention:
      - array: numpy array of values
-     - value: float or complex value (scalars only)
+     - value: int, float or complex value (scalars only)
     """
     pass
 
@@ -1370,7 +1370,7 @@ def as_gem(expr, dtype=None):
     dtype : numpy.dtype, optional
         The dtype of the node that ``expr`` combines with. A number then
         converts to the smallest dtype that holds both its value and
-        ``dtype``. Without ``dtype``, a number converts to float or complex.
+        ``dtype``. Without ``dtype``, numpy infers the dtype from the number.
 
     Returns
     -------

@@ -127,11 +127,17 @@ def flops_componenttensor(expr):
     return numpy.prod(expr.shape, dtype=int) * expression_flops(child)
 
 
-def expression_flops(expression, top=False):
-    """An approximation to flops required for each expression.
+def expression_flops(expression: gem.Node) -> int:
+    """Return the approximate number of FLOPs required for an expression.
 
-    :arg expression: GEM expression.
-    :arg top: are we at the root?
-    :returns: flop count for the expression
+    Parameters
+    ----------
+    expression : gem.gem.Node
+        The GEM expression.
+
+    Returns
+    -------
+    int
+        FLOP count for the expression
     """
     return flops(expression)
