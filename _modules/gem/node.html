@@ -45,7 +45,7 @@
 
 
 <div class="viewcode-block" id="Node">
-<a class="viewcode-back" href="../../gem.html#gem.node.Node">[docs]</a>
+<a class="viewcode-back" href="../../gem.html#gem.gem.Node">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">Node</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Abstract node class.</span>
 
@@ -91,7 +91,7 @@
         <span class="k">return</span> <span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_arguments</span>
 
 <div class="viewcode-block" id="Node.reconstruct">
-<a class="viewcode-back" href="../../gem.html#gem.node.Node.reconstruct">[docs]</a>
+<a class="viewcode-back" href="../../gem.html#gem.gem.Node.reconstruct">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">reconstruct</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Reconstructs the node with new children from</span>
 <span class="sd">        'args'. Non-child data are copied from 'self'.</span>
@@ -128,7 +128,7 @@
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">hash_value</span>
 
 <div class="viewcode-block" id="Node.is_equal">
-<a class="viewcode-back" href="../../gem.html#gem.node.Node.is_equal">[docs]</a>
+<a class="viewcode-back" href="../../gem.html#gem.gem.Node.is_equal">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">is_equal</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Equality predicate.</span>
 
@@ -141,7 +141,7 @@
 
 
 <div class="viewcode-block" id="Node.get_hash">
-<a class="viewcode-back" href="../../gem.html#gem.node.Node.get_hash">[docs]</a>
+<a class="viewcode-back" href="../../gem.html#gem.gem.Node.get_hash">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">get_hash</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Hash function.</span>
 
@@ -162,7 +162,7 @@
 
 
 <div class="viewcode-block" id="pre_traversal">
-<a class="viewcode-back" href="../../gem.html#gem.node.pre_traversal">[docs]</a>
+<a class="viewcode-back" href="../../gem.html#gem.gem.pre_traversal">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">pre_traversal</span><span class="p">(</span><span class="n">expression_dags</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Pre-order traversal of the nodes of expression DAGs.</span>
 
@@ -194,7 +194,7 @@
 
 
 <div class="viewcode-block" id="post_traversal">
-<a class="viewcode-back" href="../../gem.html#gem.node.post_traversal">[docs]</a>
+<a class="viewcode-back" href="../../gem.html#gem.gem.post_traversal">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">post_traversal</span><span class="p">(</span><span class="n">expression_dags</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Post-order traversal of the nodes of expression DAGs.</span>
 
@@ -234,7 +234,7 @@
 
 
 <div class="viewcode-block" id="collect_refcount">
-<a class="viewcode-back" href="../../gem.html#gem.node.collect_refcount">[docs]</a>
+<a class="viewcode-back" href="../../gem.html#gem.gem.collect_refcount">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">collect_refcount</span><span class="p">(</span><span class="n">expression_dags</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Collects reference counts for a multi-root expression DAG.</span>
 
@@ -253,7 +253,7 @@
 
 
 <div class="viewcode-block" id="noop_recursive">
-<a class="viewcode-back" href="../../gem.html#gem.node.noop_recursive">[docs]</a>
+<a class="viewcode-back" href="../../gem.html#gem.gem.noop_recursive">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">noop_recursive</span><span class="p">(</span><span class="n">function</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""No-op wrapper for functions with overridable recursive calls.</span>
 
@@ -269,7 +269,7 @@
 
 
 <div class="viewcode-block" id="noop_recursive_arg">
-<a class="viewcode-back" href="../../gem.html#gem.node.noop_recursive_arg">[docs]</a>
+<a class="viewcode-back" href="../../gem.html#gem.gem.noop_recursive_arg">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">noop_recursive_arg</span><span class="p">(</span><span class="n">function</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""No-op wrapper for functions with overridable recursive calls</span>
 <span class="sd">    and an argument.</span>
@@ -286,7 +286,7 @@
 
 
 <div class="viewcode-block" id="Memoizer">
-<a class="viewcode-back" href="../../gem.html#gem.node.Memoizer">[docs]</a>
+<a class="viewcode-back" href="../../gem.html#gem.gem.Memoizer">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">Memoizer</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Caching wrapper for functions with overridable recursive calls.</span>
 <span class="sd">    The lifetime of the cache is the lifetime of the object instance.</span>
@@ -310,7 +310,7 @@
 
 
 <div class="viewcode-block" id="MemoizerArg">
-<a class="viewcode-back" href="../../gem.html#gem.node.MemoizerArg">[docs]</a>
+<a class="viewcode-back" href="../../gem.html#gem.gem.MemoizerArg">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">MemoizerArg</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Caching wrapper for functions with overridable recursive calls</span>
 <span class="sd">    and an argument.  The lifetime of the cache is the lifetime of the</span>
@@ -336,7 +336,7 @@
 
 
 <div class="viewcode-block" id="reuse_if_untouched">
-<a class="viewcode-back" href="../../gem.html#gem.node.reuse_if_untouched">[docs]</a>
+<a class="viewcode-back" href="../../gem.html#gem.gem.reuse_if_untouched">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">reuse_if_untouched</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="bp">self</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Reuse if untouched recipe"""</span>
     <span class="n">new_children</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">node</span><span class="o">.</span><span class="n">children</span><span class="p">))</span>
@@ -348,7 +348,7 @@
 
 
 <div class="viewcode-block" id="reuse_if_untouched_arg">
-<a class="viewcode-back" href="../../gem.html#gem.node.reuse_if_untouched_arg">[docs]</a>
+<a class="viewcode-back" href="../../gem.html#gem.gem.reuse_if_untouched_arg">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">reuse_if_untouched_arg</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="bp">self</span><span class="p">,</span> <span class="n">arg</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Reuse if touched recipe propagating an extra argument"""</span>
     <span class="n">new_children</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">node</span><span class="o">.</span><span class="n">children</span><span class="p">,</span> <span class="n">repeat</span><span class="p">(</span><span class="n">arg</span><span class="p">)))</span>

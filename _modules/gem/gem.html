@@ -66,20 +66,11 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.orientation_utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">Orientation</span> <span class="k">as</span> <span class="n">FIATOrientation</span>
 
 
-<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s1">'Node'</span><span class="p">,</span> <span class="s1">'Identity'</span><span class="p">,</span> <span class="s1">'Literal'</span><span class="p">,</span> <span class="s1">'Zero'</span><span class="p">,</span> <span class="s1">'Failure'</span><span class="p">,</span>
-           <span class="s1">'Variable'</span><span class="p">,</span> <span class="s1">'Sum'</span><span class="p">,</span> <span class="s1">'Product'</span><span class="p">,</span> <span class="s1">'Division'</span><span class="p">,</span> <span class="s1">'FloorDiv'</span><span class="p">,</span> <span class="s1">'Remainder'</span><span class="p">,</span> <span class="s1">'Power'</span><span class="p">,</span>
-           <span class="s1">'MathFunction'</span><span class="p">,</span> <span class="s1">'MinValue'</span><span class="p">,</span> <span class="s1">'MaxValue'</span><span class="p">,</span> <span class="s1">'Comparison'</span><span class="p">,</span>
-           <span class="s1">'LogicalNot'</span><span class="p">,</span> <span class="s1">'LogicalAnd'</span><span class="p">,</span> <span class="s1">'LogicalOr'</span><span class="p">,</span> <span class="s1">'Conditional'</span><span class="p">,</span>
-           <span class="s1">'Index'</span><span class="p">,</span> <span class="s1">'VariableIndex'</span><span class="p">,</span> <span class="s1">'Indexed'</span><span class="p">,</span> <span class="s1">'ComponentTensor'</span><span class="p">,</span>
-           <span class="s1">'IndexSum'</span><span class="p">,</span> <span class="s1">'ListTensor'</span><span class="p">,</span> <span class="s1">'Concatenate'</span><span class="p">,</span> <span class="s1">'Delta'</span><span class="p">,</span> <span class="s1">'OrientationVariableIndex'</span><span class="p">,</span>
-           <span class="s1">'index_sum'</span><span class="p">,</span> <span class="s1">'partial_indexed'</span><span class="p">,</span> <span class="s1">'reshape'</span><span class="p">,</span> <span class="s1">'view'</span><span class="p">,</span>
-           <span class="s1">'indices'</span><span class="p">,</span> <span class="s1">'as_gem'</span><span class="p">,</span> <span class="s1">'sqrt'</span><span class="p">,</span> <span class="s1">'FlexiblyIndexed'</span><span class="p">,</span>
-           <span class="s1">'Inverse'</span><span class="p">,</span> <span class="s1">'Solve'</span><span class="p">,</span> <span class="s1">'extract_type'</span><span class="p">,</span> <span class="s1">'uint_type'</span><span class="p">,</span> <span class="s1">'Piecewise'</span><span class="p">]</span>
-
-
 <span class="n">uint_type</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="n">numpy</span><span class="o">.</span><span class="n">uintc</span><span class="p">)</span>
 
 
+<div class="viewcode-block" id="NodeMeta">
+<a class="viewcode-back" href="../../gem.html#gem.gem.NodeMeta">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">NodeMeta</span><span class="p">(</span><span class="nb">type</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Metaclass of GEM nodes.</span>
 
@@ -99,7 +90,8 @@
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="s1">'dtype'</span><span class="p">):</span>
             <span class="n">obj</span><span class="o">.</span><span class="n">dtype</span> <span class="o">=</span> <span class="n">obj</span><span class="o">.</span><span class="n">inherit_dtype_from_children</span><span class="p">(</span><span class="n">obj</span><span class="o">.</span><span class="n">children</span><span class="p">)</span>
 
-        <span class="k">return</span> <span class="n">obj</span>
+        <span class="k">return</span> <span class="n">obj</span></div>
+
 
 
 <div class="viewcode-block" id="Node">
@@ -123,6 +115,12 @@
             <span class="bp">self</span><span class="o">.</span><span class="n">children</span> <span class="o">=</span> <span class="n">other</span><span class="o">.</span><span class="n">children</span>
         <span class="k">return</span> <span class="n">result</span></div>
 
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__str__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">/</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">gem.pprint</span>
+
+        <span class="n">ctx</span> <span class="o">=</span> <span class="n">gem</span><span class="o">.</span><span class="n">pprint</span><span class="o">.</span><span class="n">Context</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">gem</span><span class="o">.</span><span class="n">pprint</span><span class="o">.</span><span class="n">to_str</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ctx</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__getitem__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">indices</span><span class="p">):</span>
         <span class="k">try</span><span class="p">:</span>
@@ -223,15 +221,15 @@
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">inherit_dtype_from_children</span><span class="p">(</span><span class="n">children</span><span class="p">):</span>
         <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">dtype</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">children</span><span class="p">):</span>
-            <span class="c1"># Set dtype = None will let _assign_dtype()</span>
-            <span class="c1"># assign the default dtype for this node later.</span>
-            <span class="k">return</span>
+            <span class="k">return</span> <span class="kc">None</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">numpy</span><span class="o">.</span><span class="n">result_type</span><span class="p">(</span><span class="o">*</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">dtype</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">children</span><span class="p">))</span></div>
 </div>
 
 
 
+<div class="viewcode-block" id="Terminal">
+<a class="viewcode-back" href="../../gem.html#gem.gem.Terminal">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">Terminal</span><span class="p">(</span><span class="n">Node</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Abstract class for terminal GEM nodes."""</span>
 
@@ -260,15 +258,19 @@
         <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s1">'_dtype'</span><span class="p">):</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_dtype</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">AttributeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Must set _dtype on terminal node, </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">raise</span> <span class="ne">AttributeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Must set _dtype on terminal node, </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span></div>
 
 
+
+<div class="viewcode-block" id="Scalar">
+<a class="viewcode-back" href="../../gem.html#gem.gem.Scalar">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">Scalar</span><span class="p">(</span><span class="n">Node</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Abstract class for scalar-valued GEM nodes."""</span>
 
     <span class="vm">__slots__</span> <span class="o">=</span> <span class="p">()</span>
 
-    <span class="n">shape</span> <span class="o">=</span> <span class="p">()</span>
+    <span class="n">shape</span> <span class="o">=</span> <span class="p">()</span></div>
+
 
 
 <div class="viewcode-block" id="Failure">
@@ -286,14 +288,17 @@
 
 
 
+<div class="viewcode-block" id="Constant">
+<a class="viewcode-back" href="../../gem.html#gem.gem.Constant">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">Constant</span><span class="p">(</span><span class="n">Terminal</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Abstract base class for constant types.</span>
 
 <span class="sd">    Convention:</span>
 <span class="sd">     - array: numpy array of values</span>
-<span class="sd">     - value: float or complex value (scalars only)</span>
+<span class="sd">     - value: int, float or complex value (scalars only)</span>
 <span class="sd">    """</span>
-    <span class="k">pass</span>
+    <span class="k">pass</span></div>
+
 
 
 <div class="viewcode-block" id="Zero">
@@ -312,7 +317,10 @@
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">value</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="k">assert</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">shape</span>
-        <span class="k">return</span> <span class="n">numpy</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dtype</span> <span class="ow">or</span> <span class="nb">float</span><span class="p">)</span><span class="o">.</span><span class="n">item</span><span class="p">()</span></div>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">dtype</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">numpy</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span><span class="o">.</span><span class="n">item</span><span class="p">()</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">return</span> <span class="mf">0.0</span></div>
 
 
 
@@ -353,16 +361,13 @@
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">array</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
         <span class="n">array</span> <span class="o">=</span> <span class="n">asarray</span><span class="p">(</span><span class="n">array</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">dtype</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="c1"># Assume float or complex.</span>
-            <span class="k">try</span><span class="p">:</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">array</span> <span class="o">=</span> <span class="n">array</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">float</span><span class="p">,</span> <span class="n">casting</span><span class="o">=</span><span class="s2">"safe"</span><span class="p">)</span>
-            <span class="k">except</span> <span class="ne">TypeError</span><span class="p">:</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">array</span> <span class="o">=</span> <span class="n">array</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">complex</span><span class="p">)</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="c1"># Can be int, etc.</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">array</span> <span class="o">=</span> <span class="n">array</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">dtype</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_dtype</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">array</span><span class="o">.</span><span class="n">dtype</span>
+        <span class="k">if</span> <span class="n">dtype</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">array</span> <span class="o">=</span> <span class="n">array</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">dtype</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">array</span> <span class="o">=</span> <span class="n">array</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_dtype</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">array</span><span class="o">.</span><span class="n">dtype</span>
 
 <div class="viewcode-block" id="Literal.is_equal">
 <a class="viewcode-back" href="../../gem.html#gem.gem.Literal.is_equal">[docs]</a>
@@ -383,7 +388,7 @@
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">value</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="k">assert</span> <span class="bp">self</span><span class="o">.</span><span class="n">shape</span> <span class="o">==</span> <span class="p">()</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">array</span><span class="o">.</span><span class="n">dtype</span><span class="o">.</span><span class="n">type</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">array</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">array</span><span class="o">.</span><span class="n">item</span><span class="p">()</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">shape</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -394,6 +399,8 @@
 
 
 
+<div class="viewcode-block" id="Tensor">
+<a class="viewcode-back" href="../../gem.html#gem.gem.Tensor">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">Tensor</span><span class="p">(</span><span class="n">Terminal</span><span class="p">):</span>
     <span class="vm">__slots__</span> <span class="o">=</span> <span class="p">(</span><span class="s1">'name'</span><span class="p">,</span> <span class="s1">'shape'</span><span class="p">)</span>
     <span class="n">__front__</span> <span class="o">=</span> <span class="p">(</span><span class="s1">'name'</span><span class="p">,</span> <span class="s1">'shape'</span><span class="p">)</span>
@@ -402,7 +409,8 @@
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">shape</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="n">name</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">shape</span> <span class="o">=</span> <span class="n">shape</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_dtype</span> <span class="o">=</span> <span class="n">dtype</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_dtype</span> <span class="o">=</span> <span class="n">dtype</span></div>
+
 
 
 <div class="viewcode-block" id="Variable">
@@ -412,8 +420,11 @@
 
 
 
+<div class="viewcode-block" id="Temporary">
+<a class="viewcode-back" href="../../gem.html#gem.gem.Temporary">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">Temporary</span><span class="p">(</span><span class="n">Tensor</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Symbolic tensor that only exists inside a kernel."""</span>
+<span class="w">    </span><span class="sd">"""Symbolic tensor that only exists inside a kernel."""</span></div>
+
 
 
 <div class="viewcode-block" id="Sum">
@@ -463,9 +474,9 @@
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">Zero</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">Zero</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">Zero</span><span class="p">()</span>
 
-        <span class="k">if</span> <span class="n">a</span> <span class="o">==</span> <span class="n">one</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">Literal</span><span class="p">)</span> <span class="ow">and</span> <span class="n">a</span><span class="o">.</span><span class="n">value</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">b</span>
-        <span class="k">if</span> <span class="n">b</span> <span class="o">==</span> <span class="n">one</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">Literal</span><span class="p">)</span> <span class="ow">and</span> <span class="n">b</span><span class="o">.</span><span class="n">value</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">a</span>
 
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">Constant</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">Constant</span><span class="p">):</span>
@@ -496,7 +507,9 @@
             <span class="k">return</span> <span class="n">a</span>
 
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">Constant</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">Constant</span><span class="p">):</span>
-            <span class="k">return</span> <span class="n">Literal</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">value</span> <span class="o">/</span> <span class="n">b</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">Node</span><span class="o">.</span><span class="n">inherit_dtype_from_children</span><span class="p">((</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)))</span>
+            <span class="c1"># Let NumPy infer the dtype from the quotient. Inheriting the</span>
+            <span class="c1"># dtype of integer operands would truncate the result.</span>
+            <span class="k">return</span> <span class="n">Literal</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">value</span> <span class="o">/</span> <span class="n">b</span><span class="o">.</span><span class="n">value</span><span class="p">)</span>
 
         <span class="bp">self</span> <span class="o">=</span> <span class="nb">super</span><span class="p">(</span><span class="n">Division</span><span class="p">,</span> <span class="bp">cls</span><span class="p">)</span><span class="o">.</span><span class="fm">__new__</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">children</span> <span class="o">=</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span>
@@ -708,9 +721,12 @@
 
 
 
+<div class="viewcode-block" id="IndexBase">
+<a class="viewcode-back" href="../../gem.html#gem.gem.IndexBase">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">IndexBase</span><span class="p">(</span><span class="n">metaclass</span><span class="o">=</span><span class="n">ABCMeta</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Abstract base class for indices."""</span>
-    <span class="k">pass</span>
+    <span class="k">pass</span></div>
+
 
 
 <span class="n">IndexBase</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
@@ -727,6 +743,9 @@
     <span class="vm">__slots__</span> <span class="o">=</span> <span class="p">(</span><span class="s1">'name'</span><span class="p">,</span> <span class="s1">'extent'</span><span class="p">,</span> <span class="s1">'count'</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">extent</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"Index name must be a string"</span><span class="p">)</span>
+
         <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="n">name</span>
         <span class="n">Index</span><span class="o">.</span><span class="n">_count</span> <span class="o">+=</span> <span class="mi">1</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">count</span> <span class="o">=</span> <span class="n">Index</span><span class="o">.</span><span class="n">_count</span>
@@ -743,14 +762,10 @@
 
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__str__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">return</span> <span class="s2">"i_</span><span class="si">%d</span><span class="s2">"</span> <span class="o">%</span> <span class="bp">self</span><span class="o">.</span><span class="n">count</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"i_</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">count</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__repr__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">return</span> <span class="s2">"Index(</span><span class="si">%r</span><span class="s2">)"</span> <span class="o">%</span> <span class="bp">self</span><span class="o">.</span><span class="n">count</span>
-        <span class="k">return</span> <span class="s2">"Index(</span><span class="si">%r</span><span class="s2">)"</span> <span class="o">%</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"Index(</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">count</span><span class="si">}</span><span class="s2">)"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"Index(</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">)"</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__lt__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">):</span>
         <span class="c1"># Allow sorting of free indices in Python 3</span>
@@ -1034,7 +1049,12 @@
         <span class="k">assert</span> <span class="nb">set</span><span class="p">(</span><span class="n">multiindex</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="nb">set</span><span class="p">(</span><span class="n">expression</span><span class="o">.</span><span class="n">free_indices</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">free_indices</span> <span class="o">=</span> <span class="n">unique</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">expression</span><span class="o">.</span><span class="n">free_indices</span><span class="p">)</span> <span class="o">-</span> <span class="nb">set</span><span class="p">(</span><span class="n">multiindex</span><span class="p">))</span>
 
-        <span class="k">return</span> <span class="bp">self</span></div>
+        <span class="k">return</span> <span class="bp">self</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">expression</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">expr</span><span class="p">,</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">children</span>
+        <span class="k">return</span> <span class="n">expr</span></div>
 
 
 
@@ -1077,7 +1097,12 @@
         <span class="k">assert</span> <span class="nb">set</span><span class="p">(</span><span class="n">multiindex</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="nb">set</span><span class="p">(</span><span class="n">summand</span><span class="o">.</span><span class="n">free_indices</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">free_indices</span> <span class="o">=</span> <span class="n">unique</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">summand</span><span class="o">.</span><span class="n">free_indices</span><span class="p">)</span> <span class="o">-</span> <span class="nb">set</span><span class="p">(</span><span class="n">multiindex</span><span class="p">))</span>
 
-        <span class="k">return</span> <span class="bp">self</span></div>
+        <span class="k">return</span> <span class="bp">self</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">summand</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">s</span><span class="p">,</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">children</span>
+        <span class="k">return</span> <span class="n">s</span></div>
 
 
 
@@ -1267,7 +1292,12 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">children</span> <span class="o">=</span> <span class="p">(</span><span class="n">tensor</span><span class="p">,)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">shape</span> <span class="o">=</span> <span class="n">tensor</span><span class="o">.</span><span class="n">shape</span>
 
-        <span class="k">return</span> <span class="bp">self</span></div>
+        <span class="k">return</span> <span class="bp">self</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">tensor</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">ten</span><span class="p">,</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">children</span>
+        <span class="k">return</span> <span class="n">ten</span></div>
 
 
 
@@ -1288,7 +1318,17 @@
         <span class="k">assert</span> <span class="n">A</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">B</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">children</span> <span class="o">=</span> <span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">shape</span> <span class="o">=</span> <span class="n">A</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span> <span class="o">+</span> <span class="n">B</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">shape</span> <span class="o">=</span> <span class="n">A</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span> <span class="o">+</span> <span class="n">B</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">A</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">a</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">children</span>
+        <span class="k">return</span> <span class="n">a</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">B</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">_</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">children</span>
+        <span class="k">return</span> <span class="n">b</span></div>
 
 
 
@@ -1323,13 +1363,16 @@
 
 
 
+<div class="viewcode-block" id="unique">
+<a class="viewcode-back" href="../../gem.html#gem.gem.unique">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">unique</span><span class="p">(</span><span class="n">indices</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Sorts free indices and eliminates duplicates.</span>
 
 <span class="sd">    :arg indices: iterable of indices</span>
 <span class="sd">    :returns: sorted tuple of unique free indices</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">indices</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">index</span><span class="p">:</span> <span class="n">index</span><span class="o">.</span><span class="n">count</span><span class="p">))</span>
+    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">indices</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">index</span><span class="p">:</span> <span class="n">index</span><span class="o">.</span><span class="n">count</span><span class="p">))</span></div>
+
 
 
 <div class="viewcode-block" id="index_sum">
@@ -1370,6 +1413,8 @@
 
 
 
+<div class="viewcode-block" id="strides_of">
+<a class="viewcode-back" href="../../gem.html#gem.gem.strides_of">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">strides_of</span><span class="p">(</span><span class="n">shape</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Calculate cumulative strides from per-dimension capacities.</span>
 
@@ -1379,9 +1424,12 @@
 
 <span class="sd">    """</span>
     <span class="n">temp</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">flipud</span><span class="p">(</span><span class="n">numpy</span><span class="o">.</span><span class="n">cumprod</span><span class="p">(</span><span class="n">numpy</span><span class="o">.</span><span class="n">flipud</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">shape</span><span class="p">)[</span><span class="mi">1</span><span class="p">:])))</span>
-    <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="n">temp</span><span class="p">)</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+    <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="n">temp</span><span class="p">)</span> <span class="o">+</span> <span class="p">[</span><span class="mi">1</span><span class="p">]</span></div>
 
 
+
+<div class="viewcode-block" id="decompose_variable_view">
+<a class="viewcode-back" href="../../gem.html#gem.gem.decompose_variable_view">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">decompose_variable_view</span><span class="p">(</span><span class="n">expression</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Extract information from a shaped node.</span>
 <span class="sd">       Decompose ComponentTensor + FlexiblyIndexed."""</span>
@@ -1401,7 +1449,8 @@
     <span class="k">else</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Cannot handle </span><span class="si">{}</span><span class="s2"> objects."</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">expression</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">))</span>
 
-    <span class="k">return</span> <span class="n">variable</span><span class="p">,</span> <span class="n">dim2idxs</span><span class="p">,</span> <span class="n">indexes</span>
+    <span class="k">return</span> <span class="n">variable</span><span class="p">,</span> <span class="n">dim2idxs</span><span class="p">,</span> <span class="n">indexes</span></div>
+
 
 
 <div class="viewcode-block" id="reshape">
@@ -1481,7 +1530,7 @@
 
 
 <span class="c1"># Static one object for quicker constant folding</span>
-<span class="n">one</span> <span class="o">=</span> <span class="n">Literal</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">one</span> <span class="o">=</span> <span class="n">Literal</span><span class="p">(</span><span class="mf">1.0</span><span class="p">)</span>
 
 
 <span class="c1"># Syntax sugar</span>
@@ -1497,6 +1546,8 @@
 
 
 
+<div class="viewcode-block" id="componentwise">
+<a class="viewcode-back" href="../../gem.html#gem.gem.componentwise">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">componentwise</span><span class="p">(</span><span class="n">op</span><span class="p">,</span> <span class="o">*</span><span class="n">exprs</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Apply gem op to exprs component-wise and wrap up in a ComponentTensor.</span>
 
@@ -1519,7 +1570,8 @@
     <span class="n">shape</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">shapes</span><span class="p">)</span>
     <span class="n">i</span> <span class="o">=</span> <span class="n">indices</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">shape</span><span class="p">))</span>
     <span class="n">exprs</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">Indexed</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">i</span><span class="p">)</span> <span class="k">if</span> <span class="n">e</span><span class="o">.</span><span class="n">shape</span> <span class="k">else</span> <span class="n">e</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">exprs</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">ComponentTensor</span><span class="p">(</span><span class="n">op</span><span class="p">(</span><span class="o">*</span><span class="n">exprs</span><span class="p">),</span> <span class="n">i</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">ComponentTensor</span><span class="p">(</span><span class="n">op</span><span class="p">(</span><span class="o">*</span><span class="n">exprs</span><span class="p">),</span> <span class="n">i</span><span class="p">)</span></div>
+
 
 
 <div class="viewcode-block" id="as_gem">
@@ -1534,7 +1586,7 @@
 <span class="sd">    dtype : numpy.dtype, optional</span>
 <span class="sd">        The dtype of the node that ``expr`` combines with. A number then</span>
 <span class="sd">        converts to the smallest dtype that holds both its value and</span>
-<span class="sd">        ``dtype``. Without ``dtype``, a number converts to float or complex.</span>
+<span class="sd">        ``dtype``. Without ``dtype``, numpy infers the dtype from the number.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
@@ -1577,6 +1629,8 @@
 
 
 
+<div class="viewcode-block" id="as_gem_uint">
+<a class="viewcode-back" href="../../gem.html#gem.gem.as_gem_uint">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">as_gem_uint</span><span class="p">(</span><span class="n">expr</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Attempt to convert an expression into GEM of uint type.</span>
 
@@ -1601,7 +1655,8 @@
     <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">expr</span><span class="p">,</span> <span class="n">Integral</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">Literal</span><span class="p">(</span><span class="n">expr</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">uint_type</span><span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Do not know how to convert </span><span class="si">%r</span><span class="s2"> to GEM"</span> <span class="o">%</span> <span class="n">expr</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Do not know how to convert </span><span class="si">%r</span><span class="s2"> to GEM"</span> <span class="o">%</span> <span class="n">expr</span><span class="p">)</span></div>
+
 
 
 <div class="viewcode-block" id="extract_type">

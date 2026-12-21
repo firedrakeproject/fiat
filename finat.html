@@ -2263,7 +2263,7 @@ the basis functions of this element.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="finat.finiteelementbase.FiniteElementBase.get_value_indices">
 <span class="sig-name descname"><span class="pre">get_value_indices</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/finiteelementbase.html#FiniteElementBase.get_value_indices"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.finiteelementbase.FiniteElementBase.get_value_indices" title="Link to this definition">¶</a></dt>
-<dd><p>A tuple of GEM <code class="xref py py-class docutils literal notranslate"><span class="pre">Index</span></code> of the correct extents to loop over
+<dd><p>A tuple of GEM <a class="reference internal" href="gem.html#gem.Index" title="gem.Index"><code class="xref py py-class docutils literal notranslate"><span class="pre">Index</span></code></a> of the correct extents to loop over
 the value shape of this element.</p>
 </dd></dl>
 
@@ -2368,7 +2368,7 @@ in basis order.</p>
 <dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">expression</span></code> as a tensor of the extents of <code class="docutils literal notranslate"><span class="pre">multiindex</span></code>.</p>
 </dd>
 </dl>
-<p><code class="xref py py-class docutils literal notranslate"><span class="pre">gem.ComponentTensor</span></code> requires every index to be free in the
+<p><a class="reference internal" href="gem.html#gem.ComponentTensor" title="gem.ComponentTensor"><code class="xref py py-class docutils literal notranslate"><span class="pre">gem.ComponentTensor</span></code></a> requires every index to be free in the
 expression, which a cellwise constant, say, does not satisfy.  Multiply
 by ones to broadcast over the missing indices.</p>
 </dd></dl>
@@ -2717,7 +2717,7 @@ conforming element.</p>
 <dd class="field-even"><p>the component that <code class="docutils literal notranslate"><span class="pre">zeta</span></code> selects</p>
 </dd>
 </dl>
-<p>Selecting with a <code class="xref py py-class docutils literal notranslate"><span class="pre">gem.Delta</span></code> keeps the components apart, so that
+<p>Selecting with a <a class="reference internal" href="gem.html#gem.Delta" title="gem.Delta"><code class="xref py py-class docutils literal notranslate"><span class="pre">gem.Delta</span></code></a> keeps the components apart, so that
 contracting two of these over <code class="docutils literal notranslate"><span class="pre">zeta</span></code> cancels the components that do not
 coincide.</p>
 </dd></dl>

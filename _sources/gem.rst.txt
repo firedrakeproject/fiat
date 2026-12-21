@@ -60,6 +60,14 @@ gem.refactorise module
    :show-inheritance:
    :undoc-members:
 
+gem.replace module
+------------------
+
+.. automodule:: gem.replace
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 gem.unconcatenate module
 ------------------------
 
