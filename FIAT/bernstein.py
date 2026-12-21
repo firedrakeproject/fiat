@@ -31,6 +31,37 @@ class BernsteinExpansionSet(ExpansionSet):
         """Reject coordinate multiplication in this basis."""
         raise NotImplementedError("Coordinate multiplication requires the orthogonal expansion")
 
+    def _get_dmats(self, degree: int, cell: int) -> numpy.ndarray:
+        """Differentiate Bernstein modes and elevate back to the input degree.
+
+        Parameters
+        ----------
+        degree : int
+            Positive expansion degree.
+        cell : int
+            Local simplex index.
+
+        Returns
+        -------
+        numpy.ndarray
+            Derivative matrices with one column per input mode.
+        """
+        A, _ = self.affine_mappings[cell]
+        dim = len(A)
+        gradients = 0.5 * numpy.vstack((-A.sum(axis=0), A))
+        indices = {alpha: i for i, alpha in enumerate(multiindex_equal(dim+1, degree))}
+        D = numpy.zeros((dim, len(indices), len(indices)))
+        for alpha, col in indices.items():
+            for i, exponent in enumerate(alpha):
+                if exponent:
+                    beta = list(alpha)
+                    beta[i] -= 1
+                    for j in range(dim+1):
+                        beta[j] += 1
+                        D[:, indices[tuple(beta)], col] += beta[j] * gradients[i]
+                        beta[j] -= 1
+        return D
+
     def _tabulate_on_cell(self, n, pts, order=0, cell=0, direction=None):
         """Tabulate the expansion set and its derivatives on one cell."""
         if direction is not None:

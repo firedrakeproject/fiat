@@ -264,3 +264,36 @@ def test_raviart_thomas_radial_polynomials(cell, degree):
     target = radial.reshape(len(radial), -1).T
     coeffs, *_ = numpy.linalg.lstsq(matrix, target, rcond=None)
     numpy.testing.assert_allclose(matrix @ coeffs, target, atol=1e-12)
+
+
+@pytest.mark.parametrize("degree", [0, 1, 5])
+@pytest.mark.parametrize("variant", [None, "bubble", "dual"])
+def test_derivative_matrices(cell, degree, variant):
+    from FIAT.macro import AlfeldSplit
+
+    dim = cell.get_spatial_dimension()
+    cell = AlfeldSplit(reference_element.ufc_simplex(dim))
+    U = expansions.ExpansionSet(cell, variant=variant)
+    if degree == 0:
+        numpy.testing.assert_array_equal(U.get_dmats(degree), numpy.zeros((dim, 1, 1)))
+        return
+    for c, vertices in cell.get_topology()[dim].items():
+        pts = reference_element.make_lattice(cell.get_vertices_of_subcomplex(vertices),
+                                             degree+dim+2, interior=1)
+        values, gradients = U.tabulate_jet(degree, pts)
+        rows = U.get_cell_node_map(degree)[c]
+        D = U.get_dmats(degree, cell=c)
+        numpy.testing.assert_allclose(D.transpose(0, 2, 1) @ values[rows],
+                                      gradients[rows].transpose(2, 0, 1), atol=1e-10)
+
+
+@pytest.mark.parametrize("degree", [0, 4])
+def test_coordinate_product_rule(cell, degree):
+    U = expansions.ExpansionSet(cell)
+    X = U.get_xmats(degree)
+    D = U.get_dmats(degree)
+    Dnext = U.get_dmats(degree+1)
+    inclusion = numpy.eye(*X.shape[1:]) * U.get_scale(degree) / U.get_scale(degree+1)
+    for i, (d, dnext) in enumerate(zip(D, Dnext)):
+        for j, x in enumerate(X):
+            numpy.testing.assert_allclose(dnext @ x - x @ d, (i == j) * inclusion, atol=1e-12)

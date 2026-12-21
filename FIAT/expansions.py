@@ -7,6 +7,8 @@
 and Sherwin.  These are parametrized over a reference element so as
 to allow users to get coordinates that they want."""
 
+from collections.abc import Iterator
+
 import numpy
 import math
 from FIAT import reference_element, jacobi
@@ -114,6 +116,65 @@ def integrated_jrc(a, b, n):
     else:
         an, bn, cn = jrc(a-1, b+1, n-1)
     return an, bn, cn
+
+
+def _dubiner_coefficients(prefix: tuple[int, ...], n: int,
+                          variant: str | None) -> Iterator[tuple[float, float, float]]:
+    """Yield Jacobi recurrence coefficients for one sequence of modes.
+
+    Parameters
+    ----------
+    prefix : tuple[int, ...]
+        Indices in the preceding dimensions.
+    n : int
+        Maximum total degree.
+    variant : str or None
+        Expansion variant.
+
+    Yields
+    ------
+    tuple[float, float, float]
+        Coefficients of the two affine factors and the quadratic factor.
+    """
+    p = sum(prefix)
+    beta = int(variant == "dual")
+    if variant == "bubble":
+        alpha = 2*p
+        coefficients = integrated_jrc
+        yield -0.5, -0.5, 0.0
+    else:
+        alpha = 2*p + len(prefix) + beta * (1 + len(prefix))
+        coefficients = jrc
+        yield 0.5 * (alpha + beta) + 1.0, 0.5 * (alpha - beta), 0.0
+    for i in range(1, n-p):
+        yield coefficients(alpha, beta, i)
+
+
+def _dubiner_scale(index: tuple[int, ...], variant: str | None) -> float:
+    """Return the normalization for the last Jacobi factor.
+
+    Parameters
+    ----------
+    index : tuple[int, ...]
+        Indices of the Dubiner mode.
+    variant : str or None
+        Expansion variant.
+
+    Returns
+    -------
+    float
+        Scale of the last factor.
+    """
+    d = len(index)
+    if variant is None:
+        return math.sqrt((2*sum(index) + d) / d)
+    shift = int(variant == "dual")
+    p = index[-1] + shift
+    alpha = 2 * (sum(index[:-1]) + d * shift) - 1
+    norm2 = (0.5 + d) / d
+    if p > 0 and p + alpha > 0:
+        norm2 *= (p + alpha) * (2*p + alpha) / p
+    return math.sqrt(norm2)
 
 
 def pad_coordinates(ref_pts, embedded_dim):
@@ -271,8 +332,6 @@ def dubiner_recurrence(dim: int,
     if dim > 3 or dim < 0:
         raise ValueError("Invalid number of spatial dimensions")
 
-    beta = 1 if variant == "dual" else 0
-    coefficients = integrated_jrc if variant == "bubble" else jrc
     X = pad_coordinates(ref_pts, pad_dim)
     idx = (lambda p: p, morton_index2, morton_index3)[dim-1]
     for codim in range(dim):
@@ -284,16 +343,8 @@ def dubiner_recurrence(dim: int,
             icur = idx(*sub_index, 0)
             inext = idx(*sub_index, 1)
 
-            if variant == "bubble":
-                alpha = 2 * sum(sub_index)
-                a = b = -0.5
-            else:
-                alpha = 2 * sum(sub_index) + len(sub_index)
-                if variant == "dual":
-                    alpha += 1 + len(sub_index)
-                a = 0.5 * (alpha + beta) + 1.0
-                b = 0.5 * (alpha - beta)
-
+            coefficients = _dubiner_coefficients(sub_index, n, variant)
+            a, b, _ = next(coefficients)
             fcur = a * fa - b * fb
             phi[inext] = phi[icur] * fcur
             if order:
@@ -304,9 +355,8 @@ def dubiner_recurrence(dim: int,
                     results[k][inext] = _product_derivative(fcur, dfcur, None, cur, k)
 
             # general i by recurrence
-            for i in range(1, n - sum(sub_index)):
+            for i, (a, b, c) in enumerate(coefficients, 1):
                 iprev, icur, inext = icur, inext, idx(*sub_index, i + 1)
-                a, b, c = coefficients(alpha, beta, i)
 
                 fcur = a * fa - b * fb
                 fprev = -c * fc
@@ -326,18 +376,9 @@ def dubiner_recurrence(dim: int,
 
         # normalize
         d = codim + 1
-        shift = 1 if variant == "dual" else 0
         for index in reference_element.lattice_iter(0, n+1, d):
             icur = idx(*index)
-            if variant is not None:
-                p = index[-1] + shift
-                alpha = 2 * (sum(index[:-1]) + d * shift) - 1
-                norm2 = (0.5 + d) / d
-                if p > 0 and p + alpha > 0:
-                    norm2 *= (p + alpha) * (2*p + alpha) / p
-            else:
-                norm2 = (2*sum(index) + d) / d
-            scale = math.sqrt(norm2)
+            scale = _dubiner_scale(index, variant)
             for result in results:
                 result[icur] *= scale
     return results
@@ -686,28 +727,74 @@ class ExpansionSet(object):
         return result * (self.get_scale(degree, cell) / self.get_scale(degree+1, cell))
 
     def get_dmats(self, degree, cell=0):
-        """Returns a numpy array with the expansion coefficients dmat[k, j, i]
-        of the gradient of each member of the expansion set:
-            d/dx_k phi_j = sum_i dmat[k, j, i] phi_i.
-        """
-        from FIAT.polynomial_set import mis
+        """Return coefficients D[i, j, k] of mode j in derivative i of mode k."""
         key = (degree, cell)
-        cache = self._dmats_cache
-        try:
-            return cache[key]
-        except KeyError:
-            pass
+        if key in self._dmats_cache:
+            return self._dmats_cache[key]
+        if degree < 0:
+            raise ValueError("Differentiation requires a nonnegative degree")
         if degree == 0:
-            return cache.setdefault(key, numpy.zeros((self.ref_el.get_spatial_dimension(), 1, 1), "d"))
+            dmats = numpy.zeros((self.ref_el.get_spatial_dimension(), 1, 1))
+        else:
+            dmats = self._get_dmats(degree, cell)
+        return self._dmats_cache.setdefault(key, dmats)
 
-        D = self.ref_el.get_dimension()
-        top = self.ref_el.get_topology()
-        verts = self.ref_el.get_vertices_of_subcomplex(top[D][cell])
-        pts = reference_element.make_lattice(verts, degree, variant="gl")
-        v = self._tabulate_on_cell(degree, pts, order=1, cell=cell)
-        dv = [numpy.transpose(v[alpha]) for alpha in mis(D, 1)]
-        dmats = numpy.linalg.solve(numpy.transpose(v[(0,) * D]), dv)
-        return cache.setdefault(key, dmats)
+    def _get_dmats(self, degree: int, cell: int) -> numpy.ndarray:
+        """Differentiate the Dubiner recurrence in coefficient space.
+
+        Parameters
+        ----------
+        degree : int
+            Positive expansion degree.
+        cell : int
+            Local simplex index.
+
+        Returns
+        -------
+        numpy.ndarray
+            Derivative matrices with one column per input mode.
+        """
+        from scipy.sparse import csr_matrix
+
+        if self.variant not in (None, "bubble", "dual"):
+            raise ValueError(f"Invalid variant {self.variant}")
+        A, _ = self.affine_mappings[cell]
+        dim = len(A)
+        X = _dubiner_xmats(dim, degree)
+        size = X.shape[1]
+        # Store coefficients of each mode and its gradient in orthogonal UFC modes.
+        jet = numpy.zeros((size, size, dim+1))
+        jet[0, 0, 0] = 1
+        idx = (lambda p: p, morton_index2, morton_index3)[dim-1]
+        for d in range(dim):
+            # Write the collapsed Jacobi factors in UFC coordinates.
+            fb = csr_matrix(X[d+1:].sum(axis=0) - numpy.eye(size))
+            fa = 2 * csr_matrix(X[d]) + fb
+            dfb = 0.5 * A[d+1:].sum(axis=0)
+            dfa = A[d] + dfb
+            for prefix in reference_element.lattice_iter(0, degree, d):
+                prev = cur = idx(*prefix, 0)
+                coefficients = _dubiner_coefficients(prefix, degree, self.variant)
+                for q, (a, b, c) in enumerate(coefficients, 1):
+                    nxt = idx(*prefix, q)
+                    # Differentiate (a fa - b fb) u_cur - c fb^2 u_prev.
+                    jet[nxt] = a * (fa @ jet[cur]) - b * (fb @ jet[cur])
+                    jet[nxt, :, 1:] += numpy.outer(jet[cur, :, 0], a*dfa - b*dfb)
+                    if c:
+                        w = fb @ jet[prev]
+                        jet[nxt] -= c * (fb @ w)
+                        jet[nxt, :, 1:] -= 2*c * numpy.outer(w[:, 0], dfb)
+                    prev, cur = cur, nxt
+            for index in reference_element.lattice_iter(0, degree+1, d+1):
+                jet[idx(*index)] *= _dubiner_scale(index, self.variant)
+
+        if self.continuity == "C0":
+            jet, = C0_basis(self.base_ref_el.get_topology(), degree, (jet,))
+        D = jet[:, :, 1:].T
+        if self.variant is not None:
+            # Change from orthogonal coefficients to the requested basis.
+            D = numpy.linalg.solve(jet[:, :, 0].T, D)
+        return D
 
     def tabulate(self, n, pts):
         if len(pts) == 0:
