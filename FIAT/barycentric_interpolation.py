@@ -89,6 +89,10 @@ class LagrangeLineExpansionSet(expansions.LineExpansionSet):
     def get_dmats(self, degree, cell=0):
         return [self.dmats[cell].T]
 
+    def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
+        """Reject coordinate multiplication in this basis."""
+        raise NotImplementedError("Coordinate multiplication requires the orthogonal expansion")
+
     def _tabulate_on_cell(self, n, pts, order=0, cell=0, direction=None):
         return barycentric_interpolation(self.nodes[cell], self.weights[cell], self.dmats[cell], pts, order=order)
 

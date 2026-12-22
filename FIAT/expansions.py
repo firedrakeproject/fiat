@@ -21,6 +21,55 @@ def morton_index3(p, q=0, r=0):
     return (p + q + r)*(p + q + r + 1)*(p + q + r + 2)//6 + (q + r)*(q + r + 1)//2 + r
 
 
+def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
+    """Return coordinate multiplication on the UFC simplex.
+
+    Parameters
+    ----------
+    dim : int
+        Simplex dimension.
+    degree : int
+        Maximum degree of the output modes.
+
+    Returns
+    -------
+    numpy.ndarray
+        Symmetric matrices of coordinate products truncated to the output space.
+    """
+    from FIAT.polynomial_set import mis
+
+    morton = (lambda: 0, lambda p: p, morton_index2, morton_index3)
+    X = numpy.zeros((0, 1, 1))
+    for d in range(1, dim+1):
+        # Each mode is a mode of degree p in the first d-1 coordinates times
+        # a Jacobi polynomial of degree q in the last one. Group modes by p.
+        indices = [mis(d-1, p) for p in range(degree+1 if d > 1 else 1)]
+        # Number the modes of each group in X and in Y.
+        X_ids = [numpy.array([morton[d-1](*index) for index in group]) for group in indices]
+        Y_ids = [numpy.array([morton[d](*index, q) for index in group for q in range(degree-p+1)])
+                 for p, group in enumerate(indices)]
+        R = [jacobi.alpha_raising_matrix(2*p+d-1, degree-p+1) for p in range(len(indices))]
+
+        size = math.comb(degree+d, d)
+        Y = numpy.zeros((d, size, size))
+        for p, (i, j) in enumerate(zip(X_ids, Y_ids)):
+            # Use the adjoint to lower alpha and multiply by (1-y).
+            weight = R[p].T @ R[p]
+            Y[-1, j[:, None], j] = numpy.kron(numpy.eye(len(i)), numpy.eye(len(weight)) - weight)
+
+            # Multiply the first d-1 coordinates by (1-y). By orthogonality,
+            # they change p by at most one.
+            Y[:-1, j[:, None], j] = numpy.kron(X[:, i[:, None], i], weight)
+            if p > 0:
+                # Raise alpha by two when p increases by one.
+                raise_twice = (jacobi.alpha_raising_matrix(2*p+d-2, degree-p+2) @ R[p-1])[:-1]
+                block = numpy.kron(X[:, i[:, None], X_ids[p-1]], raise_twice)
+                Y[:-1, j[:, None], Y_ids[p-1]] = block
+                Y[:-1, Y_ids[p-1][:, None], j] = block.transpose(0, 2, 1)
+        X = Y
+    return X
+
+
 def jrc(a, b, n):
     """Jacobi recurrence coefficients"""
     an = (2*n+1+a+b)*(2*n+2+a+b) / (2*(n+1)*(n+1+a+b))
@@ -357,8 +406,7 @@ class ExpansionSet(object):
         sd = ref_el.get_spatial_dimension()
         top = ref_el.get_topology()
         # Map the UFC simplex onto [-1, 1]
-        self.base_ref_el = reference_element.ufc_simplex(sd)
-        self.base_ref_el.vertices = tuple(tuple(2*x - 1 for x in v) for v in self.base_ref_el.get_vertices())
+        self.base_ref_el = reference_element.default_simplex(sd)
         base_verts = self.base_ref_el.get_vertices()
 
         self.affine_mappings = [reference_element.make_affine_mapping(
@@ -574,6 +622,31 @@ class ExpansionSet(object):
                     jumps[r][numpy.ix_(cell_node_map[c0], ijump)] -= derivs[c0][alpha][:, ipts]
                     cur += len(ipts)
         return jumps
+
+    def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
+        """Return the matrices of multiplication by each coordinate.
+
+        Parameters
+        ----------
+        degree : int
+            Degree of the input expansion.
+        cell : int
+            Index of the simplex in the reference complex.
+
+        Returns
+        -------
+        numpy.ndarray
+            X such that x_i phi_k = sum_j X[i, j, k] phi_j, with phi_j in P_{degree+1}.
+        """
+        if self.variant is not None:
+            raise NotImplementedError("Coordinate multiplication requires the orthogonal expansion")
+        dim = self.ref_el.get_spatial_dimension()
+        X = _dubiner_xmats(dim, degree+1)[:, :, :polynomial_dimension(self.base_ref_el, degree)]
+        # Map UFC coordinates to the vertices of this simplex.
+        top = self.ref_el.get_topology()
+        verts = self.ref_el.get_vertices_of_subcomplex(top[dim][cell])
+        A, b = reference_element.make_affine_mapping(reference_element.ufc_simplex(dim).get_vertices(), verts)
+        return numpy.tensordot(A, X, axes=1) + numpy.multiply.outer(b, numpy.eye(*X.shape[1:]))
 
     def get_dmats(self, degree, cell=0):
         """Returns a numpy array with the expansion coefficients dmat[k, j, i]

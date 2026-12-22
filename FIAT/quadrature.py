@@ -98,7 +98,7 @@ class GaussJacobiQuadratureLineRule(QuadratureRule):
     using m roots of m:th order Jacobi polynomial."""
 
     def __init__(self, ref_el, m, a=0, b=0):
-        Ref1 = reference_element.DefaultLine()
+        Ref1 = reference_element.default_simplex(1)
         pts_ref, wts_ref = gaussjacobi(m, a, b)
         pts, wts = map_quadrature(pts_ref, wts_ref, Ref1, ref_el)
         QuadratureRule.__init__(self, ref_el, pts, wts)
@@ -119,7 +119,7 @@ class GaussLobattoLegendreQuadratureLineRule(QuadratureRule):
         if m < 2:
             raise ValueError(
                 "Gauss-Labotto-Legendre quadrature invalid for fewer than 2 points")
-        Ref1 = reference_element.DefaultLine()
+        Ref1 = reference_element.default_simplex(1)
         pts_ref, wts_ref = lobattogaussjacobi(m, 0, 0)
         pts, wts = map_quadrature(pts_ref, wts_ref, Ref1, ref_el)
         QuadratureRule.__init__(self, ref_el, pts, wts)

@@ -8,19 +8,19 @@
 
 from FIAT import finite_element, polynomial_set, dual_set, functional
 from FIAT.reference_element import (Point,
-                                    DefaultLine,
                                     UFCInterval,
                                     UFCQuadrilateral,
                                     UFCHexahedron,
                                     UFCTriangle,
                                     UFCTetrahedron,
+                                    default_simplex,
                                     make_affine_mapping,
                                     flatten_reference_cube)
 from FIAT.P0 import P0Dual
 import numpy as np
 
 hypercube_simplex_map = {Point(): Point(),
-                         DefaultLine(): DefaultLine(),
+                         default_simplex(1): default_simplex(1),
                          UFCInterval(): UFCInterval(),
                          UFCQuadrilateral(): UFCTriangle(),
                          UFCHexahedron(): UFCTetrahedron()}

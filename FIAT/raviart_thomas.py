@@ -7,10 +7,8 @@
 
 from FIAT import (expansions, polynomial_set, dual_set,
                   finite_element, functional, macro)
-import numpy
 from itertools import chain
 from FIAT.check_format_variant import check_format_variant, parse_quadrature_scheme
-from FIAT.quadrature_schemes import create_quadrature
 from FIAT.quadrature import FacetQuadratureRule
 
 
@@ -30,21 +28,8 @@ def RTSpace(ref_el, degree):
                                   for i in range(sd))))
     vec_Pk_from_Pkp1 = vec_Pkp1.take(vec_Pk_indices)
 
-    Pkp1 = polynomial_set.ONPolynomialSet(ref_el, k + 1)
-    PkH = Pkp1.take(list(range(dimPkm1, dimPk)))
-
-    Q = create_quadrature(ref_el, 2 * (k + 1))
-    Qpts, Qwts = Q.get_points(), Q.get_weights()
-
-    # have to work on this through "tabulate" interface
-    # first, tabulate PkH at quadrature points
-    PkH_at_Qpts = PkH.tabulate(Qpts)[(0,) * sd]
-
-    Pkp1_at_Qpts = Pkp1.tabulate(Qpts)[(0,) * sd]
-
-    x = Qpts.T
-    PkHx_at_Qpts = PkH_at_Qpts[:, None, :] * x[None, :, :]
-    PkHx_coeffs = numpy.dot(numpy.multiply(PkHx_at_Qpts, Qwts), Pkp1_at_Qpts.T)
+    X = vec_Pkp1.get_expansion_set().get_xmats(k)
+    PkHx_coeffs = X[:, :, dimPkm1:].transpose(2, 0, 1)
     PkHx = polynomial_set.PolynomialSet(ref_el,
                                         k,
                                         k + 1,

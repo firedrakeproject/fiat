@@ -27,6 +27,10 @@ class BernsteinExpansionSet(ExpansionSet):
             raise ValueError("Bernstein expansion sets require a simplex or macrocell")
         super().__init__(ref_el, scale=1.0)
 
+    def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
+        """Reject coordinate multiplication in this basis."""
+        raise NotImplementedError("Coordinate multiplication requires the orthogonal expansion")
+
     def _tabulate_on_cell(self, n, pts, order=0, cell=0, direction=None):
         """Tabulate the expansion set and its derivatives on one cell."""
         if direction is not None:
