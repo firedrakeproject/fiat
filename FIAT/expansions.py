@@ -38,40 +38,32 @@ def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
     """
     from FIAT.polynomial_set import mis
 
+    morton = (lambda: 0, lambda p: p, morton_index2, morton_index3)
     X = numpy.zeros((0, 1, 1))
     for d in range(1, dim+1):
         # Group modes by prefix degree p, then by prefix and final index q.
-        idx = (lambda p: p, morton_index2, morton_index3)[d-1]
+        prefixes = [mis(d-1, p) for p in range(degree+1 if d > 1 else 1)]
+        inner = [numpy.array([morton[d-1](*prefix) for prefix in group]) for group in prefixes]
+        modes = [numpy.array([morton[d](*prefix, q) for prefix in group for q in range(degree-p+1)])
+                 for p, group in enumerate(prefixes)]
+        R = [jacobi.alpha_raising_matrix(2*p+d-1, degree-p+1) for p in range(len(prefixes))]
+
         size = math.comb(degree+d, d)
         Y = numpy.zeros((d, size, size))
-        start = 0
-        previous = None
-        for p in range(degree+1):
-            if start == X.shape[1]:
-                break
-            modes = numpy.array([[idx(*prefix, q) for q in range(degree-p+1)]
-                                 for prefix in mis(d-1, p)])
-            end = start + len(modes)
-            alpha = 2*p + d - 1
-            R = jacobi.alpha_raising_matrix(alpha, degree-p+1)
+        for p, (i, rows) in enumerate(zip(inner, modes)):
             # Use the adjoint to lower alpha and multiply by (1-y).
-            weight = R.T @ R
-            for rows in modes:
-                Y[-1][numpy.ix_(rows, rows)] = numpy.eye(len(rows)) - weight
+            weight = R[p].T @ R[p]
+            Y[-1, rows[:, None], rows] = numpy.kron(numpy.eye(len(i)), numpy.eye(len(weight)) - weight)
 
             # Multiply earlier coordinates by (1-y). Couple only prefix
             # degrees p and p-1 by orthogonality and symmetry.
-            rows = modes.ravel()
-            Y[:-1, rows[:, None], rows] = numpy.kron(X[:, start:end, start:end], weight)
-            if previous is not None:
-                previous_start, previous_rows, previous_R = previous
+            Y[:-1, rows[:, None], rows] = numpy.kron(X[:, i[:, None], i], weight)
+            if p > 0:
                 # Raise alpha by two when the prefix degree increases by one.
-                raise_twice = (jacobi.alpha_raising_matrix(alpha-1, degree-p+2) @ previous_R)[:-1]
-                block = numpy.kron(X[:, start:end, previous_start:start], raise_twice)
-                Y[:-1, rows[:, None], previous_rows] = block
-                Y[:-1, previous_rows[:, None], rows] = block.transpose(0, 2, 1)
-            previous = start, rows, R
-            start = end
+                raise_twice = (jacobi.alpha_raising_matrix(2*p+d-2, degree-p+2) @ R[p-1])[:-1]
+                block = numpy.kron(X[:, i[:, None], inner[p-1]], raise_twice)
+                Y[:-1, rows[:, None], modes[p-1]] = block
+                Y[:-1, modes[p-1][:, None], rows] = block.transpose(0, 2, 1)
         X = Y
     return X
 
@@ -488,9 +480,6 @@ class ExpansionSet(object):
                 scale = math.sqrt(1.0 / vol)
             elif scale == "l2 piola":
                 scale = 1.0 / vol
-        elif n == 0 and sd > 1 and len(self.affine_mappings) == 1:
-            # Preserve the unit constant on an unsplit simplex.
-            scale = 1
         if self.variant in ("bubble", "dual"):
             numerator = 2**sd if self.variant == "bubble" else (-1)**sd
             scale *= numerator / math.sqrt(math.prod(range(3, 2*sd + 2, 2)))
@@ -716,20 +705,15 @@ class ExpansionSet(object):
             Entry (i, j, k) is the coefficient of output mode j at degree
             degree+1 in the product of coordinate i with input mode k.
         """
-        if degree < 0:
-            raise ValueError("Coordinate multiplication requires a nonnegative degree")
         if self.variant is not None:
             raise NotImplementedError("Coordinate multiplication requires the orthogonal expansion")
         dim = self.ref_el.get_spatial_dimension()
-        size = polynomial_dimension(self.base_ref_el, degree)
-        X = _dubiner_xmats(dim, degree+1)[:, :, :size]
+        X = _dubiner_xmats(dim, degree+1)[:, :, :polynomial_dimension(self.base_ref_el, degree)]
         # Map UFC coordinates to the vertices of this simplex.
-        vertices = numpy.asarray(self.ref_el.get_vertices_of_subcomplex(self.ref_el.get_topology()[dim][cell]))
-        origin = vertices[0]
-        result = numpy.einsum("ji,jkl->ikl", vertices[1:] - origin, X)
-        diag = numpy.arange(size)
-        result[:, diag, diag] += origin[:, None]
-        return result * (self.get_scale(degree, cell) / self.get_scale(degree+1, cell))
+        top = self.ref_el.get_topology()
+        origin, *vertices = numpy.array(self.ref_el.get_vertices_of_subcomplex(top[dim][cell]))
+        J = numpy.transpose(vertices - origin)
+        return numpy.tensordot(J, X, axes=1) + numpy.multiply.outer(origin, numpy.eye(*X.shape[1:]))
 
     def get_dmats(self, degree, cell=0):
         """Return coefficients D[i, j, k] of mode j in derivative i of mode k."""
