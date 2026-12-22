@@ -5,52 +5,21 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
-from FIAT import (expansions, polynomial_set, dual_set,
+from FIAT import (polynomial_set, dual_set,
                   finite_element, functional, macro)
-import numpy
-from itertools import chain
+from FIAT.nedelec import NedelecSpace
 from FIAT.check_format_variant import check_format_variant, parse_quadrature_scheme
-from FIAT.quadrature_schemes import create_quadrature
 from FIAT.quadrature import FacetQuadratureRule
 
 
 def RTSpace(ref_el, degree):
-    """Constructs a basis for the Raviart-Thomas space
-    (P_{degree-1})^d + P_{degree-1} x"""
+    """Construct the Raviart–Thomas space on a simplex."""
     sd = ref_el.get_spatial_dimension()
-
-    k = degree - 1
-    vec_Pkp1 = polynomial_set.ONPolynomialSet(ref_el, k + 1, (sd,))
-
-    dimPkp1 = expansions.polynomial_dimension(ref_el, k + 1)
-    dimPk = expansions.polynomial_dimension(ref_el, k)
-    dimPkm1 = expansions.polynomial_dimension(ref_el, k - 1)
-
-    vec_Pk_indices = list(chain(*(range(i * dimPkp1, i * dimPkp1 + dimPk)
-                                  for i in range(sd))))
-    vec_Pk_from_Pkp1 = vec_Pkp1.take(vec_Pk_indices)
-
-    Pkp1 = polynomial_set.ONPolynomialSet(ref_el, k + 1)
-    PkH = Pkp1.take(list(range(dimPkm1, dimPk)))
-
-    Q = create_quadrature(ref_el, 2 * (k + 1))
-    Qpts, Qwts = Q.get_points(), Q.get_weights()
-
-    # have to work on this through "tabulate" interface
-    # first, tabulate PkH at quadrature points
-    PkH_at_Qpts = PkH.tabulate(Qpts)[(0,) * sd]
-
-    Pkp1_at_Qpts = Pkp1.tabulate(Qpts)[(0,) * sd]
-
-    x = Qpts.T
-    PkHx_at_Qpts = PkH_at_Qpts[:, None, :] * x[None, :, :]
-    PkHx_coeffs = numpy.dot(numpy.multiply(PkHx_at_Qpts, Qwts), Pkp1_at_Qpts.T)
-    PkHx = polynomial_set.PolynomialSet(ref_el,
-                                        k,
-                                        k + 1,
-                                        vec_Pkp1.get_expansion_set(),
-                                        PkHx_coeffs)
-    return polynomial_set.polynomial_set_union_normalized(vec_Pk_from_Pkp1, PkHx)
+    if sd == 2:
+        return polynomial_set.perp(NedelecSpace(ref_el, degree))
+    P = polynomial_set.ONPolynomialSet(ref_el, degree - 1)
+    V = polynomial_set.ONPolynomialSet(ref_el, degree - 1, (sd,))
+    return V + polynomial_set.koszul(P)
 
 
 class RTDualSet(dual_set.DualSet):

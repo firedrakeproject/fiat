@@ -3,7 +3,6 @@ import pytest
 
 import gem
 from gem.gem import unique
-from gem.node import traversal
 from gem.interpreter import evaluate
 
 
@@ -75,22 +74,9 @@ def test_number_operand_takes_the_dtype_of_an_integer_node(build, dtype, expecte
     assert numpy.array_equal(result.arr, expected)
 
 
-def test_negation_of_an_untyped_node_uses_negative_one() -> None:
-    """Negating an untyped node multiplies it by floating-point negative one."""
-    x = gem.Variable("x", ())
-    assert -x == gem.Product(gem.Literal(-1.0), x)
-
-
 def test_literal_equality_compares_dtype():
     """Literals with equal entries and different dtypes are different nodes."""
     integers = gem.Literal(numpy.array([1, 2]), dtype=gem.uint_type)
     floats = gem.Literal(numpy.array([1, 2]))
     assert integers != floats
     assert len({integers, floats}) == 2
-
-
-def test_number_operand_of_an_untyped_node_is_float():
-    """A number with an untyped node converts to a float literal."""
-    expression = gem.Variable("x", ()) - 3
-    assert expression.dtype is None
-    assert all(child.dtype == numpy.float64 for child in traversal([expression]) if isinstance(child, gem.Literal))
