@@ -870,7 +870,8 @@ def _product_descent(expr):
     if isinstance(expr, Division):
         dividend, _ = expr.children
         # A reciprocal is a factor in its own right.
-        return () if dividend == one else (dividend,)
+        reciprocal = isinstance(dividend, Literal) and dividend.value == 1
+        return () if reciprocal else (dividend,)
     return ()
 
 

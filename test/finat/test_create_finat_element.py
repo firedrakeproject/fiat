@@ -163,6 +163,14 @@ def test_kmv(cell, degree):
     assert (finat_element.degree > degree) or (degree == 1)
 
 
+@pytest.mark.parametrize("family", ["BDMCE", "BDMCF"])
+@pytest.mark.parametrize("degree", [1, 2, 3])
+def test_bdmc_embedded_superdegree(family, degree):
+    element = finat.ufl.FiniteElement(family, ufl.quadrilateral, degree)
+    # Differentiate x^(r+1)y in y to obtain a component of degree r+1.
+    assert element.embedded_superdegree == create_element(element).degree == degree + 1
+
+
 def test_cache_hit(ufl_element):
     A = create_element(ufl_element)
     B = create_element(ufl_element)

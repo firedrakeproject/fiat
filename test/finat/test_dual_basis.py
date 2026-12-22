@@ -16,7 +16,7 @@ from finat.point_set import PointSet, UnionPointSet
 from finat.quadrature import QuadratureRule
 from finat.quadrature_element import QuadratureElement
 from gem.interpreter import evaluate
-from FIAT import ufc_simplex
+from FIAT import ufc_cell, ufc_simplex
 
 
 @pytest.mark.parametrize("dim", (2, 3))
@@ -153,6 +153,31 @@ def test_hdivcurl_dual_basis(family, degree):
     # index, and the weights contract against that tabulation.
     element = create_element(finat.ufl.FiniteElement(family, hdivcurl_cell(family), degree))
     check_dual_basis(element)
+
+
+@pytest.mark.parametrize("family", [finat.BrezziDouglasMariniCubeEdge, finat.BrezziDouglasMariniCubeFace,
+                                    finat.TrimmedSerendipityEdge, finat.TrimmedSerendipityFace,
+                                    finat.TrimmedSerendipityCurl, finat.TrimmedSerendipityDiv])
+@pytest.mark.parametrize("degree", [1, 3])
+def test_quadrilateral_moment_dual_basis(family, degree):
+    check_nodal(family(ufc_cell("quadrilateral"), degree))
+
+
+@pytest.mark.parametrize("family", [finat.TrimmedSerendipityEdge, finat.TrimmedSerendipityCurl,
+                                    finat.TrimmedSerendipityDiv])
+@pytest.mark.parametrize("degree", [1, 4])
+def test_hexahedron_moment_dual_basis(family, degree):
+    check_nodal(family(ufc_cell("hexahedron"), degree))
+
+
+@pytest.mark.parametrize("cell", ["quadrilateral", "hexahedron"])
+def test_scalar_serendipity_dual_basis(cell):
+    check_nodal(finat.Serendipity(ufc_cell(cell), 4))
+
+
+def test_moment_dual_basis_is_not_pointwise():
+    element = finat.TrimmedSerendipityFace(ufc_cell("quadrilateral"), 2)
+    assert not element.has_pointwise_dual_basis
 
 
 def test_non_nodal_enriched_element_has_no_dual_basis():

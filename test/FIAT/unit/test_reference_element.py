@@ -22,8 +22,9 @@ import itertools
 
 from FIAT.reference_element import UFCInterval, UFCTriangle, UFCTetrahedron
 from FIAT.reference_element import Point, TensorProductCell, UFCQuadrilateral, UFCHexahedron
-from FIAT.reference_element import is_ufc, is_hypercube, default_simplex, flatten_reference_cube, Hypercube
+from FIAT.reference_element import is_hypercube, default_simplex, flatten_reference_cube, Hypercube
 from FIAT.reference_element import flatten_permutations
+from FIAT.macro import IsoSplit
 from FIAT.orientation_utils import make_entity_permutations_simplex, make_entity_permutations_tensorproduct
 
 point = Point()
@@ -40,6 +41,7 @@ default_interval = default_simplex(1)
 default_triangle = default_simplex(2)
 default_tetrahedron = default_simplex(3)
 default_interval_x_interval = TensorProductCell(default_interval, default_interval)
+split_interval_x_interval = TensorProductCell(IsoSplit(interval), IsoSplit(interval))
 default_hypercube = Hypercube(2, default_interval_x_interval)
 
 ufc_tetrahedron_21connectivity = [(0, 1, 2), (0, 3, 4), (1, 3, 5), (2, 4, 5)]
@@ -407,25 +409,8 @@ def test_distance_to_point_l1(cell, point, expected):
 
 
 @pytest.mark.parametrize(('cell', 'expected'),
-                         [(interval, True),
-                          (triangle, True),
-                          (quadrilateral, True),
-                          (tetrahedron, True),
-                          (interval_x_interval, True),
-                          (triangle_x_interval, True),
-                          (quadrilateral_x_interval, True),
-                          (hexahedron, True),
-                          (default_interval, False),
-                          (default_triangle, False),
-                          (default_tetrahedron, False),
-                          (default_interval_x_interval, False),
-                          (default_hypercube, False),])
-def test_is_ufc(cell, expected):
-    assert is_ufc(cell) == expected
-
-
-@pytest.mark.parametrize(('cell', 'expected'),
-                         [(interval, True),
+                         [(point, True),
+                          (interval, True),
                           (triangle, False),
                           (quadrilateral, True),
                           (tetrahedron, False),
@@ -442,20 +427,40 @@ def test_is_hypercube(cell, expected):
     assert is_hypercube(cell) == expected
 
 
-@pytest.mark.parametrize(('cell'),
+@pytest.mark.parametrize('cell',
                          [interval,
                           quadrilateral,
                           interval_x_interval,
-                          triangle_x_interval,
                           quadrilateral_x_interval,
                           hexahedron,
                           default_interval,
                           default_interval_x_interval,
                           default_hypercube])
-def test_flatten_maintains_ufc_status(cell):
-    ufc_status = is_ufc(cell)
+def test_flatten_preserves_vertices(cell):
     flat_cell = flatten_reference_cube(cell)
-    assert ufc_status == is_ufc(flat_cell)
+    assert np.allclose(flat_cell.get_vertices(), cell.get_vertices())
+
+
+@pytest.mark.parametrize(('cell', 'expected'),
+                         [(interval_x_interval, UFCQuadrilateral),
+                          (quadrilateral_x_interval, UFCHexahedron),
+                          (TensorProductCell(quadrilateral, point), UFCQuadrilateral),
+                          (split_interval_x_interval, Hypercube),
+                          (default_interval_x_interval, Hypercube)])
+def test_flatten_cell_type(cell, expected):
+    assert type(flatten_reference_cube(cell)) is expected
+
+
+def test_flatten_rejects_prism():
+    with pytest.raises(TypeError):
+        flatten_reference_cube(triangle_x_interval)
+
+
+@pytest.mark.parametrize("dim", [1, 2, 3])
+def test_default_simplex_subelements(dim):
+    cell = default_simplex(dim)
+    for d in range(dim + 1):
+        assert cell.construct_subelement(d) == default_simplex(d)
 
 
 def _vertex_index(vertices, x):

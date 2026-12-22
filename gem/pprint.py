@@ -1,6 +1,7 @@
 """Pretty-printing GEM expressions."""
 from collections import defaultdict
 import itertools
+import warnings
 
 from functools import singledispatch
 
@@ -25,7 +26,11 @@ class Context(object):
         return self.expr_name.get(expr)
 
     def index(self, index):
-        assert isinstance(index, gem.Index)
+        if isinstance(index, gem.VariableIndex):
+            return to_str(index.expression, self)
+        else:
+            assert isinstance(index, gem.Index)
+
         if index.name is None:
             name = self.index_name[index]
         elif index.name not in self.index_names:
@@ -48,7 +53,7 @@ def pprint(expression_dags, context=global_context):
     refcount = collect_refcount(expression_dags)
 
     def force(node):
-        if isinstance(node, gem.Variable):
+        if isinstance(node, gem.Tensor):
             return False
         if node.shape:
             return True
@@ -95,10 +100,15 @@ def _to_str(node, ctx, prec):
 
 @_to_str.register(gem.Node)
 def _to_str_node(node, ctx, prec):
+    warnings.warn(
+        f"_to_str not implemented for {type(node).__name__}, defaulting to "
+        "the repr instead"
+    )
+
     front_args = [repr(getattr(node, name)) for name in node.__front__]
     back_args = [repr(getattr(node, name)) for name in node.__back__]
     children = [to_str(child, ctx) for child in node.children]
-    return "%s(%s)" % (type(node).__name__, ", ".join(front_args + children + back_args))
+    return f"{type(node).__name__}({', '.join(front_args + children + back_args)})"
 
 
 @_to_str.register(gem.Index)
@@ -120,7 +130,7 @@ def _to_str_literal(node, ctx, prec):
         return "%g" % node.value
 
 
-@_to_str.register(gem.Variable)
+@_to_str.register(gem.Tensor)
 def _to_str_variable(node, ctx, prec):
     return node.name
 
@@ -204,11 +214,29 @@ def _to_str_product(node, ctx, prec):
     children = [to_str(child, ctx, prec=3) for child in node.children]
     result = "*".join(children)
     if prec is not None and prec > 3:
-        result = "({})".format(result)
+        result = f"({result})"
     return result
 
 
 @_to_str.register(gem.MathFunction)
 def _to_str_mathfunction(node, ctx, prec):
     child, = node.children
-    return node.name + "(" + to_str(child, ctx) + ")"
+    return f"{node.name}({to_str(child, ctx)})"
+
+
+@_to_str.register
+def _(rem: gem.Remainder, ctx, prec):
+    a, b = [to_str(c, ctx, prec=3) for c in rem.children]
+    result = f"{a} % {b}"
+    if prec is not None and prec > 3:
+        result = f"({result})"
+    return result
+
+
+@_to_str.register
+def _(fdiv: gem.FloorDiv, ctx, prec):
+    a, b = [to_str(c, ctx, prec=3) for c in fdiv.children]
+    result = f"{a} // {b}"
+    if prec is not None and prec > 3:
+        result = f"({result})"
+    return result
