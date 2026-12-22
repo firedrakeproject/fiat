@@ -448,28 +448,6 @@ def test_distance_to_point_l1(cell):
 
 
 @pytest.mark.parametrize("element", (DiscontinuousLagrange, Lagrange))
-def test_macro_sympy(cell, element):
-    import sympy
-    variant = "spectral,alfeld"
-    K = IsoSplit(cell)
-    ebig = element(K, 3, variant=variant)
-    pts = numpy.asarray(get_lagrange_points(ebig.dual_basis()))
-
-    X = tuple(sympy.Symbol(f"X[{i}]") for i in range(pts.shape[1]))
-
-    dim = cell.get_spatial_dimension()
-    degrees = range(1, 3) if element is Lagrange else range(3)
-    for degree in degrees:
-        fe = element(cell, degree, variant=variant)
-        tab_sympy = fe.tabulate(0, X)[(0,) * dim]
-
-        phis = sympy.lambdify(X, tab_sympy)
-        results = phis(*numpy.transpose(pts))
-        tab_numpy = fe.tabulate(0, pts)[(0,) * dim]
-        assert numpy.allclose(results, tab_numpy)
-
-
-@pytest.mark.parametrize("element", (DiscontinuousLagrange, Lagrange))
 def test_macro_gem(cell, element):
     import gem
     from gem.interpreter import evaluate

@@ -20,7 +20,7 @@ from unittest.mock import patch
 
 import numpy
 import pytest
-import sympy
+from scipy.special import eval_jacobi
 
 from FIAT import expansions, polynomial_set, reference_element
 from FIAT.bernstein import BernsteinPolynomialSet
@@ -193,54 +193,22 @@ def test_constant_mode_scale(cell, degree, scale):
 def test_expansion_values(cell, degree):
     dim = cell.get_spatial_dimension()
     U = expansions.ExpansionSet(cell)
-    dpoints = []
-    rpoints = []
-
-    numpyoints = 4
-    interior = 1
-    for alpha in reference_element.lattice_iter(interior, numpyoints+1-interior, dim):
-        dpoints.append(tuple(2*numpy.array(alpha, dtype="d")/numpyoints-1))
-        rpoints.append(tuple(2*sympy.Rational(a, numpyoints)-1 for a in alpha))
-
-    Uvals = U.tabulate(degree, dpoints)
+    points = reference_element.make_lattice(cell.get_vertices(), 4, interior=1)
+    Uvals = U.tabulate(degree, points)
     idx = (lambda p: p, expansions.morton_index2, expansions.morton_index3)[dim-1]
-    eta = sympy.DeferredVector("eta")
-    half = sympy.Rational(1, 2)
 
-    def duffy_coords(pt):
-        if len(pt) == 1:
-            return pt
-        elif len(pt) == 2:
-            eta0 = 2 * (1 + pt[0]) / (1 - pt[1]) - 1
-            eta1 = pt[1]
-            return eta0, eta1
-        else:
-            eta0 = 2 * (1 + pt[0]) / (-pt[1] - pt[2]) - 1
-            eta1 = 2 * (1 + pt[1]) / (1 - pt[2]) - 1
-            eta2 = pt[2]
-            return eta0, eta1, eta2
-
-    def basis(dim, p, q=0, r=0):
-        if dim >= 1:
-            f = sympy.jacobi(p, 0, 0, eta[0])
-            f *= sympy.sqrt(half + p)
-        if dim >= 2:
-            f *= sympy.jacobi(q, 2*p+1, 0, eta[1]) * ((1 - eta[1])/2) ** p
-            f *= sympy.sqrt(1 + p + q)
-        if dim >= 3:
-            f *= sympy.jacobi(r, 2*p+2*q+2, 0, eta[2]) * ((1 - eta[2])/2) ** (p+q)
-            f *= sympy.sqrt(1 + half + p + q + r)
-        return f
-
-    def eval_basis(f, pt):
-        return float(f.subs(dict(zip(eta, duffy_coords(pt)))))
+    # Invert the Duffy transform on the interior lattice.
+    x = (1 + numpy.asarray(points).T) / 2
+    eta = [2 * xi / (1 - x[j+1:].sum(axis=0)) - 1 for j, xi in enumerate(x)]
 
     for i in range(degree + 1):
         for indices in polynomial_set.mis(dim, i):
-            phi = basis(dim, *indices)
-            exact = numpy.array([eval_basis(phi, r) for r in rpoints])
-            uh = Uvals[idx(*indices)]
-            assert numpy.allclose(uh, exact, atol=1E-14)
+            expected = 1
+            for j, (q, t) in enumerate(zip(indices, eta)):
+                p = sum(indices[:j])
+                expected *= eval_jacobi(q, 2*p + j, 0, t) * ((1 - t)/2)**p
+                expected *= numpy.sqrt(p + q + (j + 1)/2)
+            numpy.testing.assert_allclose(Uvals[idx(*indices)], expected, atol=1E-14)
 
 
 @pytest.mark.parametrize("dim", [2, 3])
