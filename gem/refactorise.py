@@ -188,7 +188,7 @@ def select_entries(expression):
     list
         The nonzero summands.
     """
-    tensor, = expression.children
+    tensor = expression.aggregate
     summands = (Product(Delta(expression.multiindex, zeta), tensor.array[zeta])
                 for zeta in numpy.ndindex(tensor.shape))
     return [summand for summand in summands if not isinstance(summand, Zero)]
@@ -373,7 +373,7 @@ def collect_monomials(expressions, classifier):
     must_unroll = []  # indices to unroll
     for node in traversal(expressions):
         if isinstance(node, Indexed):
-            child, = node.children
+            child = node.aggregate
             if isinstance(child, ListTensor) and classifier(node) == COMPOUND:
                 must_unroll.extend(node.multiindex)
     if must_unroll:

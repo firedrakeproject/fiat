@@ -103,23 +103,8 @@ class Node(object):
         return hash((type(self), *self._arguments))
 
 
-def _make_traversal_children(node):
-    if isinstance(node, (gem.Indexed, gem.FlexiblyIndexed)):
-        # Include child nodes hidden in index expressions.
-        return node.children + node.indirect_children
-    else:
-        return node.children
-
-
 def pre_traversal(expression_dags):
-    """Pre-order traversal of the nodes of expression DAGs.
-
-    Notes
-    -----
-    This function also walks through nodes in index expressions
-    (e.g., `VariableIndex`s); see ``_make_traversal_children()``.
-
-    """
+    """Pre-order traversal of the nodes of expression DAGs."""
     seen = set()
     lifo = []
     # Some roots might be same, but they must be visited only once.
@@ -133,23 +118,14 @@ def pre_traversal(expression_dags):
     while lifo:
         node = lifo.pop()
         yield node
-        children = _make_traversal_children(node)
-        for child in reversed(children):
+        for child in reversed(node.children):
             if child not in seen:
                 seen.add(child)
                 lifo.append(child)
 
 
 def post_traversal(expression_dags):
-    """Post-order traversal of the nodes of expression DAGs.
-
-    Notes
-    -----
-    This function also walks through nodes in index expressions
-    (e.g., `VariableIndex`s); see ``_make_traversal_children()``.
-
-
-    """
+    """Post-order traversal of the nodes of expression DAGs."""
     seen = set()
     lifo = []
     # Some roots might be same, but they must be visited only once.
@@ -158,13 +134,13 @@ def post_traversal(expression_dags):
     for root in expression_dags:
         if root not in seen:
             seen.add(root)
-            lifo.append((root, list(_make_traversal_children(root))))
+            lifo.append((root, list(root.children)))
 
     while lifo:
         node, deps = lifo[-1]
         for i, dep in enumerate(deps):
             if dep is not None and dep not in seen:
-                lifo.append((dep, list(_make_traversal_children(dep))))
+                lifo.append((dep, list(dep.children)))
                 deps[i] = None
                 break
         else:
@@ -178,18 +154,10 @@ traversal = pre_traversal
 
 
 def collect_refcount(expression_dags):
-    """Collects reference counts for a multi-root expression DAG.
-
-    Notes
-    -----
-    This function also collects reference counts of nodes
-    in index expressions (e.g., `VariableIndex`s); see
-    ``_make_traversal_children()``.
-
-    """
+    """Collects reference counts for a multi-root expression DAG."""
     result = collections.Counter(expression_dags)
     for node in traversal(expression_dags):
-        result.update(_make_traversal_children(node))
+        result.update(node.children)
     return result
 
 
