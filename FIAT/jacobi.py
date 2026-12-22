@@ -123,5 +123,6 @@ def alpha_raising_matrix(alpha: int, size: int) -> numpy.ndarray:
     """
     q = numpy.arange(size)
     h = 2*q + alpha + 1
-    return (numpy.diag((q+alpha+1) / numpy.sqrt(h*(h+1)))
-            - numpy.diag(q[1:] / numpy.sqrt(h[1:]*(h[1:]-1)), 1))
+    diagonal = (q+alpha+1) / numpy.sqrt(h*(h+1))
+    superdiagonal = -q[1:] / numpy.sqrt(h[1:]*(h[1:]-1))
+    return numpy.diag(diagonal) + numpy.diag(superdiagonal, 1)
