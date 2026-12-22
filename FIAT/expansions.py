@@ -677,6 +677,8 @@ class ExpansionSet(object):
         list[int]
             Index of each source mode in the target expansion.
         """
+        if degree < (1 if self.continuity == "C0" else 0):
+            raise NotImplementedError(f"The expansion has no basis of degree {degree}")
         source = polynomial_entity_ids(self.ref_el, degree, self.continuity)
         target = polynomial_entity_ids(self.ref_el, embedded_degree, self.continuity)
         # The modes on each entity are hierarchical by degree.
