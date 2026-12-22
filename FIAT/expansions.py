@@ -707,7 +707,7 @@ class ExpansionSet(object):
         return numpy.tensordot(J, X, axes=1) + numpy.multiply.outer(origin, numpy.eye(*X.shape[1:]))
 
     def get_dmats(self, degree, cell=0):
-        """Return coefficients D[i, j, k] of mode j in derivative i of mode k."""
+        """Return D such that d/dx_i phi_k = sum_j D[i, j, k] phi_j."""
         key = (degree, cell)
         cache = self._dmats_cache
         try:
