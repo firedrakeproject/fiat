@@ -5,7 +5,6 @@ from collections import OrderedDict, defaultdict
 from functools import singledispatch, partial
 from itertools import combinations, permutations, zip_longest
 from math import prod
-from numbers import Integral
 
 import numpy
 
@@ -100,20 +99,15 @@ replace_indices.register(Node)(reuse_if_untouched_arg)
 replace_indices.register(MultiIndex)(reuse_if_untouched_arg)
 
 
-@replace_indices.register(Integral)
-def _(num, self, subst):
-    return as_gem_uint(num)
+@replace_indices.register(VariableIndex)
+def _(i, self, subst):
+    new_expr = self(i.expression, subst)
+    return i if new_expr == i.expression else VariableIndex(new_expr)
 
 
 @replace_indices.register(Index)
-@replace_indices.register(VariableIndex)
 def _(i, self, subst):
-    if isinstance(i, VariableIndex):
-        new_expr = self(i.expression, subst)
-        return i if new_expr == i.expression else VariableIndex(new_expr)
-    else:
-        substitute = dict(subst)
-        return substitute.get(i, i)
+    return dict(subst).get(i, i)
 
 
 @replace_indices.register(Delta)
@@ -136,27 +130,28 @@ def replace_indices_indexed(node, self, subst):
         # Inline ComponentTensor and augment the substitution rules
         substitute = dict(subst)
         substitute.update(zip(child.multiindex, multiindex))
-        return self(child.children[0], tuple(sorted(substitute.items())))
+        return self(child.expression, tuple(sorted(substitute.items())))
     else:
         # Replace indices
         child = self(child, subst)
 
         # Remove fixed indices
         if isinstance(child, (Constant, ListTensor)):
-            if all(isinstance(i, Integral) for i in multiindex):
+            if all(isinstance(i, Constant) for i in multiindex):
                 # All indices fixed
-                sub = child.array[multiindex]
+                ii = tuple(i.value for i in multiindex)
+                sub = child.array[ii]
                 child = Literal(sub, dtype=child.dtype) if isinstance(child, Constant) else sub
                 multiindex = ()
 
-            elif any(isinstance(i, Integral) for i in multiindex):
+            elif any(isinstance(i, Constant) for i in multiindex):
                 # Some indices fixed
-                slices = tuple(i if isinstance(i, Integral) else slice(None) for i in multiindex)
+                slices = tuple(i.value if isinstance(i, Constant) else slice(None) for i in multiindex)
                 sub = child.array[slices]
                 child = Literal(sub, dtype=child.dtype) if isinstance(child, Constant) else ListTensor(sub)
-                multiindex = tuple(i for i in multiindex if not isinstance(i, Integral))
+                multiindex = tuple(i for i in multiindex if not isinstance(i, Constant))
 
-        if multiindex == node.multiindex and child == node.children[0]:
+        if multiindex == node.multiindex and child == node.aggregate:
             return node
         else:
             return Indexed(child, multiindex)
@@ -879,8 +874,8 @@ def _replace_delta_delta(node, self):
         return Indexed(Identity(size), (i, j))
     else:
         def expression(index):
-            if isinstance(index, Integral):
-                return Literal(index)
+            if isinstance(index, Constant):
+                return Literal(index.value)
             elif isinstance(index, VariableIndex):
                 return index.expression
             else:

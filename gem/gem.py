@@ -39,14 +39,14 @@ class MultiIndex(tuple):
 
     @property
     def children(self):
-        return tuple(self)
+        return self
 
     def reconstruct(self, *args):
         return type(self)(args)
 
-    @property
+    @cached_property
     def free_indices(self):
-        return unique(chain.from_iterable(c.free_indices for c in self))
+        return unique(chain.from_iterable(c.free_indices for c in self.children))
 
 
 class Node(NodeBase):
@@ -214,11 +214,13 @@ class NonIndexTerminal(Terminal):
 class NonTerminal(Node):
     """A non-terminal node."""
 
-    __slots__ = ('children',)
+    __slots__ = ('children', '_dtype')
 
     @property
     def dtype(self):
-        return self.inherit_dtype_from_children(self.children)
+        if not hasattr(self, "_dtype"):
+            self._dtype = self.inherit_dtype_from_children(self.children)
+        return self._dtype
 
 
 class Scalar(Node):
@@ -364,9 +366,14 @@ class Temporary(Tensor):
 class Operator(NonTerminal):
     """An operator."""
 
-    @cached_property
+    __slots__ = ("_free_indices_cached",)
+
+    @property
     def free_indices(self):
-        return unique(chain.from_iterable(c.free_indices for c in self.children))
+        if not hasattr(self, "_free_indices_cached"):
+            ii = unique(chain.from_iterable(c.free_indices for c in self.children))
+            self._free_indices_cached = ii
+        return self._free_indices_cached
 
 
 class Sum(Scalar, Operator):
@@ -610,7 +617,7 @@ class Conditional(Scalar, Operator):
         self.children = condition, then, else_
         return self
 
-    @property
+    @cached_property
     def dtype(self):
         _, then, else_ = self.children
         return Node.inherit_dtype_from_children((then, else_))
@@ -623,10 +630,6 @@ class IndexBase(Scalar, Terminal):
 
     # Not true object count, just for naming purposes
     _count = 0
-
-    # @property
-    # def free_indices(self):
-    #     return (self,)
 
 
 class Index(IndexBase):
@@ -727,7 +730,7 @@ class Indexed(Scalar, NonTerminal):
         # Set index extents from shape
         assert len(aggregate.shape) == len(multiindex)
         for index, extent in zip(multiindex, aggregate.shape):
-            assert isinstance(index, numbers.Integral) or not index.shape
+            assert not index.shape
             if isinstance(index, Index):
                 index.set_extent(extent)
 
@@ -742,23 +745,23 @@ class Indexed(Scalar, NonTerminal):
         # Simplify Indexed(ComponentTensor(Indexed(C, kk), jj), ii) -> Indexed(C, ll)
         # This pattern corresponds to an index replacement rule jj -> ii applied to
         # the innermost multiindex kk to produce ll.
-        if isinstance(aggregate, ComponentTensor):
-            B = aggregate.expression
-            jj = aggregate.multiindex
+        if (
+            isinstance(aggregate, ComponentTensor)
+            and isinstance(aggregate.expression, Indexed)
+        ):
             ii = multiindex
+            B, jj = aggregate.children
+            C, kk = B.children
+            ff = C.free_indices
             if (
-                isinstance(B, Indexed)
-                and not any(isinstance(i, VariableIndex) for i in ii)
-                and not any(isinstance(j, VariableIndex) for j in jj)
+                not any(isinstance(i, VariableIndex) for i in chain(ii, jj, kk))
+                and not any((j in ff) for j in jj)
             ):
-                C, kk = B.children
-                ff = C.free_indices
-                if not any((j in ff) for j in jj):
-                    # Only replace indices that are not present in C
-                    rep = dict(zip(jj, ii))
-                    ll = MultiIndex(rep.get(k, k) for k in kk)
-                    aggregate = C
-                    multiindex = ll
+                # Only replace indices that are not present in C
+                rep = dict(zip(jj, ii))
+                ll = MultiIndex(rep.get(k, k) for k in kk)
+                aggregate = C
+                multiindex = ll
 
         # All indices fixed
         if all(isinstance(i, Constant) for i in multiindex):
@@ -1017,7 +1020,7 @@ class IndexSum(Scalar, NonTerminal):
 
 
 class ListTensor(NonTerminal):
-    __slots__ = ('array',)
+    __slots__ = ("array", "_free_indices_cached")
 
     def __new__(cls, array):
         array = asarray(array)
@@ -1081,7 +1084,10 @@ class ListTensor(NonTerminal):
 
     @property
     def free_indices(self):
-        return unique(chain.from_iterable(c.free_indices for c in self.children))
+        if not hasattr(self, "_free_indices_cached"):
+            ii = unique(chain.from_iterable(c.free_indices for c in self.children))
+            self._free_indices_cached = ii
+        return self._free_indices_cached
 
     @property
     def shape(self):
@@ -1116,6 +1122,8 @@ class Concatenate(NonTerminal):
     example, if children have shapes (2, 2), (), and (3,) then the
     concatenated expression has shape (8,).
     """
+    __slots__ = ("_free_indices_cached",)
+
     def __new__(cls, *children):
         dtype = Node.inherit_dtype_from_children(children)
         if all(isinstance(child, Zero) for child in children):
@@ -1128,7 +1136,10 @@ class Concatenate(NonTerminal):
 
     @property
     def free_indices(self):
-        return unique(chain.from_iterable(c.free_indices for c in self.children))
+        if not hasattr(self, "_free_indices_cached"):
+            ii = unique(chain.from_iterable(c.free_indices for c in self.children))
+            self._free_indices_cached = ii
+        return self._free_indices_cached
 
     @property
     def shape(self):
