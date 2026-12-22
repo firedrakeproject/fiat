@@ -41,12 +41,13 @@ def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
     morton = (lambda: 0, lambda p: p, morton_index2, morton_index3)
     X = numpy.zeros((0, 1, 1))
     for d in range(1, dim+1):
-        # Group modes by prefix degree p, then by prefix and final index q.
-        prefixes = [mis(d-1, p) for p in range(degree+1 if d > 1 else 1)]
-        inner = [numpy.array([morton[d-1](*prefix) for prefix in group]) for group in prefixes]
-        modes = [numpy.array([morton[d](*prefix, q) for prefix in group for q in range(degree-p+1)])
-                 for p, group in enumerate(prefixes)]
-        R = [jacobi.alpha_raising_matrix(2*p+d-1, degree-p+1) for p in range(len(prefixes))]
+        # Each mode is a mode of degree p in the first d-1 coordinates times
+        # a Jacobi polynomial of degree q in the last one. Group modes by p.
+        indices = [mis(d-1, p) for p in range(degree+1 if d > 1 else 1)]
+        inner = [numpy.array([morton[d-1](*index) for index in group]) for group in indices]
+        modes = [numpy.array([morton[d](*index, q) for index in group for q in range(degree-p+1)])
+                 for p, group in enumerate(indices)]
+        R = [jacobi.alpha_raising_matrix(2*p+d-1, degree-p+1) for p in range(len(indices))]
 
         size = math.comb(degree+d, d)
         Y = numpy.zeros((d, size, size))
@@ -55,11 +56,11 @@ def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
             weight = R[p].T @ R[p]
             Y[-1, rows[:, None], rows] = numpy.kron(numpy.eye(len(i)), numpy.eye(len(weight)) - weight)
 
-            # Multiply earlier coordinates by (1-y). Couple only prefix
-            # degrees p and p-1 by orthogonality and symmetry.
+            # Multiply the first d-1 coordinates by (1-y). By orthogonality,
+            # they change p by at most one.
             Y[:-1, rows[:, None], rows] = numpy.kron(X[:, i[:, None], i], weight)
             if p > 0:
-                # Raise alpha by two when the prefix degree increases by one.
+                # Raise alpha by two when p increases by one.
                 raise_twice = (jacobi.alpha_raising_matrix(2*p+d-2, degree-p+2) @ R[p-1])[:-1]
                 block = numpy.kron(X[:, i[:, None], inner[p-1]], raise_twice)
                 Y[:-1, rows[:, None], modes[p-1]] = block
