@@ -89,9 +89,9 @@ class LagrangeLineExpansionSet(expansions.LineExpansionSet):
     def get_dmats(self, degree, cell=0):
         return [self.dmats[cell].T]
 
-    def get_embedding(self, degree: int, embedded_degree: int) -> None:
-        """Return no indices. Lagrange modes depend on the interpolation nodes."""
-        return None
+    def get_embedding(self, degree: int, embedded_degree: int) -> list[int]:
+        """Reject embedding in this basis."""
+        raise NotImplementedError("Lagrange modes depend on the interpolation nodes")
 
     def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
         """Reject coordinate multiplication in this basis."""

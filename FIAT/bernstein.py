@@ -27,21 +27,21 @@ class BernsteinExpansionSet(ExpansionSet):
             raise ValueError("Bernstein expansion sets require a simplex or macrocell")
         super().__init__(ref_el, scale=1.0)
 
-    def get_embedding(self, degree: int, embedded_degree: int) -> None:
-        """Return no indices. Bernstein modes require degree elevation."""
-        return None
+    def get_embedding(self, degree: int, embedded_degree: int) -> list[int]:
+        """Reject embedding in this basis."""
+        raise NotImplementedError("Bernstein modes require degree elevation")
 
     def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
         """Reject coordinate multiplication in this basis."""
         raise NotImplementedError("Coordinate multiplication requires the orthogonal expansion")
 
-    def _get_dmats(self, degree: int, cell: int) -> numpy.ndarray:
+    def get_dmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
         """Differentiate Bernstein modes and elevate back to the input degree.
 
         Parameters
         ----------
         degree : int
-            Positive expansion degree.
+            Expansion degree.
         cell : int
             Local simplex index.
 

@@ -5,15 +5,15 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
-from FIAT import dual_set, finite_element, functional, macro
-from FIAT.polynomial_set import ONPolynomialSet, PolynomialSet, grad, koszul
+from FIAT import (polynomial_set, dual_set,
+                  finite_element, functional, macro)
 from FIAT.reference_element import Simplex
 import numpy
 from FIAT.check_format_variant import check_format_variant, parse_quadrature_scheme
 from FIAT.quadrature import FacetQuadratureRule
 
 
-def NedelecSpace(ref_el: Simplex, degree: int) -> PolynomialSet:
+def NedelecSpace(ref_el: Simplex, degree: int) -> polynomial_set.PolynomialSet:
     """Construct the first-kind Nédélec space on a simplex.
 
     Parameters
@@ -31,9 +31,9 @@ def NedelecSpace(ref_el: Simplex, degree: int) -> PolynomialSet:
     sd = ref_el.get_spatial_dimension()
     if not ref_el.is_simplex() or sd not in (2, 3) or degree < 1:
         raise ValueError("Nédélec elements require a triangle or tetrahedron and degree >= 1")
-    P = ONPolynomialSet(ref_el, degree)
-    Q = ONPolynomialSet(ref_el, degree - 1, shape=() if sd == 2 else (sd,))
-    return grad(P) + koszul(Q)
+    P = polynomial_set.ONPolynomialSet(ref_el, degree)
+    Q = polynomial_set.ONPolynomialSet(ref_el, degree - 1, shape=() if sd == 2 else (sd,))
+    return polynomial_set.grad(P) + polynomial_set.koszul(Q)
 
 
 class NedelecDual(dual_set.DualSet):
@@ -63,7 +63,7 @@ class NedelecDual(dual_set.DualSet):
                 if phi_deg >= 0:
                     facet = ref_el.construct_subelement(dim)
                     Q_ref = parse_quadrature_scheme(facet, interpolant_deg + phi_deg, quad_scheme)
-                    Pqmd = ONPolynomialSet(facet, phi_deg, (dim,))
+                    Pqmd = polynomial_set.ONPolynomialSet(facet, phi_deg, (dim,))
                     Phis = Pqmd.tabulate(Q_ref.get_points())[(0,) * dim]
                     Phis = numpy.transpose(Phis, (0, 2, 1))
 
@@ -104,7 +104,7 @@ class NedelecDual(dual_set.DualSet):
 
             cell = ref_el.construct_subelement(sd)
             Q_ref = parse_quadrature_scheme(cell, interpolant_deg + phi_deg, quad_scheme)
-            Pqmd = ONPolynomialSet(cell, phi_deg)
+            Pqmd = polynomial_set.ONPolynomialSet(cell, phi_deg)
             Phis = Pqmd.tabulate(Q_ref.get_points())[(0,) * sd]
 
             for entity in top[sd]:

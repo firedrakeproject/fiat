@@ -201,20 +201,14 @@ def grad(poly_set: PolynomialSet) -> PolynomialSet:
         Generators of the gradient space, including any dependencies.
     """
     ref_el = poly_set.get_reference_element()
-    expansion = poly_set.get_expansion_set()
     if poly_set.get_shape():
         raise ValueError("The gradient requires scalar polynomials")
-    if ref_el.is_macrocell() or not ref_el.get_spatial_dimension():
-        raise NotImplementedError("The gradient requires a single positive-dimensional cell")
-    degree = poly_set.get_embedded_degree()
+    if ref_el.is_macrocell():
+        raise NotImplementedError("The gradient requires a single cell")
     D = numpy.asarray(poly_set.get_dmats())
-    embedding = expansion.get_embedding(degree - 1, degree) if degree else None
-    if embedding is not None:
-        indices, scale = embedding
-        D = D[:, indices] / scale
-        degree -= 1
     coeffs = numpy.moveaxis(D @ poly_set.get_coeffs().T, -1, 0)
-    return PolynomialSet(ref_el, max(poly_set.get_degree() - 1, 0), degree, expansion, coeffs)
+    return PolynomialSet(ref_el, max(poly_set.get_degree() - 1, 0), poly_set.get_embedded_degree(),
+                         poly_set.get_expansion_set(), coeffs)
 
 
 def koszul(poly_set: PolynomialSet) -> PolynomialSet:
@@ -233,8 +227,8 @@ def koszul(poly_set: PolynomialSet) -> PolynomialSet:
     """
     ref_el = poly_set.get_reference_element()
     dim = ref_el.get_spatial_dimension()
-    if dim not in (2, 3) or ref_el.is_macrocell():
-        raise NotImplementedError("Koszul vector proxies require a single cell in two or three dimensions")
+    if ref_el.is_macrocell():
+        raise NotImplementedError("The Koszul operator requires a single cell")
     expansion = poly_set.get_expansion_set()
     degree = poly_set.get_embedded_degree() + 1
     X = expansion.get_xmats(degree - 1)
@@ -387,13 +381,9 @@ def construct_new_coeffs(ref_el, A, B):
         return numpy.concatenate((A.coeffs, B.coeffs), axis=0)
 
     lower, higher = sorted((A, B), key=PolynomialSet.get_embedded_degree)
-    embedding = lower.expansion_set.get_embedding(lower.embedded_degree, higher.embedded_degree)
-    if embedding is None:
-        raise NotImplementedError("Degree elevation is not implemented for this expansion")
-    indices, scale = embedding
-    shape = (*lower.coeffs.shape[:-1], higher.coeffs.shape[-1])
-    coeffs = numpy.zeros(shape, dtype=numpy.result_type(lower.coeffs, scale))
-    coeffs[..., indices] = scale * lower.coeffs
+    indices = lower.expansion_set.get_embedding(lower.embedded_degree, higher.embedded_degree)
+    coeffs = numpy.zeros((*lower.coeffs.shape[:-1], higher.coeffs.shape[-1]), dtype=lower.coeffs.dtype)
+    coeffs[..., indices] = lower.coeffs
     return numpy.concatenate((coeffs, higher.coeffs), axis=0)
 
 

@@ -165,13 +165,22 @@ def test_taylor_constrained_polynomial_set(dim, entity_dim, weights):
 
 
 def test_hypercube_expansion_reconstruction():
-    interval = reference_element.DefaultLine()
+    interval = reference_element.default_simplex(1)
     square = reference_element.TensorProductCell(interval, interval)
     expansion = expansions.HypercubeExpansionSet(reference_element.UFCQuadrilateral())
     points = create_quadrature(square, 6).get_points()
     actual = expansion.reconstruct(ref_el=square).tabulate(3, points)
     expected = expansion.tabulate(3, (points + 1) / 2)
     numpy.testing.assert_allclose(actual, expected, atol=1e-14)
+
+
+@pytest.mark.parametrize("degree", [0, 1])
+@pytest.mark.parametrize("scale", [None, 2.0])
+def test_constant_mode_scale(cell, degree, scale):
+    expansion = expansions.ExpansionSet(cell, scale=scale)
+    expected = 1 / numpy.sqrt(cell.volume()) if scale is None else scale
+    values = expansion.tabulate(degree, cell.get_vertices())
+    numpy.testing.assert_allclose(values[0], expected)
 
 
 @pytest.mark.parametrize("degree", [10])
@@ -335,8 +344,8 @@ def test_coordinate_multiplication(cell, degree, split):
     for c, vertices in cell.get_topology()[dim].items():
         pts = numpy.array(reference_element.make_lattice(cell.get_vertices_of_subcomplex(vertices),
                                                          degree+dim+2, interior=1))
-        inputs = U.tabulate(degree, pts)[U.get_cell_node_map(degree)[c] if split else slice(None)]
-        outputs = U.tabulate(degree+1, pts)[U.get_cell_node_map(degree+1)[c] if split else slice(None)]
+        inputs = U.tabulate(degree, pts)[U.get_cell_node_map(degree)[c]]
+        outputs = U.tabulate(degree+1, pts)[U.get_cell_node_map(degree+1)[c]]
         products = U.get_xmats(degree, cell=c).transpose(0, 2, 1) @ outputs
         numpy.testing.assert_allclose(products, pts.T[:, None, :] * inputs, atol=1e-12)
 
@@ -379,7 +388,7 @@ def test_coordinate_product_rule(cell, degree):
     X = U.get_xmats(degree)
     D = U.get_dmats(degree)
     Dnext = U.get_dmats(degree+1)
-    inclusion = numpy.eye(*X.shape[1:]) * U.get_scale(degree) / U.get_scale(degree+1)
+    inclusion = numpy.eye(*X.shape[1:])
     for i, (d, dnext) in enumerate(zip(D, Dnext)):
         for j, x in enumerate(X):
             numpy.testing.assert_allclose(dnext @ x - x @ d, (i == j) * inclusion, atol=1e-12)
@@ -387,7 +396,7 @@ def test_coordinate_product_rule(cell, degree):
 
 @pytest.mark.parametrize("degree", [0, 4])
 @pytest.mark.parametrize("cell", [reference_element.UFCQuadrilateral(), reference_element.UFCHexahedron(),
-                                  reference_element.TensorProductCell(reference_element.DefaultLine(),
+                                  reference_element.TensorProductCell(reference_element.default_simplex(1),
                                                                       reference_element.UFCInterval())])
 def test_hypercube_coordinate_multiplication(cell, degree):
     U = expansions.HypercubeExpansionSet(cell)
