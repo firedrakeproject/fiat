@@ -328,8 +328,8 @@ def test_coordinate_multiplication(cell, degree, split):
     for c, vertices in cell.get_topology()[dim].items():
         pts = numpy.array(reference_element.make_lattice(cell.get_vertices_of_subcomplex(vertices),
                                                          degree+dim+2, interior=1))
-        inputs = U.tabulate(degree, pts)[U.get_cell_node_map(degree)[c] if split else slice(None)]
-        outputs = U.tabulate(degree+1, pts)[U.get_cell_node_map(degree+1)[c] if split else slice(None)]
+        inputs = U.tabulate(degree, pts)[U.get_cell_node_map(degree)[c]]
+        outputs = U.tabulate(degree+1, pts)[U.get_cell_node_map(degree+1)[c]]
         products = U.get_xmats(degree, cell=c).transpose(0, 2, 1) @ outputs
         numpy.testing.assert_allclose(products, pts.T[:, None, :] * inputs, atol=1e-12)
 
