@@ -903,6 +903,120 @@ class LineExpansionSet(ExpansionSet):
         return results
 
 
+class HypercubeExpansionSet(ExpansionSet):
+    """Products of shifted Legendre polynomials of bounded total degree."""
+
+    def __init__(self, ref_el: reference_element.Cell) -> None:
+        if not reference_element.is_hypercube(ref_el) or ref_el.is_macrocell():
+            raise ValueError("Legendre products require a hypercube")
+        self.ref_el = reference_element.flatten_reference_cube(ref_el)
+        self.continuity = None
+        vertices = numpy.asarray(self.ref_el.get_vertices())
+        # Map the reference box to [-1, 1]^d.
+        A = numpy.diag(2 / (vertices[-1] - vertices[0]))
+        self.affine_mappings = [(A, -1 - A @ vertices[0])]
+        self.scale = 1.0
+        self.variant = None
+
+    def reconstruct(self, ref_el: reference_element.Cell | None = None, scale: float | str | None = None,
+                    variant: str | None = None) -> "HypercubeExpansionSet":
+        """Reconstruct the Legendre products on a reference hypercube."""
+        if scale not in (None, 1) or variant is not None:
+            raise NotImplementedError("Legendre products support only unit scaling and the default variant")
+        return type(self)(ref_el or self.ref_el)
+
+    def _tabulate_on_cell(self, n: int, pts: numpy.ndarray, order: int = 0,
+                          cell: int = 0, direction: numpy.ndarray | None = None) -> dict:
+        """Tabulate products of univariate Legendre derivatives."""
+        if direction is not None:
+            raise NotImplementedError("Directional derivatives of Legendre products are not implemented")
+        dim = self.ref_el.get_spatial_dimension()
+        shape = numpy.shape(pts)[:-1]
+        A, b = self.affine_mappings[cell]
+        x = numpy.reshape(pts, (-1, dim)) @ A.T + b
+        degrees = numpy.array(self._indices(n)).T
+        values = [[A[i, i]**k * jacobi.eval_jacobi_deriv_batch(0, 0, n, x[:, i:i+1], k)
+                   for k in range(order + 1)] for i in range(dim)]
+        result = {}
+        for r in range(order + 1):
+            for alpha in reference_element.multiindex_equal(dim, r):
+                factors = [values[i][k][degrees[i]] for i, k in enumerate(alpha)]
+                result[alpha] = numpy.prod(factors, axis=0).reshape((degrees.shape[1], *shape))
+        return result
+
+    def get_cell_node_map(self, n: int) -> numpy.ndarray:
+        """Return the expansion indices on the single reference cell."""
+        return numpy.arange(self.get_num_members(n))[None, :]
+
+    def _indices(self, degree: int) -> list[tuple[int, ...]]:
+        """Enumerate the multi-indices of the Legendre products.
+
+        Parameters
+        ----------
+        degree : int
+            Maximum total degree.
+
+        Returns
+        -------
+        list[tuple[int, ...]]
+            Multi-indices in expansion order.
+        """
+        dim = self.ref_el.get_spatial_dimension()
+        return [a for r in range(degree + 1) for a in reference_element.multiindex_equal(dim, r)]
+
+    def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
+        """Return coordinate multiplication for shifted Legendre products.
+
+        Parameters
+        ----------
+        degree : int
+            Degree of the input expansion.
+        cell : int
+            Reference cell index.
+
+        Returns
+        -------
+        numpy.ndarray
+            Matrices with one column per input mode and one row per mode
+            of the expansion of degree one higher.
+        """
+        if degree < 0:
+            raise ValueError("Coordinate multiplication requires a nonnegative degree")
+        A, b = self.affine_mappings[cell]
+        modes = self._indices(degree+1)
+        positions = {alpha: j for j, alpha in enumerate(modes)}
+        size = self.get_num_members(degree)
+        X = numpy.zeros((len(A), len(modes), size))
+        # Use (2n+1) t P_n = (n+1) P_{n+1} + n P_{n-1} with t = A_ii x_i + b_i.
+        for col, alpha in enumerate(modes[:size]):
+            for i, n in enumerate(alpha):
+                beta = list(alpha)
+                X[i, col, col] = -b[i] / A[i, i]
+                scale = 1 / ((2*n+1) * A[i, i])
+                beta[i] = n+1
+                X[i, positions[tuple(beta)], col] = (n+1) * scale
+                if n:
+                    beta[i] = n-1
+                    X[i, positions[tuple(beta)], col] = n * scale
+        return X
+
+    def get_dmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
+        """Return the derivative matrices of the Legendre products."""
+        dim = self.ref_el.get_spatial_dimension()
+        A, _ = self.affine_mappings[cell]
+        degrees = self._indices(degree)
+        positions = {a: j for j, a in enumerate(degrees)}
+        dmats = numpy.zeros((dim, len(degrees), len(degrees)))
+        # Use P_n' = sum_{j=n-1,n-3,...} (2j+1) P_j.
+        for col, alpha in enumerate(degrees):
+            for i, n in enumerate(alpha):
+                beta = list(alpha)
+                for j in range(n - 1, -1, -2):
+                    beta[i] = j
+                    dmats[i, positions[tuple(beta)], col] = A[i, i] * (2*j + 1)
+        return dmats
+
+
 class TriangleExpansionSet(ExpansionSet):
     """Evaluates the orthonormal Dubiner basis on a triangular
     reference element."""

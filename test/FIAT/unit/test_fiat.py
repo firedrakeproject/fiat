@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 
 from FIAT.reference_element import LINE, ReferenceElement
-from FIAT.reference_element import Point, UFCInterval, UFCTriangle, UFCTetrahedron
+from FIAT.reference_element import Point, UFCInterval, UFCTriangle, UFCTetrahedron, UFCQuadrilateral, UFCHexahedron
 from FIAT.lagrange import Lagrange
 from FIAT.discontinuous_lagrange import DiscontinuousLagrange   # noqa: F401
 from FIAT.discontinuous_taylor import DiscontinuousTaylor       # noqa: F401
@@ -67,11 +67,18 @@ from FIAT.kong_mulder_veldhuizen import KongMulderVeldhuizen    # noqa: F401
 from FIAT.histopolation import Histopolation                    # noqa: F401
 from FIAT.wuxu import WuXuH3NC, WuXuRobustH3NC                  # noqa: F401
 from FIAT.walkington import Walkington                         # noqa: F401
+from FIAT.serendipity import Serendipity                        # noqa: F401
+from FIAT.Sminus import TrimmedSerendipityEdge, TrimmedSerendipityFace  # noqa: F401
+from FIAT.SminusCurl import TrimmedSerendipityCurl              # noqa: F401
+from FIAT.SminusDiv import TrimmedSerendipityDiv                # noqa: F401
+from FIAT.brezzi_douglas_marini_cube import BrezziDouglasMariniCubeEdge, BrezziDouglasMariniCubeFace  # noqa: F401
 
 P = Point()
 I = UFCInterval()  # noqa: E741
 T = UFCTriangle()
 S = UFCTetrahedron()
+Q = UFCQuadrilateral()
+H = UFCHexahedron()
 
 
 def test_basis_derivatives_scaling():
@@ -385,6 +392,43 @@ elements = [
     "KongMulderVeldhuizen(T,6)",
     "BrambleZlamalC2(T, 9)",
     "BrambleZlamalC2(T, 10)",
+
+    # Cubical elements
+    "Serendipity(Q, 1)",
+    "Serendipity(Q, 2)",
+    "Serendipity(Q, 3)",
+    "Serendipity(Q, 4)",
+    "Serendipity(H, 1)",
+    "Serendipity(H, 2)",
+    "Serendipity(H, 3)",
+    "Serendipity(H, 4)",
+    "TrimmedSerendipityEdge(Q, 1)",
+    "TrimmedSerendipityEdge(Q, 2)",
+    "TrimmedSerendipityEdge(Q, 3)",
+    "TrimmedSerendipityEdge(H, 1)",
+    "TrimmedSerendipityEdge(H, 2)",
+    "TrimmedSerendipityEdge(H, 3)",
+    "TrimmedSerendipityFace(Q, 1)",
+    "TrimmedSerendipityFace(Q, 2)",
+    "TrimmedSerendipityFace(Q, 3)",
+    "TrimmedSerendipityCurl(Q, 1)",
+    "TrimmedSerendipityCurl(Q, 2)",
+    "TrimmedSerendipityCurl(Q, 3)",
+    "TrimmedSerendipityCurl(H, 1)",
+    "TrimmedSerendipityCurl(H, 2)",
+    "TrimmedSerendipityCurl(H, 3)",
+    "TrimmedSerendipityDiv(Q, 1)",
+    "TrimmedSerendipityDiv(Q, 2)",
+    "TrimmedSerendipityDiv(Q, 3)",
+    "TrimmedSerendipityDiv(H, 1)",
+    "TrimmedSerendipityDiv(H, 2)",
+    "TrimmedSerendipityDiv(H, 3)",
+    "BrezziDouglasMariniCubeEdge(Q, 1)",
+    "BrezziDouglasMariniCubeEdge(Q, 2)",
+    "BrezziDouglasMariniCubeEdge(Q, 3)",
+    "BrezziDouglasMariniCubeFace(Q, 1)",
+    "BrezziDouglasMariniCubeFace(Q, 2)",
+    "BrezziDouglasMariniCubeFace(Q, 3)",
 
     # Macroelements
     "Lagrange(T, 1, 'iso')",

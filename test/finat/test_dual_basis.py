@@ -16,8 +16,7 @@ from finat.point_set import PointSet, UnionPointSet
 from finat.quadrature import QuadratureRule
 from finat.quadrature_element import QuadratureElement
 from gem.interpreter import evaluate
-from FIAT import BrezziDouglasMariniCubeEdge, ufc_cell, ufc_simplex
-from FIAT.finite_element import FiniteElement
+from FIAT import ufc_cell, ufc_simplex
 
 
 @pytest.mark.parametrize("dim", (2, 3))
@@ -156,16 +155,27 @@ def test_hdivcurl_dual_basis(family, degree):
     check_dual_basis(element)
 
 
-def test_unimplemented_fiat_dual_basis():
-    cell = ufc_cell("quadrilateral")
-    # Use the placeholder nodes without the element-specific dual_basis override.
-    dual = BrezziDouglasMariniCubeEdge(cell, 1).get_dual_set()
-    element = finat.fiat_elements.FiatElement(FiniteElement(cell, dual, 1))
-    with pytest.raises(NotImplementedError):
-        element.dual_basis
+@pytest.mark.parametrize("family", [finat.BrezziDouglasMariniCubeEdge, finat.BrezziDouglasMariniCubeFace,
+                                    finat.TrimmedSerendipityEdge, finat.TrimmedSerendipityFace,
+                                    finat.TrimmedSerendipityCurl, finat.TrimmedSerendipityDiv])
+@pytest.mark.parametrize("degree", [1, 3])
+def test_quadrilateral_moment_dual_basis(family, degree):
+    check_nodal(family(ufc_cell("quadrilateral"), degree))
 
 
-def test_unimplemented_fiat_dual_basis_is_not_pointwise():
+@pytest.mark.parametrize("family", [finat.TrimmedSerendipityEdge, finat.TrimmedSerendipityCurl,
+                                    finat.TrimmedSerendipityDiv])
+@pytest.mark.parametrize("degree", [1, 4])
+def test_hexahedron_moment_dual_basis(family, degree):
+    check_nodal(family(ufc_cell("hexahedron"), degree))
+
+
+@pytest.mark.parametrize("cell", ["quadrilateral", "hexahedron"])
+def test_scalar_serendipity_dual_basis(cell):
+    check_nodal(finat.Serendipity(ufc_cell(cell), 4))
+
+
+def test_moment_dual_basis_is_not_pointwise():
     element = finat.TrimmedSerendipityFace(ufc_cell("quadrilateral"), 2)
     assert not element.has_pointwise_dual_basis
 

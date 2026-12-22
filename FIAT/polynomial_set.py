@@ -19,6 +19,7 @@ import math
 import numpy
 from itertools import chain
 from FIAT import expansions
+from FIAT.reference_element import Cell
 
 
 def mis(m, n):
@@ -174,6 +175,16 @@ class ONPolynomialSet(PolynomialSet):
                 cur += num_exp_functions
 
         super().__init__(ref_el, degree, embedded_degree, expansion_set, coeffs)
+
+
+class HypercubePolynomialSet(PolynomialSet):
+    r"""Scalar polynomials :math:`\mathcal{P}_r` of bounded total degree on the cube."""
+
+    def __init__(self, ref_el: Cell, degree: int) -> None:
+        if degree < 0:
+            raise ValueError("The degree of the polynomial space must be nonnegative")
+        expansion = expansions.HypercubeExpansionSet(ref_el)
+        super().__init__(expansion.ref_el, degree, degree, expansion, numpy.eye(expansion.get_num_members(degree)))
 
 
 def grad(poly_set: PolynomialSet) -> PolynomialSet:

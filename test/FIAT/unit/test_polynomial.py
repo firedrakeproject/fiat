@@ -68,11 +68,14 @@ def test_gradient_of_jacobi_variants(variant, degree):
 
 
 @pytest.mark.parametrize("degree", [0, 1, 3])
-@pytest.mark.parametrize("space", [BernsteinPolynomialSet, polynomial_set.ONPolynomialSet])
+@pytest.mark.parametrize("space", [(BernsteinPolynomialSet, reference_element.ufc_simplex),
+                                   (polynomial_set.ONPolynomialSet, reference_element.ufc_simplex),
+                                   (polynomial_set.HypercubePolynomialSet, reference_element.ufc_hypercube)])
 @pytest.mark.parametrize("dim", [1, 2, 3])
 def test_gradient_tabulation(space, dim, degree):
-    cell = reference_element.ufc_simplex(dim)
-    P = space(cell, degree)
+    family, make_cell = space
+    cell = make_cell(dim)
+    P = family(cell, degree)
     points = create_quadrature(cell, 2*degree + 1).get_points()
     tab = P.tabulate(points, 1)
     expected = numpy.stack([tab[a] for a in polynomial_set.mis(dim, 1)], axis=1)
@@ -88,9 +91,12 @@ def test_gradient_embedded_degree(cell, variant):
 
 @pytest.mark.parametrize("dim", [2, 3])
 @pytest.mark.parametrize("degree", [0, 2])
-def test_koszul_top_forms(dim, degree):
-    cell = reference_element.ufc_simplex(dim)
-    P = polynomial_set.ONPolynomialSet(cell, degree)
+@pytest.mark.parametrize("space", [(polynomial_set.ONPolynomialSet, reference_element.ufc_simplex),
+                                   (polynomial_set.HypercubePolynomialSet, reference_element.ufc_hypercube)])
+def test_koszul_top_forms(dim, degree, space):
+    family, make_cell = space
+    cell = make_cell(dim)
+    P = family(cell, degree)
     points = create_quadrature(cell, 8).get_points()
     x = points.T
     if dim == 2:
@@ -162,6 +168,16 @@ def test_taylor_constrained_polynomial_set(dim, entity_dim, weights):
     P = polynomial_set.ONPolynomialSet(cell, degree - 1).tabulate(pts)[(0,) * dim]
     coeffs, *_ = numpy.linalg.lstsq(V.T, P.T, rcond=None)
     assert numpy.allclose(V.T @ coeffs, P.T)
+
+
+def test_hypercube_expansion_reconstruction():
+    interval = reference_element.default_simplex(1)
+    square = reference_element.TensorProductCell(interval, interval)
+    expansion = expansions.HypercubeExpansionSet(reference_element.UFCQuadrilateral())
+    points = create_quadrature(square, 6).get_points()
+    actual = expansion.reconstruct(ref_el=square).tabulate(3, points)
+    expected = expansion.tabulate(3, (points + 1) / 2)
+    numpy.testing.assert_allclose(actual, expected, atol=1e-14)
 
 
 @pytest.mark.parametrize("degree", [0, 1])
@@ -395,3 +411,14 @@ def test_coordinate_product_rule(cell, degree):
     for i, (d, dnext) in enumerate(zip(D, Dnext)):
         for j, x in enumerate(X):
             numpy.testing.assert_allclose(dnext @ x - x @ d, (i == j) * inclusion, atol=1e-12)
+
+
+@pytest.mark.parametrize("degree", [0, 4])
+@pytest.mark.parametrize("cell", [reference_element.UFCQuadrilateral(), reference_element.UFCHexahedron(),
+                                  reference_element.TensorProductCell(reference_element.default_simplex(1),
+                                                                      reference_element.UFCInterval())])
+def test_hypercube_coordinate_multiplication(cell, degree):
+    U = expansions.HypercubeExpansionSet(cell)
+    pts = create_quadrature(cell, 2*degree+2).get_points()
+    products = U.get_xmats(degree).transpose(0, 2, 1) @ U.tabulate(degree+1, pts)
+    numpy.testing.assert_allclose(products, pts.T[:, None, :] * U.tabulate(degree, pts), atol=1e-13)
