@@ -634,8 +634,7 @@ class ExpansionSet(object):
         Returns
         -------
         numpy.ndarray
-            Entry (i, j, k) is the coefficient of output mode j at degree
-            degree+1 in the product of coordinate i with input mode k.
+            X such that x_i phi_k = sum_j X[i, j, k] phi_j, with phi_j in P_{degree+1}.
         """
         if self.variant is not None:
             raise NotImplementedError("Coordinate multiplication requires the orthogonal expansion")
