@@ -23,6 +23,7 @@ import pytest
 import sympy
 
 from FIAT import expansions, polynomial_set, reference_element
+from FIAT.bernstein import BernsteinPolynomialSet
 from FIAT.macro import AlfeldSplit
 from FIAT.quadrature_schemes import create_quadrature
 from FIAT.raviart_thomas import RTSpace
@@ -38,6 +39,84 @@ def cell(request):
 def test_negative_polynomial_dimension(dim):
     cell = reference_element.default_simplex(dim)
     assert expansions.polynomial_dimension(cell, -1) == 0
+
+
+@pytest.mark.parametrize("variant", [None, "bubble", "dual"])
+@pytest.mark.parametrize("split", [False, True])
+def test_sum_preserves_lower_degree_modes(variant, split):
+    cell = reference_element.ufc_simplex(2)
+    if split:
+        cell = AlfeldSplit(cell)
+    P = polynomial_set.ONPolynomialSet(cell, 3, variant=variant)
+    Q = polynomial_set.ONPolynomialSet(cell, 5, variant=variant).take([-1])
+    pts = create_quadrature(cell, 10).get_points()
+    basis = (P + Q).tabulate(pts)[0, 0]
+    expected = P.tabulate(pts)[0, 0]
+    coeffs, *_ = numpy.linalg.lstsq(basis.T, expected.T, rcond=None)
+    numpy.testing.assert_allclose(coeffs.T @ basis, expected, atol=1e-12)
+
+
+@pytest.mark.parametrize("variant", ["bubble", "dual"])
+@pytest.mark.parametrize("degree", [1, 4])
+def test_gradient_of_jacobi_variants(variant, degree):
+    cell = reference_element.ufc_simplex(2)
+    P = polynomial_set.ONPolynomialSet(cell, degree, variant=variant)
+    pts = create_quadrature(cell, 2*degree).get_points()
+    values = P.tabulate(pts, 1)
+    expected = numpy.stack((values[1, 0], values[0, 1]), axis=1)
+    numpy.testing.assert_allclose(polynomial_set.grad(P).tabulate(pts)[0, 0], expected, atol=1e-12)
+
+
+@pytest.mark.parametrize("degree", [0, 1, 3])
+@pytest.mark.parametrize("space", [BernsteinPolynomialSet, polynomial_set.ONPolynomialSet])
+@pytest.mark.parametrize("dim", [1, 2, 3])
+def test_gradient_tabulation(space, dim, degree):
+    cell = reference_element.ufc_simplex(dim)
+    P = space(cell, degree)
+    points = create_quadrature(cell, 2*degree + 1).get_points()
+    tab = P.tabulate(points, 1)
+    expected = numpy.stack([tab[a] for a in polynomial_set.mis(dim, 1)], axis=1)
+    actual = polynomial_set.grad(P).tabulate(points)[(0,) * dim]
+    numpy.testing.assert_allclose(actual, expected, atol=1e-13)
+
+
+@pytest.mark.parametrize("variant", [None, "bubble", "dual"])
+def test_gradient_embedded_degree(cell, variant):
+    P = polynomial_set.ONPolynomialSet(cell, 3, variant=variant)
+    assert polynomial_set.grad(P).get_embedded_degree() == 2
+
+
+@pytest.mark.parametrize("dim", [2, 3])
+@pytest.mark.parametrize("degree", [0, 2])
+def test_koszul_top_forms(dim, degree):
+    cell = reference_element.ufc_simplex(dim)
+    P = polynomial_set.ONPolynomialSet(cell, degree)
+    points = create_quadrature(cell, 8).get_points()
+    x = points.T
+    if dim == 2:
+        x = numpy.array([-x[1], x[0]])
+    expected = x * P.tabulate(points)[(0,) * dim][:, None, :]
+    actual = polynomial_set.koszul(P).tabulate(points)[(0,) * dim]
+    numpy.testing.assert_allclose(actual, expected, atol=1e-13)
+
+
+def test_koszul_two_forms():
+    cell = reference_element.ufc_simplex(3)
+    P = polynomial_set.ONPolynomialSet(cell, 2, shape=(3,))
+    points = create_quadrature(cell, 8).get_points()
+    values = P.tabulate(points)[0, 0, 0]
+    expected = numpy.cross(values, points, axisa=1, axisc=1)
+    actual = polynomial_set.koszul(P).tabulate(points)[0, 0, 0]
+    numpy.testing.assert_allclose(actual, expected, atol=1e-13)
+
+
+def test_perp_tabulation():
+    cell = reference_element.ufc_simplex(2)
+    V = polynomial_set.ONPolynomialSet(cell, 2, (2,))
+    points = create_quadrature(cell, 4).get_points()
+    u, v = V.tabulate(points)[0, 0].transpose(1, 0, 2)
+    actual = polynomial_set.perp(V).tabulate(points)[0, 0]
+    numpy.testing.assert_allclose(actual, numpy.stack((-v, u), axis=1))
 
 
 @pytest.mark.parametrize("shape", [(), (2,), (2, 2)])
@@ -235,8 +314,8 @@ def test_union_of_polysets(cell, degree):
     PkHx_coeffs = numpy.dot(numpy.multiply(PkHx_at_Qpts, Qwts), Pkp1_at_Qpts.T)
     PkHx = polynomial_set.PolynomialSet(cell, k, k + 1, vec_Pkp1.get_expansion_set(), PkHx_coeffs)
 
-    same_deg = polynomial_set.polynomial_set_union_normalized(vec_Pk_from_Pkp1, PkHx)
-    different_deg = polynomial_set.polynomial_set_union_normalized(vecPk, PkHx)
+    same_deg = vec_Pk_from_Pkp1 + PkHx
+    different_deg = vecPk + PkHx
 
     Q = create_quadrature(cell, 2*(degree))
     Qpts, _ = Q.get_points(), Q.get_weights()
@@ -272,3 +351,47 @@ def test_raviart_thomas_radial_polynomials(cell, degree):
     target = radial.reshape(len(radial), -1).T
     coeffs, *_ = numpy.linalg.lstsq(matrix, target, rcond=None)
     numpy.testing.assert_allclose(matrix @ coeffs, target, atol=1e-12)
+
+
+@pytest.mark.parametrize("degree", [0, 1, 5])
+@pytest.mark.parametrize("variant", [None, "bubble", "dual"])
+def test_derivative_matrices(cell, degree, variant):
+    dim = cell.get_spatial_dimension()
+    cell = AlfeldSplit(reference_element.ufc_simplex(dim))
+    U = expansions.ExpansionSet(cell, variant=variant)
+    if degree == 0:
+        numpy.testing.assert_array_equal(U.get_dmats(degree), numpy.zeros((dim, 1, 1)))
+        return
+    for c, vertices in cell.get_topology()[dim].items():
+        pts = reference_element.make_lattice(cell.get_vertices_of_subcomplex(vertices),
+                                             degree+dim+2, interior=1)
+        values, gradients = U.tabulate_jet(degree, pts)
+        rows = U.get_cell_node_map(degree)[c]
+        D = U.get_dmats(degree, cell=c)
+        numpy.testing.assert_allclose(D.transpose(0, 2, 1) @ values[rows],
+                                      gradients[rows].transpose(2, 0, 1), atol=1e-10)
+
+
+@pytest.mark.parametrize("variant", [None, "bubble", "dual"])
+def test_derivative_matrices_high_degree(variant):
+    degree = 32
+    cell = reference_element.ufc_simplex(2)
+    U = expansions.ExpansionSet(cell, variant=variant)
+    rule = create_quadrature(cell, 2*degree)
+    values, gradients = U.tabulate_jet(degree, rule.get_points())
+    weighted = values * rule.get_weights()
+    expected = weighted @ gradients.transpose(2, 1, 0)
+    actual = (weighted @ values.T) @ U.get_dmats(degree)
+    numpy.testing.assert_allclose(actual, expected, rtol=0, atol=1e-12 * abs(expected).max())
+
+
+@pytest.mark.parametrize("degree", [0, 4])
+def test_coordinate_product_rule(cell, degree):
+    U = expansions.ExpansionSet(cell)
+    X = U.get_xmats(degree)
+    D = U.get_dmats(degree)
+    Dnext = U.get_dmats(degree+1)
+    inclusion = numpy.eye(*X.shape[1:])
+    for i, (d, dnext) in enumerate(zip(D, Dnext)):
+        for j, x in enumerate(X):
+            numpy.testing.assert_allclose(dnext @ x - x @ d, (i == j) * inclusion, atol=1e-12)

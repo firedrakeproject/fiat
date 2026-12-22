@@ -126,6 +126,25 @@ class PolynomialSet(object):
         return PolynomialSet(self.ref_el, self.degree, self.embedded_degree,
                              self.expansion_set, new_coeffs)
 
+    def __add__(self, other: "PolynomialSet") -> "PolynomialSet":
+        """Form the sum of two polynomial spaces.
+
+        Parameters
+        ----------
+        other : PolynomialSet
+            Polynomials in the same expansion with the same value shape.
+
+        Returns
+        -------
+        PolynomialSet
+            A basis of the sum, with linear dependencies removed.
+        """
+        if not isinstance(other, PolynomialSet):
+            return NotImplemented
+        if self.get_shape() != other.get_shape():
+            raise ValueError("Polynomial spaces must have the same value shape")
+        return polynomial_set_union_normalized(self, other)
+
     def __len__(self):
         return self.num_members
 
@@ -155,6 +174,94 @@ class ONPolynomialSet(PolynomialSet):
                 cur += num_exp_functions
 
         super().__init__(ref_el, degree, embedded_degree, expansion_set, coeffs)
+
+
+def grad(poly_set: PolynomialSet) -> PolynomialSet:
+    """Apply the gradient to each scalar polynomial.
+
+    Parameters
+    ----------
+    poly_set : PolynomialSet
+        Scalar polynomials on a single cell.
+
+    Returns
+    -------
+    PolynomialSet
+        Generators of the gradient space, including any dependencies.
+    """
+    ref_el = poly_set.get_reference_element()
+    if poly_set.get_shape():
+        raise ValueError("The gradient requires scalar polynomials")
+    if ref_el.is_macrocell():
+        raise NotImplementedError("The gradient requires a single cell")
+    expansion = poly_set.get_expansion_set()
+    degree = poly_set.get_embedded_degree()
+    D = numpy.asarray(poly_set.get_dmats())
+    try:
+        # Drop the modes of the highest degree, which the gradient does not use.
+        D = D[:, expansion.get_embedding(degree - 1, degree)]
+        degree -= 1
+    except NotImplementedError:
+        # Keep the degree if the expansion is not hierarchical.
+        pass
+    coeffs = numpy.moveaxis(D @ poly_set.get_coeffs().T, -1, 0)
+    return PolynomialSet(ref_el, max(poly_set.get_degree() - 1, 0), degree, expansion, coeffs)
+
+
+def koszul(poly_set: PolynomialSet) -> PolynomialSet:
+    r"""Contract each polynomial differential form with the position vector.
+
+    Parameters
+    ----------
+    poly_set : PolynomialSet
+        Scalar top forms or vector proxies of 2-forms in three dimensions.
+
+    Returns
+    -------
+    PolynomialSet
+        Generators of the Koszul image. Use the covariant proxy for
+        1-forms and the contravariant proxy for 2-forms in three dimensions.
+    """
+    ref_el = poly_set.get_reference_element()
+    dim = ref_el.get_spatial_dimension()
+    if ref_el.is_macrocell():
+        raise NotImplementedError("The Koszul operator requires a single cell")
+    expansion = poly_set.get_expansion_set()
+    degree = poly_set.get_embedded_degree() + 1
+    X = expansion.get_xmats(degree - 1)
+    values = poly_set.get_coeffs()
+    if poly_set.get_shape() == ():
+        if dim == 2:
+            X = numpy.stack((-X[1], X[0]))
+        coeffs = numpy.moveaxis(X @ values.T, -1, 0)
+    elif dim == 3 and poly_set.get_shape() == (3,):
+        x, y, z = X
+        u, v, w = values.transpose(1, 2, 0)
+        cross = numpy.stack((z @ v - y @ w, x @ w - z @ u, y @ u - x @ v))
+        coeffs = numpy.moveaxis(cross, -1, 0)
+    else:
+        raise ValueError("Expected scalar top forms or vector proxies of 2-forms in three dimensions")
+    return PolynomialSet(ref_el, poly_set.get_degree() + 1, degree, expansion, coeffs)
+
+
+def perp(poly_set: PolynomialSet) -> PolynomialSet:
+    """Map each planar vector polynomial :math:`(u, v)` to :math:`(-v, u)`.
+
+    Parameters
+    ----------
+    poly_set : PolynomialSet
+        Vector polynomials with two components.
+
+    Returns
+    -------
+    PolynomialSet
+        Rotated vector polynomials.
+    """
+    if poly_set.get_shape() != (2,):
+        raise ValueError("Rotation requires two components")
+    x, y = numpy.moveaxis(poly_set.get_coeffs(), 1, 0)
+    return PolynomialSet(poly_set.get_reference_element(), poly_set.get_degree(), poly_set.get_embedded_degree(),
+                         poly_set.get_expansion_set(), numpy.stack((-y, x), axis=1))
 
 
 def project(f, U, Q):
@@ -251,7 +358,6 @@ def polynomial_set_union_normalized(A, B):
     not contain any of the same members of the set, as we construct a
     span via SVD.
     """
-    assert A.get_reference_element() == B.get_reference_element()
     new_coeffs = construct_new_coeffs(A.get_reference_element(), A, B)
 
     deg = max(A.get_degree(), B.get_degree())
@@ -265,33 +371,17 @@ def polynomial_set_union_normalized(A, B):
 
 
 def construct_new_coeffs(ref_el, A, B):
-    """
-    Constructs new coefficients for the set union of A and B
-    If A and B are discontinuous and do not have the same degree the smaller one
-    is extended to match the larger.
+    """Express both sets of generators in the higher-degree expansion."""
+    if A.get_expansion_set() != B.get_expansion_set():
+        raise ValueError("Polynomial spaces must use the same expansion")
+    if A.get_embedded_degree() == B.get_embedded_degree():
+        return numpy.concatenate((A.coeffs, B.coeffs), axis=0)
 
-    This does not handle the case that A and B have continuity but not the same degree.
-    """
-
-    if A.get_expansion_set().continuity != B.get_expansion_set().continuity:
-        raise ValueError("Continuity of expansion sets does not match.")
-
-    if A.get_embedded_degree() != B.get_embedded_degree() and A.get_expansion_set().continuity is None:
-        higher = A if A.get_embedded_degree() > B.get_embedded_degree() else B
-        lower = B if A.get_embedded_degree() > B.get_embedded_degree() else A
-
-        diff = higher.coeffs.shape[-1] - lower.coeffs.shape[-1]
-
-        # pad only the 0th axis with the difference in size
-        padding = [(0, 0) for i in range(len(lower.coeffs.shape) - 1)] + [(0, diff)]
-        embedded_coeffs = numpy.pad(lower.coeffs, padding)
-
-        new_coeffs = numpy.concatenate((embedded_coeffs, higher.coeffs), axis=0)
-    elif A.get_embedded_degree() == B.get_embedded_degree():
-        new_coeffs = numpy.concatenate((A.coeffs, B.coeffs), axis=0)
-    else:
-        raise NotImplementedError("Extending of coefficients is not implemented for PolynomialSets with continuity and different degrees")
-    return new_coeffs
+    lower, higher = sorted((A, B), key=PolynomialSet.get_embedded_degree)
+    indices = lower.expansion_set.get_embedding(lower.embedded_degree, higher.embedded_degree)
+    coeffs = numpy.zeros((*lower.coeffs.shape[:-1], higher.coeffs.shape[-1]), dtype=lower.coeffs.dtype)
+    coeffs[..., indices] = lower.coeffs
+    return numpy.concatenate((coeffs, higher.coeffs), axis=0)
 
 
 class ONSymTensorPolynomialSet(PolynomialSet):
