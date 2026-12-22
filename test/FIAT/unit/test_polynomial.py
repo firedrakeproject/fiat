@@ -388,6 +388,19 @@ def test_derivative_matrices(cell, degree, variant):
                                       gradients[rows].transpose(2, 0, 1), atol=1e-10)
 
 
+@pytest.mark.parametrize("variant", [None, "bubble", "dual"])
+def test_derivative_matrices_high_degree(variant):
+    degree = 32
+    cell = reference_element.ufc_simplex(2)
+    U = expansions.ExpansionSet(cell, variant=variant)
+    rule = create_quadrature(cell, 2*degree)
+    values, gradients = U.tabulate_jet(degree, rule.get_points())
+    weighted = values * rule.get_weights()
+    expected = weighted @ gradients.transpose(2, 1, 0)
+    actual = (weighted @ values.T) @ U.get_dmats(degree)
+    numpy.testing.assert_allclose(actual, expected, rtol=0, atol=1e-12 * abs(expected).max())
+
+
 @pytest.mark.parametrize("degree", [0, 4])
 def test_coordinate_product_rule(cell, degree):
     U = expansions.ExpansionSet(cell)

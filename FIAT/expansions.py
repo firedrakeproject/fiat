@@ -9,7 +9,6 @@ to allow users to get coordinates that they want."""
 
 import numpy
 import math
-from scipy.sparse import csr_matrix
 from FIAT import reference_element, jacobi
 from FIAT.precision import calibrate_tolerance
 
@@ -20,6 +19,18 @@ def morton_index2(p, q=0):
 
 def morton_index3(p, q=0, r=0):
     return (p + q + r)*(p + q + r + 1)*(p + q + r + 2)//6 + (q + r)*(q + r + 1)//2 + r
+
+
+def _dubiner_ids(dim, degree):
+    """Number the modes of degree p in the first dim-1 coordinates, and their extensions to dim, for each p."""
+    from FIAT.polynomial_set import mis
+
+    morton = (lambda: 0, lambda p: p, morton_index2, morton_index3)
+    indices = [mis(dim-1, p) for p in range(degree+1 if dim > 1 else 1)]
+    X_ids = [numpy.array([morton[dim-1](*index) for index in group]) for group in indices]
+    Y_ids = [numpy.array([morton[dim](*index, q) for index in group for q in range(degree-p+1)])
+             for p, group in enumerate(indices)]
+    return (X_ids, Y_ids)
 
 
 def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
@@ -37,19 +48,12 @@ def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
     numpy.ndarray
         Symmetric matrices of coordinate products truncated to the output space.
     """
-    from FIAT.polynomial_set import mis
-
-    morton = (lambda: 0, lambda p: p, morton_index2, morton_index3)
     X = numpy.zeros((0, 1, 1))
     for d in range(1, dim+1):
         # Each mode is a mode of degree p in the first d-1 coordinates times
         # a Jacobi polynomial of degree q in the last one. Group modes by p.
-        indices = [mis(d-1, p) for p in range(degree+1 if d > 1 else 1)]
-        # Number the modes of each group in X and in Y.
-        X_ids = [numpy.array([morton[d-1](*index) for index in group]) for group in indices]
-        Y_ids = [numpy.array([morton[d](*index, q) for index in group for q in range(degree-p+1)])
-                 for p, group in enumerate(indices)]
-        R = [jacobi.alpha_raising_matrix(2*p+d-1, degree-p+1) for p in range(len(indices))]
+        X_ids, Y_ids = _dubiner_ids(d, degree)
+        R = [jacobi.alpha_raising_matrix(2*p+d-1, degree-p+1) for p in range(len(X_ids))]
 
         size = math.comb(degree+d, d)
         Y = numpy.zeros((d, size, size))
@@ -69,6 +73,89 @@ def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
                 Y[:-1, Y_ids[p-1][:, None], j] = block.transpose(0, 2, 1)
         X = Y
     return X
+
+
+def _dubiner_dmats(dim, degree):
+    """Return D such that d/dx_i phi_k = sum_j D[i, j, k] phi_j on the UFC simplex.
+
+    Add one coordinate y at a time. Each mode is X_p(x, y) R_q(y), where
+    X_p = (1-y)**p phi_p(x/(1-y)) extends a mode phi_p of degree p, and R_q is
+    the orthonormal Jacobi polynomial with weight (1-y)**alpha, alpha = 2p+d-1.
+    The chain rule gives the gradient of X_p in terms of the modes with r < p,
+
+        grad X_p = sum_r C[r, p] (1-y)**(p-1-r) X_r.
+
+    The modes with X_r have alpha = 2r+d-1. To expand (1-y)**(p-1-r) R_q in
+    them, lower alpha by two p-r times, and multiply by (1-y) all but one time.
+    """
+    D = numpy.zeros((0, 1, 1))
+    for d in range(1, dim+1):
+        X_ids, Y_ids = _dubiner_ids(d, degree)
+        # The y-derivative of X_p is (1-y)**(p-1) (x . grad(phi_p) - p phi_p).
+        # The modes of degree p cancel.
+        euler = (_dubiner_xmats(d-1, degree) @ D).sum(axis=0)
+        C = numpy.concatenate([D, euler[None]])
+        S = [jacobi.alpha_lowering_isometry(2*p+d-1, degree-p) for p in range(len(X_ids)-1)]
+
+        size = math.comb(degree+d, d)
+        Y = numpy.zeros((d, size, size))
+        for r, i in enumerate(Y_ids):
+            alpha = 2*r + d - 1
+            num_modes = degree - r + 1
+            # Differentiate R_q.
+            dR = jacobi.derivative_matrix(alpha, num_modes)
+            Y[-1, i[:, None], i] = numpy.kron(numpy.eye(len(X_ids[r])), dR)
+            # Lower alpha by two without multiplying by (1-y).
+            W = jacobi.alpha_lowering_matrix(alpha, num_modes)
+            W = W @ jacobi.alpha_lowering_matrix(alpha+1, num_modes)[:, :-1]
+            # Differentiate X_p.
+            for p in range(r+1, len(X_ids)):
+                if p > r+1:
+                    W = W @ S[p-1]
+                Y[:, i[:, None], Y_ids[p]] = numpy.kron(C[:, X_ids[r][:, None], X_ids[p]], W)
+        D = Y
+    return D
+
+
+def _dubiner_variant_coefficients(dim, degree, variant):
+    """Return V such that phi_k = sum_j V[j, k] psi_j, with psi_j in the orthogonal basis.
+
+    Add one coordinate y at a time, as in _dubiner_dmats. A mode of the variant
+    with index p in the first d-1 coordinates has components of degree r <= p.
+    To extend them by (1-y)**(p-r), lower alpha by two and multiply by (1-y)
+    p-r times.
+    """
+    coefficients = integrated_jrc if variant == "bubble" else jrc
+    V = numpy.ones((1, 1))
+    for d in range(1, dim+1):
+        X_ids, Y_ids = _dubiner_ids(d, degree)
+        S = [jacobi.alpha_lowering_isometry(2*p+d-1, degree-p) for p in range(len(X_ids)-1)]
+        # Expand the Jacobi polynomials of the variant in the orthonormal ones.
+        F = []
+        for p in range(len(X_ids)):
+            num_modes = degree - p + 1
+            R = jacobi.alpha_raising_matrix(2*p+d-1, num_modes)
+            x = numpy.eye(num_modes) - 2 * R.T @ R
+            alpha, beta = dubiner_weights(d-1, p, variant)
+            f = numpy.zeros((num_modes, num_modes))
+            f[0, 0] = 1 / math.sqrt(2*p + d)
+            for q in range(num_modes-1):
+                a, b, c = coefficients(alpha, beta, q)
+                f[:, q+1] = a * (x @ f[:, q]) + b * f[:, q]
+                if q > 0:
+                    f[:, q+1] -= c * f[:, q-1]
+            F.append(f * [math.sqrt(dubiner_norm2(d-1, p, q, variant)) for q in range(num_modes)])
+
+        size = math.comb(degree+d, d)
+        Y = numpy.zeros((size, size))
+        for r, i in enumerate(Y_ids):
+            W = numpy.eye(degree-r+1)
+            for p in range(r, len(X_ids)):
+                if p > r:
+                    W = W @ S[p-1]
+                Y[i[:, None], Y_ids[p]] = numpy.kron(V[X_ids[r][:, None], X_ids[p]], W @ F[p])
+        V = Y
+    return V
 
 
 def jrc(a, b, n):
@@ -721,44 +808,18 @@ class ExpansionSet(object):
         if degree == 0:
             return cache.setdefault(key, numpy.zeros((self.ref_el.get_spatial_dimension(), 1, 1), "d"))
 
-        A, _ = self.affine_mappings[cell]
-        dim = len(A)
-        X = _dubiner_xmats(dim, degree)
-        size = X.shape[1]
-        # Store coefficients of each mode and its gradient in orthogonal UFC modes.
-        jet = numpy.zeros((size, size, dim+1))
-        jet[0, 0, 0] = 1
-        idx = (lambda p: p, morton_index2, morton_index3)[dim-1]
-        coefficients = integrated_jrc if self.variant == "bubble" else jrc
-        for d in range(dim):
-            # Write the collapsed Jacobi factors in UFC coordinates.
-            fb = csr_matrix(X[d+1:].sum(axis=0) - numpy.eye(size))
-            fa = 2 * csr_matrix(X[d]) + fb
-            dfb = 0.5 * A[d+1:].sum(axis=0)
-            dfa = A[d] + dfb
-            for sub_index in reference_element.lattice_iter(0, degree, d):
-                prev = cur = idx(*sub_index, 0)
-                alpha, beta = dubiner_weights(d, sum(sub_index), self.variant)
-                for i in range(degree - sum(sub_index)):
-                    nxt = idx(*sub_index, i + 1)
-                    a, b, c = coefficients(alpha, beta, i)
-                    # Differentiate (a fa - b fb) u_cur - c fb^2 u_prev.
-                    jet[nxt] = a * (fa @ jet[cur]) - b * (fb @ jet[cur])
-                    jet[nxt, :, 1:] += numpy.outer(jet[cur, :, 0], a*dfa - b*dfb)
-                    if c:
-                        w = fb @ jet[prev]
-                        jet[nxt] -= c * (fb @ w)
-                        jet[nxt, :, 1:] -= 2*c * numpy.outer(w[:, 0], dfb)
-                    prev, cur = cur, nxt
-            for index in reference_element.lattice_iter(0, degree+1, d+1):
-                jet[idx(*index)] *= math.sqrt(dubiner_norm2(d, sum(index[:-1]), index[-1], self.variant))
-
-        if self.continuity == "C0":
-            jet, = C0_basis(self.base_ref_el.get_topology(), degree, (jet,))
-        D = jet[:, :, 1:].T
+        # Map the gradient from the UFC simplex to this simplex.
+        dim = self.ref_el.get_spatial_dimension()
+        top = self.ref_el.get_topology()
+        verts = self.ref_el.get_vertices_of_subcomplex(top[dim][cell])
+        A, _ = reference_element.make_affine_mapping(verts, reference_element.ufc_simplex(dim).get_vertices())
+        D = numpy.tensordot(A.T, _dubiner_dmats(dim, degree), axes=1)
         if self.variant is not None:
-            # Change from orthogonal coefficients to the requested basis.
-            D = numpy.linalg.solve(jet[:, :, 0].T, D)
+            # Change from the orthogonal basis to this basis.
+            V = _dubiner_variant_coefficients(dim, degree, self.variant)
+            if self.continuity == "C0":
+                V = C0_basis(self.base_ref_el.get_topology(), degree, (V.T,))[0].T
+            D = numpy.linalg.solve(V, D @ V)
         return cache.setdefault(key, D)
 
     def tabulate(self, n, pts):
