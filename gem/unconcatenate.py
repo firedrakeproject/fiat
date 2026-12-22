@@ -58,7 +58,7 @@ import numpy
 from gem.node import Memoizer, reuse_if_untouched, traversal
 from gem.gem import (ComponentTensor, Concatenate, FlexiblyIndexed,
                      Index, IndexSum, Indexed, Literal, MathFunction, Node,
-                     Product, Variable, partial_indexed, reshape, view)
+                     Product, Variable, partial_indexed, reshape, view, MultiIndex, VariableIndex)
 from gem.optimise import (make_rename_map, make_renamer,
                           remove_componenttensors)
 from gem.interpreter import evaluate
@@ -99,7 +99,7 @@ def find_group(expressions, splittable_indices):
         if not splittable_indices.intersection(node.free_indices):
             continue
 
-        if isinstance(node, Indexed):
+        if isinstance(node, Indexed) and not any(isinstance(i, VariableIndex) for i in node.multiindex):
             child = node.aggregate
             if isinstance(child, Concatenate):
                 i, = node.multiindex
@@ -110,6 +110,8 @@ def find_group(expressions, splittable_indices):
                     continue
 
         for child in reversed(node.children):
+            if isinstance(child, MultiIndex):
+                continue
             if child not in seen:
                 seen.add(child)
                 lifo.append(child)
@@ -266,13 +268,6 @@ def _unconcatenate(cache, pairs):
         else:
             for v, m in zip(split_variable(var, index, multiindices), mappings):
                 split_pairs.append((v, replace(expr, m, cut)))
-        # else:
-        #     # A computed variable is split along its own Concatenate nodes
-        #     for m in mappings:
-        #         v = replace(var, m, cut)
-        #         if index in v.free_indices:
-        #             raise ValueError(f"Cannot split {index} out of {type(var).__name__}")
-        #         split_pairs.append((v, replace(expr, m, cut)))
 
     # Run again, there may be other Concatenate groups
     return _unconcatenate(cache, split_pairs)

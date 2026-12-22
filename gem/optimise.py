@@ -30,7 +30,12 @@ def literal_rounding(node, self):
 
 
 literal_rounding.register(Node)(reuse_if_untouched)
-literal_rounding.register(MultiIndex)(reuse_if_untouched)
+
+
+@literal_rounding.register
+def _(ii: MultiIndex, self, /):
+    # don't recurse, everything is integer valued
+    return ii
 
 
 @literal_rounding.register(Literal)
@@ -186,8 +191,6 @@ def replace_indices_indexsum(node, self, subst):
 def filtered_replace_indices(node, self, subst):
     """Wrapper for :func:`replace_indices`.  At each call removes
     substitution rules that do not apply."""
-    if any(isinstance(k, VariableIndex) for k, _ in subst):
-        raise NotImplementedError("Can not replace VariableIndex (will need inverse)")
     filtered_subst = tuple((k, v) for k, v in subst if k in node.free_indices)
     return replace_indices(node, self, filtered_subst)
 

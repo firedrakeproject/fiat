@@ -9,7 +9,7 @@ from gem import gem
 from gem.node import collect_refcount, post_traversal
 
 
-class Context(object):
+class Context:
     def __init__(self):
         expr_counter = itertools.count(1)
         self.expr_name = defaultdict(lambda: "${}".format(next(expr_counter)))
@@ -120,10 +120,9 @@ def _to_str_index(index, ctx, prec):
     return to_str(index.expression, ctx)
 
 
-@_to_str.register(gem.Zero)
-def _to_str_zero(node, ctx, prec):
-    assert not node.shape
-    return str(node.value)
+@_to_str.register
+def _(zero: gem.Zero, /, ctx, prec):
+    return "0"
 
 
 @_to_str.register(gem.Literal)
@@ -168,7 +167,7 @@ def _to_str_indexsum(node, ctx, prec):
 
 @_to_str.register(gem.ComponentTensor)
 def _to_str_componenttensor(node, ctx, prec):
-    return to_str(node.children[0], ctx) + '|' + ','.join(ctx.index(i) for i in node.multiindex)
+    return "{" + to_str(node.children[0], ctx) + '|' + ','.join(ctx.index(i) for i in node.multiindex) + "}"
 
 
 @_to_str.register(gem.Sum)

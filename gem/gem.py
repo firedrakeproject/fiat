@@ -687,8 +687,6 @@ class VariableIndex(IndexBase):
         if expression.dtype != uint_type:
             raise ValueError(f"expression.dtype ({expression.dtype}) != uint_type ({uint_type})")
         self.children = (expression,)
-        IndexBase._count += 1
-        self.count = IndexBase._count
 
     @property
     def expression(self):
@@ -699,19 +697,6 @@ class VariableIndex(IndexBase):
     def free_indices(self):
         return self.expression.free_indices
 
-    def __eq__(self, other):
-        if self is other:
-            return True
-        if type(self) is not type(other):
-            return False
-        return self.expression == other.expression and self.count == other.count
-
-    def __ne__(self, other):
-        return not self.__eq__(other)
-
-    def __hash__(self):
-        return hash((type(self), self.expression))
-
     def __repr__(self):
         return f"{type(self).__name__}({self.expression})"
 
@@ -721,6 +706,7 @@ class VariableIndex(IndexBase):
 
 class Indexed(Scalar, NonTerminal):
     def __new__(cls, aggregate, multiindex):
+        assert not isinstance(aggregate, Index)
         # Accept numpy or any integer, but cast to int.
         multiindex = MultiIndex(
             as_gem_uint(i) if isinstance(i, Integral) else i
@@ -745,6 +731,21 @@ class Indexed(Scalar, NonTerminal):
         # Simplify Indexed(ComponentTensor(Indexed(C, kk), jj), ii) -> Indexed(C, ll)
         # This pattern corresponds to an index replacement rule jj -> ii applied to
         # the innermost multiindex kk to produce ll.
+        #
+        # For example, consider
+        #
+        #   {A[i1, i2] | i2}[i3]  ->  A[i1, i3]
+        #
+        # ii = i3
+        # jj = i2
+        # kk = i1, i2
+        #
+        # jj -> ii = {i2 -> i3}
+        # (applied to kk)
+        # i1, i2 -> i1, i3
+        #
+        # This is only allowed when the innermost indices (jj, kk) are Index
+        # objects, not something variable.
         if (
             isinstance(aggregate, ComponentTensor)
             and isinstance(aggregate.expression, Indexed)
@@ -754,7 +755,7 @@ class Indexed(Scalar, NonTerminal):
             C, kk = B.children
             ff = C.free_indices
             if (
-                not any(isinstance(i, VariableIndex) for i in chain(ii, jj, kk))
+                not any(isinstance(i, VariableIndex) for i in chain(jj, kk))
                 and not any((j in ff) for j in jj)
             ):
                 # Only replace indices that are not present in C
@@ -1164,12 +1165,12 @@ class Delta(Scalar, NonIndexTerminal):
         assert not i.shape
         assert not j.shape
 
-        # \delta_{i,i} = 1
-        if i == j:
-            return one
-        elif isinstance(i, Constant) and isinstance(j, Constant):
-            # Fixed indices
-            return Zero()
+        # Fixed indices
+        if isinstance(i, Constant) and isinstance(j, Constant):
+            if i.value == j.value:
+                return one
+            else:
+                return Zero()
 
         self = super(Delta, cls).__new__(cls)
         self.i = i
