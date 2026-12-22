@@ -56,319 +56,48 @@
 <span class="c1"># Modified by David A. Ham (david.ham@imperial.ac.uk), 2019</span>
 <span class="c1"># Modified by Thomas Bendall (thomas.bendall@metoffice.gov.uk) 2021</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">sympy</span><span class="w"> </span><span class="kn">import</span> <span class="n">symbols</span><span class="p">,</span> <span class="n">legendre</span><span class="p">,</span> <span class="n">Array</span><span class="p">,</span> <span class="n">diff</span><span class="p">,</span> <span class="n">binomial</span><span class="p">,</span> <span class="n">lambdify</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.dual_set</span><span class="w"> </span><span class="kn">import</span> <span class="n">DualSet</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.finite_element</span><span class="w"> </span><span class="kn">import</span> <span class="n">FiniteElement</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.polynomial_set</span><span class="w"> </span><span class="kn">import</span> <span class="n">mis</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.reference_element</span><span class="w"> </span><span class="kn">import</span> <span class="n">flatten_reference_cube</span>
-
-<span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="n">symbols</span><span class="p">(</span><span class="s1">'x y'</span><span class="p">)</span>
-<span class="n">variables</span> <span class="o">=</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
-<span class="n">leg</span> <span class="o">=</span> <span class="n">legendre</span>
-
-
-<div class="viewcode-block" id="triangular_number">
-<a class="viewcode-back" href="../../FIAT.html#FIAT.brezzi_douglas_marini_cube.triangular_number">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">triangular_number</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
-    <span class="k">return</span> <span class="p">((</span><span class="n">n</span><span class="o">+</span><span class="mi">1</span><span class="p">)</span><span class="o">*</span><span class="n">n</span><span class="p">)</span><span class="o">//</span><span class="mi">2</span></div>
-
+<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.finite_element</span><span class="w"> </span><span class="kn">import</span> <span class="n">CiarletElement</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.polynomial_set</span><span class="w"> </span><span class="kn">import</span> <span class="n">HypercubePolynomialSet</span><span class="p">,</span> <span class="n">grad</span><span class="p">,</span> <span class="n">koszul</span><span class="p">,</span> <span class="n">perp</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.reference_element</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cell</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.serendipity</span><span class="w"> </span><span class="kn">import</span> <span class="n">SerendipityDualSet</span><span class="p">,</span> <span class="n">SerendipityPolynomialSet</span>
 
 
 <div class="viewcode-block" id="BrezziDouglasMariniCube">
 <a class="viewcode-back" href="../../FIAT.html#FIAT.brezzi_douglas_marini_cube.BrezziDouglasMariniCube">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">BrezziDouglasMariniCube</span><span class="p">(</span><span class="n">FiniteElement</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    The Brezzi-Douglas-Marini element on quadrilateral cells.</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">BrezziDouglasMariniCube</span><span class="p">(</span><span class="n">CiarletElement</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Rectangular BDM elements (Arnold and Awanou, *Finite element differential forms on cubical meshes*, (21))."""</span>
 
-<span class="sd">    :arg ref_el: The reference element.</span>
-<span class="sd">    :arg k: The degree.</span>
-<span class="sd">    :arg mapping: A string giving the Piola mapping.</span>
-<span class="sd">                  Either 'contravariant Piola' or 'covariant Piola'.</span>
-<span class="sd">    """</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">,</span> <span class="n">mapping</span><span class="p">):</span>
-
-        <span class="c1"># Check that ref_el and degree are appropriate</span>
-        <span class="k">if</span> <span class="n">degree</span> <span class="o">&lt;</span> <span class="mi">1</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">Exception</span><span class="p">(</span><span class="s2">"BDMc_k elements only valid for k &gt;= 1"</span><span class="p">)</span>
-
-        <span class="n">flat_el</span> <span class="o">=</span> <span class="n">flatten_reference_cube</span><span class="p">(</span><span class="n">ref_el</span><span class="p">)</span>
-        <span class="n">dim</span> <span class="o">=</span> <span class="n">flat_el</span><span class="o">.</span><span class="n">get_spatial_dimension</span><span class="p">()</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">fdim</span> <span class="o">=</span> <span class="n">dim</span>
-        <span class="k">if</span> <span class="n">dim</span> <span class="o">!=</span> <span class="mi">2</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">Exception</span><span class="p">(</span><span class="s2">"BDMc_k elements only valid for dimension 2"</span><span class="p">)</span>
-
-        <span class="c1"># Collect the IDs of the reference element entities</span>
-        <span class="n">flat_topology</span> <span class="o">=</span> <span class="n">flat_el</span><span class="o">.</span><span class="n">get_topology</span><span class="p">()</span>
-
-        <span class="n">entity_ids</span> <span class="o">=</span> <span class="p">{}</span>
-        <span class="n">counter</span> <span class="o">=</span> <span class="mi">0</span>
-
-        <span class="k">for</span> <span class="n">top_dim</span><span class="p">,</span> <span class="n">entities</span> <span class="ow">in</span> <span class="n">flat_topology</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-            <span class="n">entity_ids</span><span class="p">[</span><span class="n">top_dim</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
-            <span class="k">for</span> <span class="n">entity</span> <span class="ow">in</span> <span class="n">entities</span><span class="p">:</span>
-                <span class="n">entity_ids</span><span class="p">[</span><span class="n">top_dim</span><span class="p">][</span><span class="n">entity</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-
-        <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">flat_topology</span><span class="p">[</span><span class="mi">1</span><span class="p">]):</span>
-            <span class="n">entity_ids</span><span class="p">[</span><span class="mi">1</span><span class="p">][</span><span class="n">j</span><span class="p">]</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">counter</span><span class="p">,</span> <span class="n">counter</span> <span class="o">+</span> <span class="n">degree</span> <span class="o">+</span> <span class="mi">1</span><span class="p">))</span>
-            <span class="n">counter</span> <span class="o">+=</span> <span class="n">degree</span> <span class="o">+</span> <span class="mi">1</span>
-
-        <span class="n">entity_ids</span><span class="p">[</span><span class="mi">2</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">counter</span><span class="p">,</span> <span class="n">counter</span> <span class="o">+</span> <span class="mi">2</span><span class="o">*</span><span class="n">triangular_number</span><span class="p">(</span><span class="n">degree</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)))</span>
-        <span class="n">counter</span> <span class="o">+=</span> <span class="mi">2</span><span class="o">*</span><span class="n">triangular_number</span><span class="p">(</span><span class="n">degree</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
-
-        <span class="n">nodes</span> <span class="o">=</span> <span class="p">[</span><span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="n">counter</span>
-        <span class="n">dual</span> <span class="o">=</span> <span class="n">DualSet</span><span class="p">(</span><span class="n">nodes</span><span class="p">,</span> <span class="n">ref_el</span><span class="p">,</span> <span class="n">entity_ids</span><span class="p">)</span>
-        <span class="c1"># Set up FiniteElement</span>
-        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">ref_el</span><span class="o">=</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">dual</span><span class="o">=</span><span class="n">dual</span><span class="p">,</span>
-                         <span class="n">order</span><span class="o">=</span><span class="n">degree</span><span class="p">,</span> <span class="n">formdegree</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-                         <span class="n">mapping</span><span class="o">=</span><span class="n">mapping</span><span class="p">)</span>
-
-<div class="viewcode-block" id="BrezziDouglasMariniCube.value_shape">
-<a class="viewcode-back" href="../../FIAT.html#FIAT.brezzi_douglas_marini_cube.BrezziDouglasMariniCube.value_shape">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">value_shape</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">return</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">fdim</span><span class="p">,)</span></div>
-
-
-<div class="viewcode-block" id="BrezziDouglasMariniCube.degree">
-<a class="viewcode-back" href="../../FIAT.html#FIAT.brezzi_douglas_marini_cube.BrezziDouglasMariniCube.degree">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">degree</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_order</span><span class="p">()</span> <span class="o">+</span> <span class="mi">1</span></div>
-
-
-<div class="viewcode-block" id="BrezziDouglasMariniCube.dual_basis">
-<a class="viewcode-back" href="../../FIAT.html#FIAT.brezzi_douglas_marini_cube.BrezziDouglasMariniCube.dual_basis">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">dual_basis</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"dual_basis is not implemented for </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span></div>
-
-
-<div class="viewcode-block" id="BrezziDouglasMariniCube.tabulate">
-<a class="viewcode-back" href="../../FIAT.html#FIAT.brezzi_douglas_marini_cube.BrezziDouglasMariniCube.tabulate">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">tabulate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order</span><span class="p">,</span> <span class="n">points</span><span class="p">,</span> <span class="n">entity</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Return tabulated values of derivatives up to a given order of</span>
-<span class="sd">        basis functions at given points.</span>
-
-<span class="sd">        :arg order: The maximum order of derivative.</span>
-<span class="sd">        :arg points: An iterable of points.</span>
-<span class="sd">        :arg entity: Optional (dimension, entity number) pair</span>
-<span class="sd">                     indicating which topological entity of the</span>
-<span class="sd">                     reference element to tabulate on.  If ``None``,</span>
-<span class="sd">                     tabulated values are computed by geometrically</span>
-<span class="sd">                     approximating which facet the points are on.</span>
-<span class="sd">        """</span>
-        <span class="k">if</span> <span class="n">entity</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="n">entity</span> <span class="o">=</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">ref_el</span><span class="o">.</span><span class="n">get_dimension</span><span class="p">(),</span> <span class="mi">0</span><span class="p">)</span>
-
-        <span class="n">entity_dim</span><span class="p">,</span> <span class="n">entity_id</span> <span class="o">=</span> <span class="n">entity</span>
-        <span class="n">transform</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ref_el</span><span class="o">.</span><span class="n">get_entity_transform</span><span class="p">(</span><span class="n">entity_dim</span><span class="p">,</span> <span class="n">entity_id</span><span class="p">)</span>
-        <span class="n">points</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="n">transform</span><span class="p">,</span> <span class="n">points</span><span class="p">)))</span>
-        <span class="n">npoints</span><span class="p">,</span> <span class="n">pointdim</span> <span class="o">=</span> <span class="n">points</span><span class="o">.</span><span class="n">shape</span>
-
-        <span class="c1"># Turn analytic basis functions into python functions via lambdify</span>
-        <span class="n">basis_callable</span> <span class="o">=</span> <span class="p">{(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">):</span> <span class="n">numpy_lambdify</span><span class="p">(</span><span class="n">variables</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">basis</span><span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)],</span>
-                                                 <span class="n">modules</span><span class="o">=</span><span class="s2">"numpy"</span><span class="p">)}</span>
-
-        <span class="c1"># Dictionary of values of functions</span>
-        <span class="n">phivals</span> <span class="o">=</span> <span class="p">{}</span>
-        <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">order</span><span class="o">+</span><span class="mi">1</span><span class="p">):</span>
-            <span class="n">alphas</span> <span class="o">=</span> <span class="n">mis</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">o</span><span class="p">)</span>
-            <span class="c1"># Collect basis and derivatives of basis</span>
-            <span class="k">for</span> <span class="n">alpha</span> <span class="ow">in</span> <span class="n">alphas</span><span class="p">:</span>
-                <span class="k">try</span><span class="p">:</span>
-                    <span class="nb">callable</span> <span class="o">=</span> <span class="n">basis_callable</span><span class="p">[</span><span class="n">alpha</span><span class="p">]</span>
-                <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
-                    <span class="n">diff_basis</span> <span class="o">=</span> <span class="n">diff</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">basis</span><span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)],</span> <span class="o">*</span><span class="nb">zip</span><span class="p">(</span><span class="n">variables</span><span class="p">,</span> <span class="n">alpha</span><span class="p">))</span>
-                    <span class="nb">callable</span> <span class="o">=</span> <span class="n">numpy_lambdify</span><span class="p">(</span><span class="n">variables</span><span class="p">,</span> <span class="n">diff_basis</span><span class="p">,</span> <span class="n">modules</span><span class="o">=</span><span class="s2">"numpy"</span><span class="p">)</span>
-                    <span class="bp">self</span><span class="o">.</span><span class="n">basis</span><span class="p">[</span><span class="n">alpha</span><span class="p">]</span> <span class="o">=</span> <span class="n">diff_basis</span>
-
-                <span class="c1"># tabulate by passing points through all lambdified functions</span>
-                <span class="c1"># resulting array has shape (len(self.basis), spatial_dim, npoints)</span>
-                <span class="n">T</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[[</span><span class="n">func_component</span><span class="p">(</span><span class="n">point</span><span class="p">)</span> <span class="k">for</span> <span class="n">point</span> <span class="ow">in</span> <span class="n">points</span><span class="p">]</span>
-                               <span class="k">for</span> <span class="n">func_component</span> <span class="ow">in</span> <span class="n">func</span><span class="p">]</span> <span class="k">for</span> <span class="n">func</span> <span class="ow">in</span> <span class="nb">callable</span><span class="p">])</span>
-
-                <span class="n">phivals</span><span class="p">[</span><span class="n">alpha</span><span class="p">]</span> <span class="o">=</span> <span class="n">T</span>
-
-        <span class="k">return</span> <span class="n">phivals</span></div>
-</div>
-
-
-
-<div class="viewcode-block" id="bdmce_edge_basis">
-<a class="viewcode-back" href="../../FIAT.html#FIAT.brezzi_douglas_marini_cube.bdmce_edge_basis">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">bdmce_edge_basis</span><span class="p">(</span><span class="n">deg</span><span class="p">,</span> <span class="n">dx</span><span class="p">,</span> <span class="n">dy</span><span class="p">,</span> <span class="n">x_mid</span><span class="p">,</span> <span class="n">y_mid</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Returns the basis functions associated with DoFs on the</span>
-<span class="sd">    edges of elements for the HCurl Brezz-Douglas-Marini element on</span>
-<span class="sd">    quadrilateral cells.</span>
-
-<span class="sd">    These were introduced by Brezzi, Douglas, Marini (1985)</span>
-<span class="sd">    "Two families of mixed finite elements for Second Order Elliptic Problems"</span>
-
-<span class="sd">    Following, e.g. Brezzi, Douglas, Fortin, Marini (1987)</span>
-<span class="sd">    "Efficient rectangular mixed finite elements in two and three space variables"</span>
-<span class="sd">    For rectangle K and degree j:</span>
-<span class="sd">    BDM_j(K) = [P_j(K)^2 + Span(curl(xy^{j+1}, x^{j+1}y))] x P_{j-1}(K)</span>
-
-<span class="sd">    The resulting basis functions all have a curl whose polynomials are</span>
-<span class="sd">    of degree (j - 1).</span>
-
-<span class="sd">    :arg deg: The element degree.</span>
-<span class="sd">    :arg dx: A tuple of sympy expressions, expanding the interval in the</span>
-<span class="sd">             x direction. Probably (1-x, x).</span>
-<span class="sd">    :arg dy: A tuple of sympy expressions, expanding the interval in the</span>
-<span class="sd">             y direction. Probably (1-y, y).</span>
-<span class="sd">    :arg x_mid: A sympy expression, probably 2*x-1.</span>
-<span class="sd">    :arg y_mid: A sympy expression, probably 2*y-1.</span>
-<span class="sd">    """</span>
-
-    <span class="c1"># For some functions, we need to multiply by a coefficient to ensure that</span>
-    <span class="c1"># the result curl is of the correct degree. The coefficient of the</span>
-    <span class="c1"># highest-order term of leg(deg, 2x-1), is binomial(2*deg, deg)</span>
-    <span class="n">coeff</span> <span class="o">=</span> <span class="n">binomial</span><span class="p">(</span><span class="mi">2</span><span class="o">*</span><span class="n">deg</span><span class="p">,</span> <span class="n">deg</span><span class="p">)</span> <span class="o">/</span> <span class="p">((</span><span class="n">deg</span><span class="o">+</span><span class="mi">1</span><span class="p">)</span><span class="o">*</span><span class="n">binomial</span><span class="p">(</span><span class="mi">2</span><span class="o">*</span><span class="n">deg</span><span class="o">-</span><span class="mi">2</span><span class="p">,</span> <span class="n">deg</span><span class="o">-</span><span class="mi">1</span><span class="p">))</span>
-
-    <span class="n">basis</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">([(</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="n">leg</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">y_mid</span><span class="p">)</span><span class="o">*</span><span class="n">dx</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">deg</span><span class="p">)]</span> <span class="o">+</span>
-                  <span class="p">[(</span><span class="n">coeff</span><span class="o">*-</span><span class="n">leg</span><span class="p">(</span><span class="n">deg</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">y_mid</span><span class="p">)</span><span class="o">*</span><span class="n">dy</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">*</span><span class="n">dy</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="o">-</span><span class="n">leg</span><span class="p">(</span><span class="n">deg</span><span class="p">,</span> <span class="n">y_mid</span><span class="p">)</span><span class="o">*</span><span class="n">dx</span><span class="p">[</span><span class="mi">0</span><span class="p">])]</span> <span class="o">+</span>
-                  <span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="n">leg</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">y_mid</span><span class="p">)</span><span class="o">*</span><span class="n">dx</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">deg</span><span class="p">)]</span> <span class="o">+</span>
-                  <span class="p">[(</span><span class="n">coeff</span><span class="o">*</span><span class="n">leg</span><span class="p">(</span><span class="n">deg</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">y_mid</span><span class="p">)</span><span class="o">*</span><span class="n">dy</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">*</span><span class="n">dy</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="o">-</span><span class="n">leg</span><span class="p">(</span><span class="n">deg</span><span class="p">,</span> <span class="n">y_mid</span><span class="p">)</span><span class="o">*</span><span class="n">dx</span><span class="p">[</span><span class="mi">1</span><span class="p">])]</span> <span class="o">+</span>
-                  <span class="p">[(</span><span class="o">-</span><span class="n">leg</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">x_mid</span><span class="p">)</span><span class="o">*</span><span class="n">dy</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">deg</span><span class="p">)]</span> <span class="o">+</span>
-                  <span class="p">[(</span><span class="o">-</span><span class="n">leg</span><span class="p">(</span><span class="n">deg</span><span class="p">,</span> <span class="n">x_mid</span><span class="p">)</span><span class="o">*</span><span class="n">dy</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">coeff</span><span class="o">*-</span><span class="n">leg</span><span class="p">(</span><span class="n">deg</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">x_mid</span><span class="p">)</span><span class="o">*</span><span class="n">dx</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">*</span><span class="n">dx</span><span class="p">[</span><span class="mi">1</span><span class="p">])]</span> <span class="o">+</span>
-                  <span class="p">[(</span><span class="o">-</span><span class="n">leg</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">x_mid</span><span class="p">)</span><span class="o">*</span><span class="n">dy</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">deg</span><span class="p">)]</span> <span class="o">+</span>
-                  <span class="p">[(</span><span class="o">-</span><span class="n">leg</span><span class="p">(</span><span class="n">deg</span><span class="p">,</span> <span class="n">x_mid</span><span class="p">)</span><span class="o">*</span><span class="n">dy</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">coeff</span><span class="o">*</span><span class="n">leg</span><span class="p">(</span><span class="n">deg</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">x_mid</span><span class="p">)</span><span class="o">*</span><span class="n">dx</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">*</span><span class="n">dx</span><span class="p">[</span><span class="mi">1</span><span class="p">])])</span>
-
-    <span class="k">return</span> <span class="n">basis</span></div>
-
-
-
-<div class="viewcode-block" id="bdmce_face_basis">
-<a class="viewcode-back" href="../../FIAT.html#FIAT.brezzi_douglas_marini_cube.bdmce_face_basis">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">bdmce_face_basis</span><span class="p">(</span><span class="n">deg</span><span class="p">,</span> <span class="n">dx</span><span class="p">,</span> <span class="n">dy</span><span class="p">,</span> <span class="n">x_mid</span><span class="p">,</span> <span class="n">y_mid</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Returns the basis functions associated with DoFs on the</span>
-<span class="sd">    faces of elements for the HCurl Brezz-Douglas-Marini element on</span>
-<span class="sd">    quadrilateral cells.</span>
-
-<span class="sd">    These were introduced by Brezzi, Douglas, Marini (1985)</span>
-<span class="sd">    "Two families of mixed finite elements for Second Order Elliptic Problems"</span>
-
-<span class="sd">    Following, e.g. Brezzi, Douglas, Fortin, Marini (1987)</span>
-<span class="sd">    "Efficient rectangular mixed finite elements in two and three space variables"</span>
-<span class="sd">    For rectangle K and degree j:</span>
-<span class="sd">    BDM_j(K) = [P_j(K)^2 + Span(curl(xy^{j+1}, x^{j+1}y))] x P_{j-1}(K)</span>
-
-<span class="sd">    The resulting basis functions all have a curl whose polynomials are</span>
-<span class="sd">    of degree (j - 1).</span>
-
-<span class="sd">    :arg deg: The element degree.</span>
-<span class="sd">    :arg dx: A tuple of sympy expressions, expanding the interval in the</span>
-<span class="sd">             x direction. Probably (1-x, x).</span>
-<span class="sd">    :arg dy: A tuple of sympy expressions, expanding the interval in the</span>
-<span class="sd">             y direction. Probably (1-y, y).</span>
-<span class="sd">    :arg x_mid: A sympy expression, probably 2*x-1.</span>
-<span class="sd">    :arg y_mid: A sympy expression, probably 2*y-1.</span>
-<span class="sd">    """</span>
-
-    <span class="n">basis</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">deg</span><span class="o">+</span><span class="mi">1</span><span class="p">):</span>
-        <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">k</span><span class="o">-</span><span class="mi">1</span><span class="p">):</span>
-            <span class="n">basis</span> <span class="o">+=</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="n">leg</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">x_mid</span><span class="p">)</span><span class="o">*</span><span class="n">leg</span><span class="p">(</span><span class="n">k</span><span class="o">-</span><span class="mi">2</span><span class="o">-</span><span class="n">j</span><span class="p">,</span> <span class="n">y_mid</span><span class="p">)</span><span class="o">*</span><span class="n">dx</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">*</span><span class="n">dx</span><span class="p">[</span><span class="mi">1</span><span class="p">])]</span>
-            <span class="n">basis</span> <span class="o">+=</span> <span class="p">[(</span><span class="n">leg</span><span class="p">(</span><span class="n">k</span><span class="o">-</span><span class="mi">2</span><span class="o">-</span><span class="n">j</span><span class="p">,</span> <span class="n">x_mid</span><span class="p">)</span><span class="o">*</span><span class="n">leg</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">y_mid</span><span class="p">)</span><span class="o">*</span><span class="n">dy</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">*</span><span class="n">dy</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="mi">0</span><span class="p">)]</span>
-
-    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">basis</span><span class="p">)</span></div>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ref_el</span><span class="p">:</span> <span class="n">Cell</span><span class="p">,</span> <span class="n">degree</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">mapping</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">degree</span> <span class="o">&lt;</span> <span class="mi">1</span> <span class="ow">or</span> <span class="n">ref_el</span><span class="o">.</span><span class="n">get_spatial_dimension</span><span class="p">()</span> <span class="o">!=</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"BDMC elements require a quadrilateral and degree &gt;= 1"</span><span class="p">)</span>
+        <span class="n">S</span> <span class="o">=</span> <span class="n">SerendipityPolynomialSet</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="n">P</span> <span class="o">=</span> <span class="n">HypercubePolynomialSet</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="n">poly_set</span> <span class="o">=</span> <span class="n">grad</span><span class="p">(</span><span class="n">S</span><span class="p">)</span> <span class="o">+</span> <span class="n">koszul</span><span class="p">(</span><span class="n">P</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">mapping</span> <span class="o">==</span> <span class="s2">"contravariant piola"</span><span class="p">:</span>
+            <span class="n">poly_set</span> <span class="o">=</span> <span class="n">perp</span><span class="p">(</span><span class="n">poly_set</span><span class="p">)</span>
+        <span class="n">dual</span> <span class="o">=</span> <span class="n">SerendipityDualSet</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">,</span> <span class="n">mapping</span><span class="p">,</span> <span class="n">trimmed</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">poly_set</span><span class="p">,</span> <span class="n">dual</span><span class="p">,</span> <span class="n">degree</span><span class="p">,</span> <span class="n">formdegree</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">mapping</span><span class="o">=</span><span class="n">mapping</span><span class="p">,</span>
+                         <span class="n">ref_complex</span><span class="o">=</span><span class="n">ref_el</span><span class="p">)</span></div>
 
 
 
 <div class="viewcode-block" id="BrezziDouglasMariniCubeEdge">
 <a class="viewcode-back" href="../../FIAT.html#FIAT.brezzi_douglas_marini_cube.BrezziDouglasMariniCubeEdge">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">BrezziDouglasMariniCubeEdge</span><span class="p">(</span><span class="n">BrezziDouglasMariniCube</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    The Brezzi-Douglas-Marini HCurl element on quadrilateral cells.</span>
+<span class="w">    </span><span class="sd">"""H(curl) proxy for rectangular BDM (Arnold and Awanou, (21))."""</span>
 
-<span class="sd">    :arg ref_el: The reference element.</span>
-<span class="sd">    :arg k: The degree.</span>
-<span class="sd">    """</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">):</span>
-
-        <span class="n">bdmce_list</span> <span class="o">=</span> <span class="n">construct_bdmce_basis</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">basis</span> <span class="o">=</span> <span class="p">{(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">):</span> <span class="n">Array</span><span class="p">(</span><span class="n">bdmce_list</span><span class="p">)}</span>
-
-        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">ref_el</span><span class="o">=</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="o">=</span><span class="n">degree</span><span class="p">,</span> <span class="n">mapping</span><span class="o">=</span><span class="s2">"covariant piola"</span><span class="p">)</span></div>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ref_el</span><span class="p">:</span> <span class="n">Cell</span><span class="p">,</span> <span class="n">degree</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">,</span> <span class="n">mapping</span><span class="o">=</span><span class="s2">"covariant piola"</span><span class="p">)</span></div>
 
 
 
 <div class="viewcode-block" id="BrezziDouglasMariniCubeFace">
 <a class="viewcode-back" href="../../FIAT.html#FIAT.brezzi_douglas_marini_cube.BrezziDouglasMariniCubeFace">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">BrezziDouglasMariniCubeFace</span><span class="p">(</span><span class="n">BrezziDouglasMariniCube</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    The Brezzi-Douglas-Marini HDiv element on quadrilateral cells.</span>
+<span class="w">    </span><span class="sd">"""H(div) proxy for rectangular BDM (Arnold and Awanou, (21))."""</span>
 
-<span class="sd">    :arg ref_el: The reference element.</span>
-<span class="sd">    :arg k: The degree.</span>
-<span class="sd">    """</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">):</span>
-
-        <span class="n">bdmce_list</span> <span class="o">=</span> <span class="n">construct_bdmce_basis</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">)</span>
-
-        <span class="c1"># BDMCF functions are rotations of BDMCE functions</span>
-        <span class="n">bdmcf_list</span> <span class="o">=</span> <span class="p">[[</span><span class="o">-</span><span class="n">a</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]]</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">bdmce_list</span><span class="p">]</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">basis</span> <span class="o">=</span> <span class="p">{(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">):</span> <span class="n">Array</span><span class="p">(</span><span class="n">bdmcf_list</span><span class="p">)}</span>
-
-        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">ref_el</span><span class="o">=</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="o">=</span><span class="n">degree</span><span class="p">,</span> <span class="n">mapping</span><span class="o">=</span><span class="s2">"contravariant piola"</span><span class="p">)</span></div>
-
-
-
-<div class="viewcode-block" id="construct_bdmce_basis">
-<a class="viewcode-back" href="../../FIAT.html#FIAT.brezzi_douglas_marini_cube.construct_bdmce_basis">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">construct_bdmce_basis</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Return the basis functions for a particular BDMCE space as a list.</span>
-
-<span class="sd">    :arg ref_el: The reference element.</span>
-<span class="sd">    :arg k: The degree.</span>
-<span class="sd">    """</span>
-
-    <span class="c1"># Extract the vertices from the reference element</span>
-    <span class="n">flat_el</span> <span class="o">=</span> <span class="n">flatten_reference_cube</span><span class="p">(</span><span class="n">ref_el</span><span class="p">)</span>
-    <span class="n">verts</span> <span class="o">=</span> <span class="n">flat_el</span><span class="o">.</span><span class="n">get_vertices</span><span class="p">()</span>
-
-    <span class="c1"># dx on reference quad is (1-x, x)</span>
-    <span class="n">dx</span> <span class="o">=</span> <span class="p">((</span><span class="n">verts</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">x</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">verts</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">verts</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]),</span>
-          <span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="n">verts</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">])</span> <span class="o">/</span> <span class="p">(</span><span class="n">verts</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">verts</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]))</span>
-    <span class="c1"># dy on reference quad is (1-y, y)</span>
-    <span class="n">dy</span> <span class="o">=</span> <span class="p">((</span><span class="n">verts</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">y</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">verts</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">verts</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">]),</span>
-          <span class="p">(</span><span class="n">y</span> <span class="o">-</span> <span class="n">verts</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">])</span> <span class="o">/</span> <span class="p">(</span><span class="n">verts</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">verts</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">]))</span>
-
-    <span class="c1"># x_mid and y_mid are (2x-1) and (2y-1)</span>
-    <span class="n">x_mid</span> <span class="o">=</span> <span class="mi">2</span><span class="o">*</span><span class="n">x</span><span class="o">-</span><span class="p">(</span><span class="n">verts</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">verts</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">])</span>
-    <span class="n">y_mid</span> <span class="o">=</span> <span class="mi">2</span><span class="o">*</span><span class="n">y</span><span class="o">-</span><span class="p">(</span><span class="n">verts</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">verts</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">])</span>
-
-    <span class="c1"># Compute basis functions for BDMcE</span>
-    <span class="n">edge_basis</span> <span class="o">=</span> <span class="n">bdmce_edge_basis</span><span class="p">(</span><span class="n">degree</span><span class="p">,</span> <span class="n">dx</span><span class="p">,</span> <span class="n">dy</span><span class="p">,</span> <span class="n">x_mid</span><span class="p">,</span> <span class="n">y_mid</span><span class="p">)</span>
-    <span class="n">face_basis</span> <span class="o">=</span> <span class="n">bdmce_face_basis</span><span class="p">(</span><span class="n">degree</span><span class="p">,</span> <span class="n">dx</span><span class="p">,</span> <span class="n">dy</span><span class="p">,</span> <span class="n">x_mid</span><span class="p">,</span> <span class="n">y_mid</span><span class="p">)</span> <span class="k">if</span> <span class="n">degree</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">else</span> <span class="p">()</span>
-
-    <span class="k">return</span> <span class="n">edge_basis</span> <span class="o">+</span> <span class="n">face_basis</span></div>
-
-
-
-<div class="viewcode-block" id="numpy_lambdify">
-<a class="viewcode-back" href="../../FIAT.html#FIAT.brezzi_douglas_marini_cube.numpy_lambdify">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">numpy_lambdify</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">F</span><span class="p">,</span> <span class="n">modules</span><span class="o">=</span><span class="s2">"numpy"</span><span class="p">,</span> <span class="n">dummify</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">'''Unfortunately, SymPy's own lambdify() doesn't work well with</span>
-<span class="sd">    NumPy in that simple functions like</span>
-<span class="sd">        lambda x: 1.0,</span>
-<span class="sd">    when evaluated with NumPy arrays, return just "1.0" instead of</span>
-<span class="sd">    an array of 1s with the same shape as x. This function does that.</span>
-<span class="sd">    '''</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">lambda_x</span> <span class="o">=</span> <span class="p">[</span><span class="n">numpy_lambdify</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">modules</span><span class="o">=</span><span class="n">modules</span><span class="p">,</span> <span class="n">dummify</span><span class="o">=</span><span class="n">dummify</span><span class="p">)</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">F</span><span class="p">]</span>
-    <span class="k">except</span> <span class="ne">TypeError</span><span class="p">:</span>  <span class="c1"># 'function' object is not iterable</span>
-        <span class="c1"># SymPy's lambdify also works on functions that return arrays.</span>
-        <span class="c1"># However, use it componentwise here so we can add 0*x to each</span>
-        <span class="c1"># component individually. This is necessary to maintain shapes</span>
-        <span class="c1"># if evaluated with NumPy arrays.</span>
-        <span class="n">lmbd_tmp</span> <span class="o">=</span> <span class="n">lambdify</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">F</span><span class="p">,</span> <span class="n">modules</span><span class="o">=</span><span class="n">modules</span><span class="p">,</span> <span class="n">dummify</span><span class="o">=</span><span class="n">dummify</span><span class="p">)</span>
-        <span class="n">lambda_x</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">u</span><span class="p">:</span> <span class="n">lmbd_tmp</span><span class="p">(</span><span class="o">*</span><span class="p">[</span><span class="n">v</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">u</span><span class="p">])</span> <span class="o">+</span> <span class="mi">0</span> <span class="o">*</span> <span class="n">u</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-
-    <span class="k">return</span> <span class="n">lambda_x</span></div>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ref_el</span><span class="p">:</span> <span class="n">Cell</span><span class="p">,</span> <span class="n">degree</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">,</span> <span class="n">mapping</span><span class="o">=</span><span class="s2">"contravariant piola"</span><span class="p">)</span></div>
 
 </pre></div>
 

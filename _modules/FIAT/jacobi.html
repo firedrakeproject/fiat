@@ -150,6 +150,131 @@
         <span class="n">results</span><span class="p">[</span><span class="n">j</span><span class="p">,</span> <span class="p">:]</span> <span class="o">*=</span> <span class="n">z</span>
     <span class="k">return</span> <span class="n">results</span></div>
 
+
+
+<div class="viewcode-block" id="alpha_raising_matrix">
+<a class="viewcode-back" href="../../FIAT.html#FIAT.jacobi.alpha_raising_matrix">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">alpha_raising_matrix</span><span class="p">(</span><span class="n">alpha</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">size</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">numpy</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the Jacobi alpha-raising matrix on [0, 1].</span>
+
+<span class="sd">    For a polynomial with coefficients c in the orthonormal Jacobi basis</span>
+<span class="sd">    with parameters (alpha, 0), R @ c gives its coefficients in the</span>
+<span class="sd">    orthonormal basis with parameters (alpha + 1, 0).</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    alpha : int</span>
+<span class="sd">        Exponent of the weight (1-y)**alpha.</span>
+<span class="sd">    size : int</span>
+<span class="sd">        Number of orthonormal Jacobi modes.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    numpy.ndarray</span>
+<span class="sd">        Upper bidiagonal matrix R of shape (size, size).</span>
+<span class="sd">    """</span>
+    <span class="n">q</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">size</span><span class="p">)</span>
+    <span class="n">h</span> <span class="o">=</span> <span class="mi">2</span><span class="o">*</span><span class="n">q</span> <span class="o">+</span> <span class="n">alpha</span> <span class="o">+</span> <span class="mi">1</span>
+    <span class="n">diagonal</span> <span class="o">=</span> <span class="p">(</span><span class="n">q</span><span class="o">+</span><span class="n">alpha</span><span class="o">+</span><span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="n">numpy</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">h</span><span class="o">*</span><span class="p">(</span><span class="n">h</span><span class="o">+</span><span class="mi">1</span><span class="p">))</span>
+    <span class="n">superdiagonal</span> <span class="o">=</span> <span class="o">-</span><span class="n">q</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span> <span class="o">/</span> <span class="n">numpy</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span><span class="o">*</span><span class="p">(</span><span class="n">h</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span><span class="o">-</span><span class="mi">1</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">numpy</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">diagonal</span><span class="p">)</span> <span class="o">+</span> <span class="n">numpy</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">superdiagonal</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="alpha_lowering_matrix">
+<a class="viewcode-back" href="../../FIAT.html#FIAT.jacobi.alpha_lowering_matrix">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">alpha_lowering_matrix</span><span class="p">(</span><span class="n">alpha</span><span class="p">,</span> <span class="n">size</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Return the Jacobi alpha-lowering matrix on [0, 1].</span>
+
+<span class="sd">    For a polynomial with coefficients c in the orthonormal Jacobi basis</span>
+<span class="sd">    with parameters (alpha + 1, 0), L @ c gives its coefficients in the</span>
+<span class="sd">    orthonormal basis with parameters (alpha, 0). This is the inverse of</span>
+<span class="sd">    alpha_raising_matrix(alpha, size).</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    alpha : int</span>
+<span class="sd">        Exponent of the weight (1-y)**alpha of the output.</span>
+<span class="sd">    size : int</span>
+<span class="sd">        Number of orthonormal Jacobi modes.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    numpy.ndarray</span>
+<span class="sd">        Upper triangular matrix L of shape (size, size).</span>
+<span class="sd">    """</span>
+    <span class="n">q</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">size</span><span class="p">)</span>
+    <span class="n">h</span> <span class="o">=</span> <span class="mi">2</span><span class="o">*</span><span class="n">q</span> <span class="o">+</span> <span class="n">alpha</span> <span class="o">+</span> <span class="mi">1</span>
+    <span class="c1"># Evaluate the Jacobi polynomials at y=1.</span>
+    <span class="n">at_one</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">cumprod</span><span class="p">(</span><span class="n">numpy</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="p">(</span><span class="n">q</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span> <span class="o">+</span> <span class="n">alpha</span><span class="p">)</span> <span class="o">/</span> <span class="n">q</span><span class="p">[</span><span class="mi">1</span><span class="p">:]))</span>
+    <span class="k">return</span> <span class="n">numpy</span><span class="o">.</span><span class="n">triu</span><span class="p">(</span><span class="n">numpy</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">numpy</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">h</span><span class="p">)</span> <span class="o">*</span> <span class="n">at_one</span><span class="p">,</span> <span class="n">numpy</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">h</span><span class="o">+</span><span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="p">((</span><span class="n">q</span><span class="o">+</span><span class="n">alpha</span><span class="o">+</span><span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">at_one</span><span class="p">)))</span></div>
+
+
+
+<div class="viewcode-block" id="alpha_lowering_isometry">
+<a class="viewcode-back" href="../../FIAT.html#FIAT.jacobi.alpha_lowering_isometry">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">alpha_lowering_isometry</span><span class="p">(</span><span class="n">alpha</span><span class="p">,</span> <span class="n">size</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Return the matrix of f -&gt; (1-y) f from Jacobi weight alpha+2 to alpha on [0, 1].</span>
+
+<span class="sd">    For a polynomial f with coefficients c in the orthonormal Jacobi basis</span>
+<span class="sd">    with parameters (alpha + 2, 0), S @ c gives the coefficients of (1-y) f</span>
+<span class="sd">    in the orthonormal basis with parameters (alpha, 0). Both have the same</span>
+<span class="sd">    norm,</span>
+
+<span class="sd">        int (1-y)**alpha ((1-y) f)**2 dy = int (1-y)**(alpha+2) f**2 dy,</span>
+
+<span class="sd">    so S has orthonormal columns, and products of these matrices do not</span>
+<span class="sd">    amplify rounding errors.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    alpha : int</span>
+<span class="sd">        Exponent of the weight (1-y)**alpha of the output.</span>
+<span class="sd">    size : int</span>
+<span class="sd">        Number of orthonormal Jacobi modes of the input.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    numpy.ndarray</span>
+<span class="sd">        Matrix S of shape (size + 1, size).</span>
+<span class="sd">    """</span>
+    <span class="c1"># The adjoint of raising alpha lowers it and multiplies by (1-y).</span>
+    <span class="k">return</span> <span class="n">alpha_raising_matrix</span><span class="p">(</span><span class="n">alpha</span><span class="p">,</span> <span class="n">size</span><span class="o">+</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">alpha_lowering_matrix</span><span class="p">(</span><span class="n">alpha</span><span class="o">+</span><span class="mi">1</span><span class="p">,</span> <span class="n">size</span><span class="o">+</span><span class="mi">1</span><span class="p">)[:,</span> <span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span></div>
+
+
+
+<div class="viewcode-block" id="derivative_matrix">
+<a class="viewcode-back" href="../../FIAT.html#FIAT.jacobi.derivative_matrix">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">derivative_matrix</span><span class="p">(</span><span class="n">alpha</span><span class="p">,</span> <span class="n">size</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Return the Jacobi derivative matrix on [0, 1].</span>
+
+<span class="sd">    For a polynomial with coefficients c in the orthonormal Jacobi basis</span>
+<span class="sd">    R_q with parameters (alpha, 0), D @ c gives the coefficients of its</span>
+<span class="sd">    derivative in the same basis. Integration by parts of</span>
+<span class="sd">    (1-y)**alpha R_i dR_j/dy for i &lt; j gives</span>
+
+<span class="sd">        D[i, j] = alpha int (1-y)**(alpha-1) R_i R_j dy - R_i(0) R_j(0).</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    alpha : int</span>
+<span class="sd">        Exponent of the weight (1-y)**alpha.</span>
+<span class="sd">    size : int</span>
+<span class="sd">        Number of orthonormal Jacobi modes.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    numpy.ndarray</span>
+<span class="sd">        Strictly upper triangular matrix D of shape (size, size).</span>
+<span class="sd">    """</span>
+    <span class="n">q</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">size</span><span class="p">)</span>
+    <span class="n">scale</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">2</span><span class="o">*</span><span class="n">q</span> <span class="o">+</span> <span class="n">alpha</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="c1"># Evaluate R_q / scale at the endpoints.</span>
+    <span class="n">at_zero</span> <span class="o">=</span> <span class="p">(</span><span class="o">-</span><span class="mf">1.0</span><span class="p">)</span><span class="o">**</span><span class="n">q</span>
+    <span class="n">at_one</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">cumprod</span><span class="p">(</span><span class="n">numpy</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="p">(</span><span class="n">q</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span> <span class="o">+</span> <span class="n">alpha</span><span class="p">)</span> <span class="o">/</span> <span class="n">q</span><span class="p">[</span><span class="mi">1</span><span class="p">:]))</span>
+    <span class="n">D</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">at_one</span><span class="p">,</span> <span class="mi">1</span><span class="o">/</span><span class="n">at_one</span><span class="p">)</span> <span class="o">-</span> <span class="n">numpy</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">at_zero</span><span class="p">,</span> <span class="n">at_zero</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">numpy</span><span class="o">.</span><span class="n">triu</span><span class="p">(</span><span class="n">numpy</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">scale</span><span class="p">,</span> <span class="n">scale</span><span class="p">)</span> <span class="o">*</span> <span class="n">D</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span></div>
+
 </pre></div>
 
             <div class="clearer"></div>

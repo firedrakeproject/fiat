@@ -46,19 +46,19 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">FIAT</span><span class="w"> </span><span class="kn">import</span> <span class="n">finite_element</span><span class="p">,</span> <span class="n">polynomial_set</span><span class="p">,</span> <span class="n">dual_set</span><span class="p">,</span> <span class="n">functional</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.reference_element</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">Point</span><span class="p">,</span>
-                                    <span class="n">DefaultLine</span><span class="p">,</span>
                                     <span class="n">UFCInterval</span><span class="p">,</span>
                                     <span class="n">UFCQuadrilateral</span><span class="p">,</span>
                                     <span class="n">UFCHexahedron</span><span class="p">,</span>
                                     <span class="n">UFCTriangle</span><span class="p">,</span>
                                     <span class="n">UFCTetrahedron</span><span class="p">,</span>
+                                    <span class="n">default_simplex</span><span class="p">,</span>
                                     <span class="n">make_affine_mapping</span><span class="p">,</span>
                                     <span class="n">flatten_reference_cube</span><span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.P0</span><span class="w"> </span><span class="kn">import</span> <span class="n">P0Dual</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="n">hypercube_simplex_map</span> <span class="o">=</span> <span class="p">{</span><span class="n">Point</span><span class="p">():</span> <span class="n">Point</span><span class="p">(),</span>
-                         <span class="n">DefaultLine</span><span class="p">():</span> <span class="n">DefaultLine</span><span class="p">(),</span>
+                         <span class="n">default_simplex</span><span class="p">(</span><span class="mi">1</span><span class="p">):</span> <span class="n">default_simplex</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span>
                          <span class="n">UFCInterval</span><span class="p">():</span> <span class="n">UFCInterval</span><span class="p">(),</span>
                          <span class="n">UFCQuadrilateral</span><span class="p">():</span> <span class="n">UFCTriangle</span><span class="p">(),</span>
                          <span class="n">UFCHexahedron</span><span class="p">():</span> <span class="n">UFCTetrahedron</span><span class="p">()}</span>

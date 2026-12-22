@@ -43,54 +43,23 @@
 <span class="c1">#</span>
 <span class="c1"># SPDX-License-Identifier:    LGPL-3.0-or-later</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">expansions</span><span class="p">,</span> <span class="n">polynomial_set</span><span class="p">,</span> <span class="n">dual_set</span><span class="p">,</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">polynomial_set</span><span class="p">,</span> <span class="n">dual_set</span><span class="p">,</span>
                   <span class="n">finite_element</span><span class="p">,</span> <span class="n">functional</span><span class="p">,</span> <span class="n">macro</span><span class="p">)</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">itertools</span><span class="w"> </span><span class="kn">import</span> <span class="n">chain</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.nedelec</span><span class="w"> </span><span class="kn">import</span> <span class="n">NedelecSpace</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.check_format_variant</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_format_variant</span><span class="p">,</span> <span class="n">parse_quadrature_scheme</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.quadrature_schemes</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_quadrature</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.quadrature</span><span class="w"> </span><span class="kn">import</span> <span class="n">FacetQuadratureRule</span>
 
 
 <div class="viewcode-block" id="RTSpace">
 <a class="viewcode-back" href="../../FIAT.html#FIAT.raviart_thomas.RTSpace">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">RTSpace</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Constructs a basis for the Raviart-Thomas space</span>
-<span class="sd">    (P_{degree-1})^d + P_{degree-1} x"""</span>
+<span class="w">    </span><span class="sd">"""Construct the Raviart–Thomas space on a simplex."""</span>
     <span class="n">sd</span> <span class="o">=</span> <span class="n">ref_el</span><span class="o">.</span><span class="n">get_spatial_dimension</span><span class="p">()</span>
-
-    <span class="n">k</span> <span class="o">=</span> <span class="n">degree</span> <span class="o">-</span> <span class="mi">1</span>
-    <span class="n">vec_Pkp1</span> <span class="o">=</span> <span class="n">polynomial_set</span><span class="o">.</span><span class="n">ONPolynomialSet</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="p">(</span><span class="n">sd</span><span class="p">,))</span>
-
-    <span class="n">dimPkp1</span> <span class="o">=</span> <span class="n">expansions</span><span class="o">.</span><span class="n">polynomial_dimension</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
-    <span class="n">dimPk</span> <span class="o">=</span> <span class="n">expansions</span><span class="o">.</span><span class="n">polynomial_dimension</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
-    <span class="n">dimPkm1</span> <span class="o">=</span> <span class="n">expansions</span><span class="o">.</span><span class="n">polynomial_dimension</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">k</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
-
-    <span class="n">vec_Pk_indices</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">chain</span><span class="p">(</span><span class="o">*</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">i</span> <span class="o">*</span> <span class="n">dimPkp1</span><span class="p">,</span> <span class="n">i</span> <span class="o">*</span> <span class="n">dimPkp1</span> <span class="o">+</span> <span class="n">dimPk</span><span class="p">)</span>
-                                  <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">sd</span><span class="p">))))</span>
-    <span class="n">vec_Pk_from_Pkp1</span> <span class="o">=</span> <span class="n">vec_Pkp1</span><span class="o">.</span><span class="n">take</span><span class="p">(</span><span class="n">vec_Pk_indices</span><span class="p">)</span>
-
-    <span class="n">Pkp1</span> <span class="o">=</span> <span class="n">polynomial_set</span><span class="o">.</span><span class="n">ONPolynomialSet</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
-    <span class="n">PkH</span> <span class="o">=</span> <span class="n">Pkp1</span><span class="o">.</span><span class="n">take</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">dimPkm1</span><span class="p">,</span> <span class="n">dimPk</span><span class="p">)))</span>
-
-    <span class="n">Q</span> <span class="o">=</span> <span class="n">create_quadrature</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">))</span>
-    <span class="n">Qpts</span><span class="p">,</span> <span class="n">Qwts</span> <span class="o">=</span> <span class="n">Q</span><span class="o">.</span><span class="n">get_points</span><span class="p">(),</span> <span class="n">Q</span><span class="o">.</span><span class="n">get_weights</span><span class="p">()</span>
-
-    <span class="c1"># have to work on this through "tabulate" interface</span>
-    <span class="c1"># first, tabulate PkH at quadrature points</span>
-    <span class="n">PkH_at_Qpts</span> <span class="o">=</span> <span class="n">PkH</span><span class="o">.</span><span class="n">tabulate</span><span class="p">(</span><span class="n">Qpts</span><span class="p">)[(</span><span class="mi">0</span><span class="p">,)</span> <span class="o">*</span> <span class="n">sd</span><span class="p">]</span>
-
-    <span class="n">Pkp1_at_Qpts</span> <span class="o">=</span> <span class="n">Pkp1</span><span class="o">.</span><span class="n">tabulate</span><span class="p">(</span><span class="n">Qpts</span><span class="p">)[(</span><span class="mi">0</span><span class="p">,)</span> <span class="o">*</span> <span class="n">sd</span><span class="p">]</span>
-
-    <span class="n">x</span> <span class="o">=</span> <span class="n">Qpts</span><span class="o">.</span><span class="n">T</span>
-    <span class="n">PkHx_at_Qpts</span> <span class="o">=</span> <span class="n">PkH_at_Qpts</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">,</span> <span class="p">:]</span> <span class="o">*</span> <span class="n">x</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:,</span> <span class="p">:]</span>
-    <span class="n">PkHx_coeffs</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">numpy</span><span class="o">.</span><span class="n">multiply</span><span class="p">(</span><span class="n">PkHx_at_Qpts</span><span class="p">,</span> <span class="n">Qwts</span><span class="p">),</span> <span class="n">Pkp1_at_Qpts</span><span class="o">.</span><span class="n">T</span><span class="p">)</span>
-    <span class="n">PkHx</span> <span class="o">=</span> <span class="n">polynomial_set</span><span class="o">.</span><span class="n">PolynomialSet</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span>
-                                        <span class="n">k</span><span class="p">,</span>
-                                        <span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span>
-                                        <span class="n">vec_Pkp1</span><span class="o">.</span><span class="n">get_expansion_set</span><span class="p">(),</span>
-                                        <span class="n">PkHx_coeffs</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">polynomial_set</span><span class="o">.</span><span class="n">polynomial_set_union_normalized</span><span class="p">(</span><span class="n">vec_Pk_from_Pkp1</span><span class="p">,</span> <span class="n">PkHx</span><span class="p">)</span></div>
+    <span class="k">if</span> <span class="n">sd</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">polynomial_set</span><span class="o">.</span><span class="n">perp</span><span class="p">(</span><span class="n">NedelecSpace</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">))</span>
+    <span class="n">P</span> <span class="o">=</span> <span class="n">polynomial_set</span><span class="o">.</span><span class="n">ONPolynomialSet</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">V</span> <span class="o">=</span> <span class="n">polynomial_set</span><span class="o">.</span><span class="n">ONPolynomialSet</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="p">(</span><span class="n">sd</span><span class="p">,))</span>
+    <span class="k">return</span> <span class="n">V</span> <span class="o">+</span> <span class="n">polynomial_set</span><span class="o">.</span><span class="n">koszul</span><span class="p">(</span><span class="n">P</span><span class="p">)</span></div>
 
 
 

@@ -1229,6 +1229,13 @@
         <span class="k">return</span> <span class="kc">True</span></div>
 
 
+<div class="viewcode-block" id="Simplex.get_cell_connectivity">
+<a class="viewcode-back" href="../../FIAT.html#FIAT.reference_element.Simplex.get_cell_connectivity">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_cell_connectivity</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Return the connectivity from the cell to its own entities."""</span>
+        <span class="k">return</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="p">{</span><span class="n">dim</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">entities</span><span class="p">)</span> <span class="k">for</span> <span class="n">dim</span><span class="p">,</span> <span class="n">entities</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">topology</span><span class="o">.</span><span class="n">items</span><span class="p">()}}</span></div>
+
+
 <div class="viewcode-block" id="Simplex.symmetry_group_size">
 <a class="viewcode-back" href="../../FIAT.html#FIAT.reference_element.Simplex.symmetry_group_size">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">symmetry_group_size</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dim</span><span class="p">):</span>
@@ -1366,20 +1373,6 @@
 
 
 
-<div class="viewcode-block" id="DefaultLine">
-<a class="viewcode-back" href="../../FIAT.html#FIAT.reference_element.DefaultLine">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">DefaultLine</span><span class="p">(</span><span class="n">DefaultSimplex</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""This is the reference line with vertices (-1.0,) and (1.0,)."""</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="n">verts</span> <span class="o">=</span> <span class="p">((</span><span class="o">-</span><span class="mf">1.0</span><span class="p">,),</span> <span class="p">(</span><span class="mf">1.0</span><span class="p">,))</span>
-        <span class="n">edges</span> <span class="o">=</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)}</span>
-        <span class="n">topology</span> <span class="o">=</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,),</span> <span class="mi">1</span><span class="p">:</span> <span class="p">(</span><span class="mi">1</span><span class="p">,)},</span>
-                    <span class="mi">1</span><span class="p">:</span> <span class="n">edges</span><span class="p">}</span>
-        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">LINE</span><span class="p">,</span> <span class="n">verts</span><span class="p">,</span> <span class="n">topology</span><span class="p">)</span></div>
-
-
-
 <div class="viewcode-block" id="UFCInterval">
 <a class="viewcode-back" href="../../FIAT.html#FIAT.reference_element.UFCInterval">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">UFCInterval</span><span class="p">(</span><span class="n">UFCSimplex</span><span class="p">):</span>
@@ -1391,24 +1384,6 @@
         <span class="n">topology</span> <span class="o">=</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,),</span> <span class="mi">1</span><span class="p">:</span> <span class="p">(</span><span class="mi">1</span><span class="p">,)},</span>
                     <span class="mi">1</span><span class="p">:</span> <span class="n">edges</span><span class="p">}</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">LINE</span><span class="p">,</span> <span class="n">verts</span><span class="p">,</span> <span class="n">topology</span><span class="p">)</span></div>
-
-
-
-<div class="viewcode-block" id="DefaultTriangle">
-<a class="viewcode-back" href="../../FIAT.html#FIAT.reference_element.DefaultTriangle">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">DefaultTriangle</span><span class="p">(</span><span class="n">DefaultSimplex</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""This is the reference triangle with vertices (-1.0,-1.0),</span>
-<span class="sd">    (1.0,-1.0), and (-1.0,1.0)."""</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="n">verts</span> <span class="o">=</span> <span class="p">((</span><span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">),</span> <span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">),</span> <span class="p">(</span><span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">))</span>
-        <span class="n">edges</span> <span class="o">=</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span>
-                 <span class="mi">1</span><span class="p">:</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
-                 <span class="mi">2</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)}</span>
-        <span class="n">faces</span> <span class="o">=</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">)}</span>
-        <span class="n">topology</span> <span class="o">=</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,),</span> <span class="mi">1</span><span class="p">:</span> <span class="p">(</span><span class="mi">1</span><span class="p">,),</span> <span class="mi">2</span><span class="p">:</span> <span class="p">(</span><span class="mi">2</span><span class="p">,)},</span>
-                    <span class="mi">1</span><span class="p">:</span> <span class="n">edges</span><span class="p">,</span> <span class="mi">2</span><span class="p">:</span> <span class="n">faces</span><span class="p">}</span>
-        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">TRIANGLE</span><span class="p">,</span> <span class="n">verts</span><span class="p">,</span> <span class="n">topology</span><span class="p">)</span></div>
 
 
 
@@ -1459,35 +1434,6 @@
         <span class="c1"># IntrepidInterval would be.</span>
         <span class="k">return</span> <span class="n">UFCInterval</span><span class="p">()</span></div>
 </div>
-
-
-
-<div class="viewcode-block" id="DefaultTetrahedron">
-<a class="viewcode-back" href="../../FIAT.html#FIAT.reference_element.DefaultTetrahedron">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">DefaultTetrahedron</span><span class="p">(</span><span class="n">DefaultSimplex</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""This is the reference tetrahedron with vertices (-1,-1,-1),</span>
-<span class="sd">    (1,-1,-1),(-1,1,-1), and (-1,-1,1)."""</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="n">verts</span> <span class="o">=</span> <span class="p">((</span><span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">),</span> <span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">),</span>
-                 <span class="p">(</span><span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">),</span> <span class="p">(</span><span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">))</span>
-        <span class="n">vs</span> <span class="o">=</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="p">),</span>
-              <span class="mi">1</span><span class="p">:</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="p">),</span>
-              <span class="mi">2</span><span class="p">:</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="p">),</span>
-              <span class="mi">3</span><span class="p">:</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="p">)}</span>
-        <span class="n">edges</span> <span class="o">=</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span>
-                 <span class="mi">1</span><span class="p">:</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
-                 <span class="mi">2</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span>
-                 <span class="mi">3</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span>
-                 <span class="mi">4</span><span class="p">:</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span>
-                 <span class="mi">5</span><span class="p">:</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">)}</span>
-        <span class="n">faces</span> <span class="o">=</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span>
-                 <span class="mi">1</span><span class="p">:</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
-                 <span class="mi">2</span><span class="p">:</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
-                 <span class="mi">3</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">)}</span>
-        <span class="n">tets</span> <span class="o">=</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">)}</span>
-        <span class="n">topology</span> <span class="o">=</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="n">vs</span><span class="p">,</span> <span class="mi">1</span><span class="p">:</span> <span class="n">edges</span><span class="p">,</span> <span class="mi">2</span><span class="p">:</span> <span class="n">faces</span><span class="p">,</span> <span class="mi">3</span><span class="p">:</span> <span class="n">tets</span><span class="p">}</span>
-        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">TETRAHEDRON</span><span class="p">,</span> <span class="n">verts</span><span class="p">,</span> <span class="n">topology</span><span class="p">)</span></div>
 
 
 
@@ -2226,17 +2172,13 @@
 <a class="viewcode-back" href="../../FIAT.html#FIAT.reference_element.default_simplex">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">default_simplex</span><span class="p">(</span><span class="n">spatial_dim</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Factory function that maps spatial dimension to an instance of</span>
-<span class="sd">    the default reference simplex of that dimension."""</span>
+<span class="sd">    the default simplex of that dimension, with UFC entity numbering and</span>
+<span class="sd">    vertex coordinates in {-1, 1}."""</span>
     <span class="k">if</span> <span class="n">spatial_dim</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">Point</span><span class="p">()</span>
-    <span class="k">elif</span> <span class="n">spatial_dim</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">DefaultLine</span><span class="p">()</span>
-    <span class="k">elif</span> <span class="n">spatial_dim</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">DefaultTriangle</span><span class="p">()</span>
-    <span class="k">elif</span> <span class="n">spatial_dim</span> <span class="o">==</span> <span class="mi">3</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">DefaultTetrahedron</span><span class="p">()</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Can't create default simplex of dimension </span><span class="si">{</span><span class="n">spatial_dim</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span></div>
+    <span class="n">Ref1</span> <span class="o">=</span> <span class="n">ufc_simplex</span><span class="p">(</span><span class="n">spatial_dim</span><span class="p">)</span>
+    <span class="n">vertices</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="mi">2</span><span class="o">*</span><span class="n">x</span> <span class="o">-</span> <span class="mi">1</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">Ref1</span><span class="o">.</span><span class="n">get_vertices</span><span class="p">())</span>
+    <span class="k">return</span> <span class="n">DefaultSimplex</span><span class="p">(</span><span class="n">Ref1</span><span class="o">.</span><span class="n">get_shape</span><span class="p">(),</span> <span class="n">vertices</span><span class="p">,</span> <span class="n">Ref1</span><span class="o">.</span><span class="n">get_topology</span><span class="p">())</span></div>
 
 
 
@@ -2354,22 +2296,10 @@
 
 
 
-<div class="viewcode-block" id="is_ufc">
-<a class="viewcode-back" href="../../FIAT.html#FIAT.reference_element.is_ufc">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">is_ufc</span><span class="p">(</span><span class="n">cell</span><span class="p">):</span>
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">cell</span><span class="p">,</span> <span class="p">(</span><span class="n">Point</span><span class="p">,</span> <span class="n">UFCInterval</span><span class="p">,</span> <span class="n">UFCHypercube</span><span class="p">,</span> <span class="n">UFCSimplex</span><span class="p">)):</span>
-        <span class="k">return</span> <span class="kc">True</span>
-    <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">cell</span><span class="p">,</span> <span class="n">TensorProductCell</span><span class="p">):</span>
-        <span class="k">return</span> <span class="nb">all</span><span class="p">(</span><span class="n">is_ufc</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">cell</span><span class="o">.</span><span class="n">cells</span><span class="p">)</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="k">return</span> <span class="kc">False</span></div>
-
-
-
 <div class="viewcode-block" id="is_hypercube">
 <a class="viewcode-back" href="../../FIAT.html#FIAT.reference_element.is_hypercube">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">is_hypercube</span><span class="p">(</span><span class="n">cell</span><span class="p">):</span>
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">cell</span><span class="p">,</span> <span class="p">(</span><span class="n">DefaultLine</span><span class="p">,</span> <span class="n">UFCInterval</span><span class="p">,</span> <span class="n">Hypercube</span><span class="p">)):</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">cell</span><span class="p">,</span> <span class="n">Hypercube</span><span class="p">)</span> <span class="ow">or</span> <span class="n">cell</span><span class="o">.</span><span class="n">get_shape</span><span class="p">()</span> <span class="ow">in</span> <span class="p">(</span><span class="n">POINT</span><span class="p">,</span> <span class="n">LINE</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">True</span>
     <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">cell</span><span class="p">,</span> <span class="n">TensorProductCell</span><span class="p">):</span>
         <span class="k">return</span> <span class="nb">all</span><span class="p">(</span><span class="n">is_hypercube</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">cell</span><span class="o">.</span><span class="n">cells</span><span class="p">)</span>
@@ -2382,20 +2312,17 @@
 <a class="viewcode-back" href="../../FIAT.html#FIAT.reference_element.flatten_reference_cube">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">flatten_reference_cube</span><span class="p">(</span><span class="n">ref_el</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""This function flattens a Tensor Product hypercube to the corresponding UFC hypercube"""</span>
-    <span class="k">if</span> <span class="n">ref_el</span><span class="o">.</span><span class="n">get_spatial_dimension</span><span class="p">()</span> <span class="o">&lt;=</span> <span class="mi">1</span><span class="p">:</span>
+    <span class="n">dim</span> <span class="o">=</span> <span class="n">ref_el</span><span class="o">.</span><span class="n">get_spatial_dimension</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">dim</span> <span class="o">&lt;=</span> <span class="mi">1</span><span class="p">:</span>
         <span class="c1"># Just return point/interval cell arguments</span>
         <span class="k">return</span> <span class="n">ref_el</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="c1"># Handle cases where cell is a quad/cube constructed from a tensor product or</span>
-        <span class="c1"># an already flattened element</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">TensorProductCell</span><span class="p">):</span>
-            <span class="k">if</span> <span class="n">is_ufc</span><span class="p">(</span><span class="n">ref_el</span><span class="p">):</span>
-                <span class="k">return</span> <span class="n">ufc_hypercube</span><span class="p">(</span><span class="n">ref_el</span><span class="o">.</span><span class="n">get_spatial_dimension</span><span class="p">())</span>
-            <span class="k">return</span> <span class="n">Hypercube</span><span class="p">(</span><span class="n">ref_el</span><span class="o">.</span><span class="n">get_spatial_dimension</span><span class="p">(),</span> <span class="n">ref_el</span><span class="p">)</span>
-        <span class="k">elif</span> <span class="n">is_hypercube</span><span class="p">(</span><span class="n">ref_el</span><span class="p">):</span>
-            <span class="k">return</span> <span class="n">ref_el</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s1">'Invalid cell type'</span><span class="p">)</span></div>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">is_hypercube</span><span class="p">(</span><span class="n">ref_el</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s1">'Invalid cell type'</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">TensorProductCell</span><span class="p">):</span>
+        <span class="n">cell</span> <span class="o">=</span> <span class="n">Hypercube</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="n">ref_el</span><span class="p">)</span>
+        <span class="n">unit_cell</span> <span class="o">=</span> <span class="n">ufc_hypercube</span><span class="p">(</span><span class="n">dim</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">unit_cell</span> <span class="k">if</span> <span class="n">cell</span> <span class="o">==</span> <span class="n">unit_cell</span> <span class="k">else</span> <span class="n">cell</span>
+    <span class="k">return</span> <span class="n">ref_el</span></div>
 
 
 

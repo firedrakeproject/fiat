@@ -36,8 +36,7 @@
           <div class="body" role="main">
             
   <h1>Source code for FIAT.Sminus</h1><div class="highlight"><pre>
-<span></span>
-<span class="c1"># Copyright (C) 2019 Cyrus Cheng (Imperial College London)</span>
+<span></span><span class="c1"># Copyright (C) 2019 Cyrus Cheng (Imperial College London)</span>
 <span class="c1">#</span>
 <span class="c1"># This file is part of FIAT.</span>
 <span class="c1">#</span>
@@ -56,14 +55,59 @@
 <span class="c1">#</span>
 <span class="c1"># Modified by David A. Ham (david.ham@imperial.ac.uk), 2019</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.SminusCurl</span><span class="w"> </span><span class="kn">import</span> <span class="n">TrimmedSerendipityOneForm</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.reference_element</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cell</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.finite_element</span><span class="w"> </span><span class="kn">import</span> <span class="n">CiarletElement</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.polynomial_set</span><span class="w"> </span><span class="kn">import</span> <span class="n">HypercubePolynomialSet</span><span class="p">,</span> <span class="n">PolynomialSet</span><span class="p">,</span> <span class="n">grad</span><span class="p">,</span> <span class="n">koszul</span><span class="p">,</span> <span class="n">perp</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.reference_element</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cell</span><span class="p">,</span> <span class="n">flatten_reference_cube</span><span class="p">,</span> <span class="n">is_hypercube</span><span class="p">,</span> <span class="n">multiindex_equal</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.serendipity</span><span class="w"> </span><span class="kn">import</span> <span class="n">SerendipityDualSet</span><span class="p">,</span> <span class="n">SerendipityPolynomialSet</span>
+
+
+<div class="viewcode-block" id="TrimmedSerendipity">
+<a class="viewcode-back" href="../../FIAT.html#FIAT.Sminus.TrimmedSerendipity">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">TrimmedSerendipity</span><span class="p">(</span><span class="n">CiarletElement</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""Trimmed serendipity forms :math:`\mathcal{S}_r^-\Lambda^k` on squares and cubes.</span>
+
+<span class="sd">    See Gillette and Kloefkorn, *Trimmed serendipity finite element</span>
+<span class="sd">    differential forms*, (3.4) and (4.1).</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ref_el</span><span class="p">:</span> <span class="n">Cell</span><span class="p">,</span> <span class="n">degree</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">mapping</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">dim</span> <span class="o">=</span> <span class="n">ref_el</span><span class="o">.</span><span class="n">get_spatial_dimension</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">degree</span> <span class="o">&lt;</span> <span class="mi">1</span> <span class="ow">or</span> <span class="n">dim</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">is_hypercube</span><span class="p">(</span><span class="n">ref_el</span><span class="p">)</span> <span class="ow">or</span> <span class="n">ref_el</span><span class="o">.</span><span class="n">is_macrocell</span><span class="p">():</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Trimmed serendipity requires a quadrilateral or hexahedron and degree &gt;= 1"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">mapping</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"covariant piola"</span><span class="p">,</span> <span class="s2">"contravariant piola"</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unsupported mapping for trimmed serendipity: </span><span class="si">{</span><span class="n">mapping</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">hdiv</span> <span class="o">=</span> <span class="n">mapping</span> <span class="o">==</span> <span class="s2">"contravariant piola"</span>
+        <span class="n">k</span> <span class="o">=</span> <span class="n">dim</span> <span class="o">-</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">hdiv</span> <span class="k">else</span> <span class="mi">1</span>
+        <span class="n">cube</span> <span class="o">=</span> <span class="n">flatten_reference_cube</span><span class="p">(</span><span class="n">ref_el</span><span class="p">)</span>
+        <span class="n">P</span> <span class="o">=</span> <span class="n">HypercubePolynomialSet</span><span class="p">(</span><span class="n">cube</span><span class="p">,</span> <span class="n">degree</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="c1"># Form A = P_{r-1} Lambda^2 + H_{r,1} Lambda^2. In three dimensions,</span>
+        <span class="c1"># enrich component i by x_i times transverse polynomials of degree r-1.</span>
+        <span class="n">A</span> <span class="o">=</span> <span class="n">P</span>
+        <span class="k">if</span> <span class="n">dim</span> <span class="o">==</span> <span class="mi">3</span><span class="p">:</span>
+            <span class="n">powers</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">a</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">degree</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">multiindex_equal</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span> <span class="n">n</span><span class="p">)])</span>
+            <span class="n">i</span><span class="p">,</span> <span class="n">j</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">nonzero</span><span class="p">((</span><span class="n">powers</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">degree</span><span class="p">)</span> <span class="o">|</span> <span class="p">(</span><span class="n">powers</span><span class="o">.</span><span class="n">T</span> <span class="o">==</span> <span class="mi">1</span><span class="p">))</span>
+            <span class="n">coeffs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">i</span><span class="p">),</span> <span class="n">dim</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">powers</span><span class="p">)))</span>
+            <span class="n">coeffs</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">i</span><span class="p">)),</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span>
+            <span class="n">A</span> <span class="o">=</span> <span class="n">PolynomialSet</span><span class="p">(</span><span class="n">cube</span><span class="p">,</span> <span class="n">degree</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="n">degree</span><span class="p">,</span> <span class="n">P</span><span class="o">.</span><span class="n">get_expansion_set</span><span class="p">(),</span> <span class="n">coeffs</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">S</span> <span class="o">=</span> <span class="n">SerendipityPolynomialSet</span><span class="p">(</span><span class="n">cube</span><span class="p">,</span> <span class="n">degree</span><span class="p">)</span>
+            <span class="n">poly_set</span> <span class="o">=</span> <span class="n">grad</span><span class="p">(</span><span class="n">S</span><span class="p">)</span> <span class="o">+</span> <span class="n">koszul</span><span class="p">(</span><span class="n">A</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">hdiv</span><span class="p">:</span>
+                <span class="n">poly_set</span> <span class="o">=</span> <span class="n">perp</span><span class="p">(</span><span class="n">poly_set</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">poly_set</span> <span class="o">=</span> <span class="n">A</span> <span class="o">+</span> <span class="n">koszul</span><span class="p">(</span><span class="n">P</span><span class="p">)</span>
+        <span class="n">dual</span> <span class="o">=</span> <span class="n">SerendipityDualSet</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">,</span> <span class="n">mapping</span><span class="p">,</span> <span class="n">trimmed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">poly_set</span><span class="p">,</span> <span class="n">dual</span><span class="p">,</span> <span class="n">degree</span><span class="p">,</span> <span class="n">formdegree</span><span class="o">=</span><span class="n">k</span><span class="p">,</span> <span class="n">mapping</span><span class="o">=</span><span class="n">mapping</span><span class="p">,</span> <span class="n">ref_complex</span><span class="o">=</span><span class="n">ref_el</span><span class="p">)</span></div>
+
 
 
 <div class="viewcode-block" id="TrimmedSerendipityEdge">
 <a class="viewcode-back" href="../../FIAT.html#FIAT.Sminus.TrimmedSerendipityEdge">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">TrimmedSerendipityEdge</span><span class="p">(</span><span class="n">TrimmedSerendipityOneForm</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""H(curl) proxy for trimmed serendipity 1-forms (Gillette, Kloefkorn and Sanders, Tables 3.1 and 3.2)."""</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">TrimmedSerendipityEdge</span><span class="p">(</span><span class="n">TrimmedSerendipity</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""H(curl) proxy for trimmed serendipity 1-forms (Gillette and Kloefkorn, (3.4) and (4.1))."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ref_el</span><span class="p">:</span> <span class="n">Cell</span><span class="p">,</span> <span class="n">degree</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">,</span> <span class="n">mapping</span><span class="o">=</span><span class="s2">"covariant piola"</span><span class="p">)</span></div>
@@ -72,10 +116,12 @@
 
 <div class="viewcode-block" id="TrimmedSerendipityFace">
 <a class="viewcode-back" href="../../FIAT.html#FIAT.Sminus.TrimmedSerendipityFace">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">TrimmedSerendipityFace</span><span class="p">(</span><span class="n">TrimmedSerendipityOneForm</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""H(div) proxy for trimmed serendipity 1-forms on squares (Gillette, Kloefkorn and Sanders, Table 3.1)."""</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">TrimmedSerendipityFace</span><span class="p">(</span><span class="n">TrimmedSerendipity</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""H(div) proxy for trimmed serendipity 1-forms on squares (Gillette and Kloefkorn, (3.4) and (4.1))."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ref_el</span><span class="p">:</span> <span class="n">Cell</span><span class="p">,</span> <span class="n">degree</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">ref_el</span><span class="o">.</span><span class="n">get_spatial_dimension</span><span class="p">()</span> <span class="o">!=</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Trimmed serendipity face elements require a quadrilateral"</span><span class="p">)</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">ref_el</span><span class="p">,</span> <span class="n">degree</span><span class="p">,</span> <span class="n">mapping</span><span class="o">=</span><span class="s2">"contravariant piola"</span><span class="p">)</span></div>
 
 </pre></div>
