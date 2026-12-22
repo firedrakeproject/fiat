@@ -45,27 +45,28 @@ def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
         # Each mode is a mode of degree p in the first d-1 coordinates times
         # a Jacobi polynomial of degree q in the last one. Group modes by p.
         indices = [mis(d-1, p) for p in range(degree+1 if d > 1 else 1)]
-        inner = [numpy.array([morton[d-1](*index) for index in group]) for group in indices]
-        modes = [numpy.array([morton[d](*index, q) for index in group for q in range(degree-p+1)])
+        # Number the modes of each group in X and in Y.
+        X_ids = [numpy.array([morton[d-1](*index) for index in group]) for group in indices]
+        Y_ids = [numpy.array([morton[d](*index, q) for index in group for q in range(degree-p+1)])
                  for p, group in enumerate(indices)]
         R = [jacobi.alpha_raising_matrix(2*p+d-1, degree-p+1) for p in range(len(indices))]
 
         size = math.comb(degree+d, d)
         Y = numpy.zeros((d, size, size))
-        for p, (i, rows) in enumerate(zip(inner, modes)):
+        for p, (i, j) in enumerate(zip(X_ids, Y_ids)):
             # Use the adjoint to lower alpha and multiply by (1-y).
             weight = R[p].T @ R[p]
-            Y[-1, rows[:, None], rows] = numpy.kron(numpy.eye(len(i)), numpy.eye(len(weight)) - weight)
+            Y[-1, j[:, None], j] = numpy.kron(numpy.eye(len(i)), numpy.eye(len(weight)) - weight)
 
             # Multiply the first d-1 coordinates by (1-y). By orthogonality,
             # they change p by at most one.
-            Y[:-1, rows[:, None], rows] = numpy.kron(X[:, i[:, None], i], weight)
+            Y[:-1, j[:, None], j] = numpy.kron(X[:, i[:, None], i], weight)
             if p > 0:
                 # Raise alpha by two when p increases by one.
                 raise_twice = (jacobi.alpha_raising_matrix(2*p+d-2, degree-p+2) @ R[p-1])[:-1]
-                block = numpy.kron(X[:, i[:, None], inner[p-1]], raise_twice)
-                Y[:-1, rows[:, None], modes[p-1]] = block
-                Y[:-1, modes[p-1][:, None], rows] = block.transpose(0, 2, 1)
+                block = numpy.kron(X[:, i[:, None], X_ids[p-1]], raise_twice)
+                Y[:-1, j[:, None], Y_ids[p-1]] = block
+                Y[:-1, Y_ids[p-1][:, None], j] = block.transpose(0, 2, 1)
         X = Y
     return X
 
