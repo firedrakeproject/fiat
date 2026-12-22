@@ -40,7 +40,7 @@ class SerendipityPolynomialSet(PolynomialSet):
 
     def __init__(self, ref_el: Cell, degree: int) -> None:
         dim = ref_el.get_spatial_dimension()
-        if degree < 1 or dim not in (2, 3) or not is_hypercube(ref_el):
+        if degree < 1 or dim not in (2, 3) or not is_hypercube(ref_el) or ref_el.is_macrocell():
             raise ValueError("Serendipity requires a quadrilateral or hexahedron and degree >= 1")
         cube = flatten_reference_cube(ref_el)
         expansion = HypercubeExpansionSet(cube)

@@ -1,5 +1,6 @@
 from math import comb
 
+from FIAT.macro import IsoSplit
 from FIAT.polynomial_set import mis, spanning_basis
 from FIAT.reference_element import (
     UFCQuadrilateral, UFCHexahedron, UFCInterval, TensorProductCell)
@@ -169,3 +170,10 @@ def test_moment_element_product_cell_tabulation(family):
     expected = family(UFCQuadrilateral(), 3).tabulate(1, points)
     for alpha, values in family(cell, 3).tabulate(1, points).items():
         np.testing.assert_allclose(values, expected[alpha])
+
+
+@pytest.mark.parametrize("family", [Serendipity, TrimmedSerendipityEdge, BrezziDouglasMariniCubeEdge])
+def test_split_cell_is_rejected(family):
+    interval = IsoSplit(UFCInterval())
+    with pytest.raises(ValueError):
+        family(TensorProductCell(interval, interval), 2)

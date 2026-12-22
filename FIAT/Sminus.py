@@ -34,7 +34,7 @@ class TrimmedSerendipity(CiarletElement):
 
     def __init__(self, ref_el: Cell, degree: int, mapping: str) -> None:
         dim = ref_el.get_spatial_dimension()
-        if degree < 1 or dim not in (2, 3) or not is_hypercube(ref_el):
+        if degree < 1 or dim not in (2, 3) or not is_hypercube(ref_el) or ref_el.is_macrocell():
             raise ValueError("Trimmed serendipity requires a quadrilateral or hexahedron and degree >= 1")
         if mapping not in ("covariant piola", "contravariant piola"):
             raise ValueError(f"Unsupported mapping for trimmed serendipity: {mapping}")
