@@ -8,6 +8,8 @@ from FIAT.quadrature import FacetQuadratureRule
 from FIAT.quadrature_schemes import create_quadrature
 from FIAT.reference_element import ufc_simplex
 
+from ..utils import span_greater_equal
+
 
 @pytest.fixture(params=[0, 1], ids=["K1", "K2"])
 def cell(request):
@@ -67,13 +69,6 @@ def test_walkington_basis_functions(cell):
         # Test that trace moment bfs have vanishing normal derivative
         P4_moments = inner(phi_n[:space_dim], P4_at_qpts, qwts)
         assert numpy.allclose(P4_moments, 0)
-
-
-def span_greater_equal(A, B):
-    # span(A) >= span(B)
-    _, residual, *_ = numpy.linalg.lstsq(A.reshape(A.shape[0], -1).T,
-                                         B.reshape(B.shape[0], -1).T)
-    return numpy.allclose(residual, 0)
 
 
 def test_walkington_space(cell):

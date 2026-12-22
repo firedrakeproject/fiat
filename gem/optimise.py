@@ -11,13 +11,14 @@ import numpy
 
 from gem.cost import estimate_cost, index_space_literal, iteration_count
 from gem.utils import groupby
-from gem.node import (Memoizer, MemoizerArg, replace_node, reuse_if_untouched,
+from gem.node import (Memoizer, MemoizerArg, reuse_if_untouched,
                       reuse_if_untouched_arg, traversal, traversal_children)
 from gem.gem import (Node, Failure, Identity, Constant, Literal, Zero,
                      Product, Sum, Comparison, Conditional, Division,
                      Index, VariableIndex, Indexed, FlexiblyIndexed,
                      IndexSum, ComponentTensor, ListTensor, Delta,
                      partial_indexed, one)
+from gem.replace import replace
 
 
 @singledispatch
@@ -880,7 +881,8 @@ def _product_descent(expr):
     if isinstance(expr, Division):
         dividend, _ = expr.children
         # A reciprocal is a factor in its own right.
-        return () if dividend == one else (dividend,)
+        reciprocal = isinstance(dividend, Literal) and dividend.value == 1
+        return () if reciprocal else (dividend,)
     return ()
 
 
@@ -1432,7 +1434,7 @@ def tabulate_indirect_contractions(expression):
                 candidates.setdefault(table, {})[node] = Indexed(table, (gather,))
 
     for replacements in candidates.values():
-        candidate = replace_node(expression, replacements)
+        candidate = replace(expression, replacements)
         if estimate_cost((candidate,)) < estimate_cost((expression,)):
             expression = candidate
     return expression

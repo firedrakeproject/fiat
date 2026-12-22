@@ -28,17 +28,6 @@ from gem.node import Node as NodeBase, traversal
 from FIAT.orientation_utils import Orientation as FIATOrientation
 
 
-__all__ = ['Node', 'Identity', 'Literal', 'Zero', 'Failure',
-           'Variable', 'Sum', 'Product', 'Division', 'FloorDiv', 'Remainder', 'Power',
-           'MathFunction', 'MinValue', 'MaxValue', 'Comparison',
-           'LogicalNot', 'LogicalAnd', 'LogicalOr', 'Conditional',
-           'Index', 'VariableIndex', 'Indexed', 'ComponentTensor',
-           'IndexSum', 'ListTensor', 'Concatenate', 'Delta', 'OrientationVariableIndex',
-           'index_sum', 'partial_indexed', 'reshape', 'view',
-           'indices', 'as_gem', 'sqrt', 'FlexiblyIndexed',
-           'Inverse', 'Solve', 'extract_type', 'uint_type', 'Piecewise']
-
-
 uint_type = numpy.dtype(numpy.uintc)
 
 
@@ -80,6 +69,12 @@ class Node(NodeBase, metaclass=NodeMeta):
         if result:
             self.children = other.children
         return result
+
+    def __str__(self, /) -> str:
+        import gem.pprint
+
+        ctx = gem.pprint.Context()
+        return gem.pprint.to_str(self, ctx)
 
     def __getitem__(self, indices):
         try:
@@ -178,9 +173,7 @@ class Node(NodeBase, metaclass=NodeMeta):
     @staticmethod
     def inherit_dtype_from_children(children):
         if any(c.dtype is None for c in children):
-            # Set dtype = None will let _assign_dtype()
-            # assign the default dtype for this node later.
-            return
+            return None
         else:
             return numpy.result_type(*(c.dtype for c in children))
 
@@ -241,7 +234,7 @@ class Constant(Terminal):
 
     Convention:
      - array: numpy array of values
-     - value: float or complex value (scalars only)
+     - value: int, float or complex value (scalars only)
     """
     pass
 
@@ -260,7 +253,10 @@ class Zero(Constant):
     @property
     def value(self):
         assert not self.shape
-        return numpy.array(0, dtype=self.dtype or float).item()
+        if self.dtype:
+            return numpy.array(0, dtype=self.dtype).item()
+        else:
+            return 0.0
 
 
 class Identity(Constant):
@@ -295,16 +291,13 @@ class Literal(Constant):
 
     def __init__(self, array, dtype=None):
         array = asarray(array)
-        if dtype is None:
-            # Assume float or complex.
-            try:
-                self.array = array.astype(float, casting="safe")
-            except TypeError:
-                self.array = array.astype(complex)
-        else:
-            # Can be int, etc.
-            self.array = array.astype(dtype)
-        self._dtype = self.array.dtype
+        if dtype is not None:
+            array = array.astype(dtype)
+        self.array = array
+
+    @property
+    def _dtype(self):
+        return self.array.dtype
 
     def is_equal(self, other):
         if type(self) is not type(other):
@@ -319,7 +312,7 @@ class Literal(Constant):
     @property
     def value(self):
         assert self.shape == ()
-        return self.array.dtype.type(self.array)
+        return self.array.item()
 
     @property
     def shape(self):
@@ -390,9 +383,9 @@ class Product(Scalar):
         if isinstance(a, Zero) or isinstance(b, Zero):
             return Zero()
 
-        if a == one:
+        if isinstance(a, Literal) and a.value == 1:
             return b
-        if b == one:
+        if isinstance(b, Literal) and b.value == 1:
             return a
 
         if isinstance(a, Constant) and isinstance(b, Constant):
@@ -420,7 +413,9 @@ class Division(Scalar):
             return a
 
         if isinstance(a, Constant) and isinstance(b, Constant):
-            return Literal(a.value / b.value, dtype=Node.inherit_dtype_from_children((a, b)))
+            # Let NumPy infer the dtype from the quotient. Inheriting the
+            # dtype of integer operands would truncate the result.
+            return Literal(a.value / b.value)
 
         self = super(Division, cls).__new__(cls)
         self.children = a, b
@@ -615,6 +610,9 @@ class Index(IndexBase):
     __slots__ = ('name', 'extent', 'count')
 
     def __init__(self, name=None, extent=None):
+        if name is not None and not isinstance(name, str):
+            raise TypeError("Index name must be a string")
+
         self.name = name
         Index._count += 1
         self.count = Index._count
@@ -628,14 +626,10 @@ class Index(IndexBase):
             raise ValueError("Inconsistent index extents!")
 
     def __str__(self):
-        if self.name is None:
-            return "i_%d" % self.count
-        return self.name
+        return f"i_{self.count}" if self.name is None else self.name
 
     def __repr__(self):
-        if self.name is None:
-            return "Index(%r)" % self.count
-        return "Index(%r)" % self.name
+        return f"Index({self.count})" if self.name is None else f"Index({self.name})"
 
     def __lt__(self, other):
         # Allow sorting of free indices in Python 3
@@ -923,6 +917,11 @@ class ComponentTensor(Node):
 
         return self
 
+    @property
+    def expression(self):
+        expr, = self.children
+        return expr
+
 
 class IndexSum(Scalar):
     __slots__ = ('children', 'multiindex')
@@ -962,6 +961,11 @@ class IndexSum(Scalar):
         self.free_indices = unique(set(summand.free_indices) - set(multiindex))
 
         return self
+
+    @property
+    def summand(self):
+        s, = self.children
+        return s
 
 
 class ListTensor(Node):
@@ -1131,6 +1135,11 @@ class Inverse(Node):
 
         return self
 
+    @property
+    def tensor(self):
+        ten, = self.children
+        return ten
+
 
 class Solve(Node):
     """Solution of a square matrix equation with (potentially) multiple right hand sides.
@@ -1148,6 +1157,16 @@ class Solve(Node):
 
         self.children = (A, B)
         self.shape = A.shape[1:] + B.shape[1:]
+
+    @property
+    def A(self):
+        a, _ = self.children
+        return a
+
+    @property
+    def B(self):
+        _, b = self.children
+        return b
 
 
 class OrientationVariableIndex(VariableIndex, FIATOrientation):
@@ -1324,7 +1343,7 @@ def view(expression, *slices):
 
 
 # Static one object for quicker constant folding
-one = Literal(1)
+one = Literal(1.0)
 
 
 # Syntax sugar
@@ -1372,7 +1391,7 @@ def as_gem(expr, dtype=None):
     dtype : numpy.dtype, optional
         The dtype of the node that ``expr`` combines with. A number then
         converts to the smallest dtype that holds both its value and
-        ``dtype``. Without ``dtype``, a number converts to float or complex.
+        ``dtype``. Without ``dtype``, numpy infers the dtype from the number.
 
     Returns
     -------
