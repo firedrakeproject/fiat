@@ -1036,6 +1036,10 @@ class Simplex(SimplicialComplex):
     def is_simplex(self):
         return True
 
+    def get_cell_connectivity(self):
+        """Return the connectivity from the cell to its own entities."""
+        return {0: {dim: list(entities) for dim, entities in self.topology.items()}}
+
     def symmetry_group_size(self, dim):
         return factorial(dim + 1)
 
@@ -1133,17 +1137,6 @@ class Point(Simplex):
         return self
 
 
-class DefaultLine(DefaultSimplex):
-    """This is the reference line with vertices (-1.0,) and (1.0,)."""
-
-    def __init__(self):
-        verts = ((-1.0,), (1.0,))
-        edges = {0: (0, 1)}
-        topology = {0: {0: (0,), 1: (1,)},
-                    1: edges}
-        super().__init__(LINE, verts, topology)
-
-
 class UFCInterval(UFCSimplex):
     """This is the reference interval with vertices (0.0,) and (1.0,)."""
 
@@ -1153,21 +1146,6 @@ class UFCInterval(UFCSimplex):
         topology = {0: {0: (0,), 1: (1,)},
                     1: edges}
         super().__init__(LINE, verts, topology)
-
-
-class DefaultTriangle(DefaultSimplex):
-    """This is the reference triangle with vertices (-1.0,-1.0),
-    (1.0,-1.0), and (-1.0,1.0)."""
-
-    def __init__(self):
-        verts = ((-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0))
-        edges = {0: (1, 2),
-                 1: (2, 0),
-                 2: (0, 1)}
-        faces = {0: (0, 1, 2)}
-        topology = {0: {0: (0,), 1: (1,), 2: (2,)},
-                    1: edges, 2: faces}
-        super().__init__(TRIANGLE, verts, topology)
 
 
 class UFCTriangle(UFCSimplex):
@@ -1206,32 +1184,6 @@ class IntrepidTriangle(Simplex):
         # I think the UFC interval is equivalent to what the
         # IntrepidInterval would be.
         return UFCInterval()
-
-
-class DefaultTetrahedron(DefaultSimplex):
-    """This is the reference tetrahedron with vertices (-1,-1,-1),
-    (1,-1,-1),(-1,1,-1), and (-1,-1,1)."""
-
-    def __init__(self):
-        verts = ((-1.0, -1.0, -1.0), (1.0, -1.0, -1.0),
-                 (-1.0, 1.0, -1.0), (-1.0, -1.0, 1.0))
-        vs = {0: (0, ),
-              1: (1, ),
-              2: (2, ),
-              3: (3, )}
-        edges = {0: (1, 2),
-                 1: (2, 0),
-                 2: (0, 1),
-                 3: (0, 3),
-                 4: (1, 3),
-                 5: (2, 3)}
-        faces = {0: (1, 3, 2),
-                 1: (2, 3, 0),
-                 2: (3, 1, 0),
-                 3: (0, 1, 2)}
-        tets = {0: (0, 1, 2, 3)}
-        topology = {0: vs, 1: edges, 2: faces, 3: tets}
-        super().__init__(TETRAHEDRON, verts, topology)
 
 
 class IntrepidTetrahedron(Simplex):
@@ -1853,17 +1805,13 @@ def ufc_hypercube(spatial_dim, dtype=None):
 
 def default_simplex(spatial_dim):
     """Factory function that maps spatial dimension to an instance of
-    the default reference simplex of that dimension."""
+    the default simplex of that dimension, with UFC entity numbering and
+    vertex coordinates in {-1, 1}."""
     if spatial_dim == 0:
         return Point()
-    elif spatial_dim == 1:
-        return DefaultLine()
-    elif spatial_dim == 2:
-        return DefaultTriangle()
-    elif spatial_dim == 3:
-        return DefaultTetrahedron()
-    else:
-        raise RuntimeError(f"Can't create default simplex of dimension {spatial_dim}.")
+    Ref1 = ufc_simplex(spatial_dim)
+    vertices = tuple(tuple(2*x - 1 for x in v) for v in Ref1.get_vertices())
+    return DefaultSimplex(Ref1.get_shape(), vertices, Ref1.get_topology())
 
 
 def ufc_simplex(spatial_dim, dtype=None):
@@ -1965,17 +1913,8 @@ def tuple_sum(tree):
         return tree
 
 
-def is_ufc(cell):
-    if isinstance(cell, (Point, UFCInterval, UFCHypercube, UFCSimplex)):
-        return True
-    elif isinstance(cell, TensorProductCell):
-        return all(is_ufc(c) for c in cell.cells)
-    else:
-        return False
-
-
 def is_hypercube(cell):
-    if isinstance(cell, (DefaultLine, UFCInterval, Hypercube)):
+    if isinstance(cell, Hypercube) or cell.get_shape() in (POINT, LINE):
         return True
     elif isinstance(cell, TensorProductCell):
         return all(is_hypercube(c) for c in cell.cells)
@@ -1985,20 +1924,17 @@ def is_hypercube(cell):
 
 def flatten_reference_cube(ref_el):
     """This function flattens a Tensor Product hypercube to the corresponding UFC hypercube"""
-    if ref_el.get_spatial_dimension() <= 1:
+    dim = ref_el.get_spatial_dimension()
+    if dim <= 1:
         # Just return point/interval cell arguments
         return ref_el
-    else:
-        # Handle cases where cell is a quad/cube constructed from a tensor product or
-        # an already flattened element
-        if isinstance(ref_el, TensorProductCell):
-            if is_ufc(ref_el):
-                return ufc_hypercube(ref_el.get_spatial_dimension())
-            return Hypercube(ref_el.get_spatial_dimension(), ref_el)
-        elif is_hypercube(ref_el):
-            return ref_el
-        else:
-            raise TypeError('Invalid cell type')
+    if not is_hypercube(ref_el):
+        raise TypeError('Invalid cell type')
+    if isinstance(ref_el, TensorProductCell):
+        cell = Hypercube(dim, ref_el)
+        unit_cell = ufc_hypercube(dim)
+        return unit_cell if cell == unit_cell else cell
+    return ref_el
 
 
 def flatten_entities(topology_dict):
