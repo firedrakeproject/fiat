@@ -372,7 +372,7 @@ def test_coordinate_product_rule(cell, degree):
     X = U.get_xmats(degree)
     D = U.get_dmats(degree)
     Dnext = U.get_dmats(degree+1)
-    inclusion = numpy.eye(*X.shape[1:]) * U.get_scale(degree) / U.get_scale(degree+1)
+    inclusion = numpy.eye(*X.shape[1:])
     for i, (d, dnext) in enumerate(zip(D, Dnext)):
         for j, x in enumerate(X):
             numpy.testing.assert_allclose(dnext @ x - x @ d, (i == j) * inclusion, atol=1e-12)

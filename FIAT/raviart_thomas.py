@@ -5,9 +5,9 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
-from FIAT import dual_set, finite_element, functional, macro
+from FIAT import (polynomial_set, dual_set,
+                  finite_element, functional, macro)
 from FIAT.nedelec import NedelecSpace
-from FIAT.polynomial_set import ONPolynomialSet, koszul, perp
 from FIAT.check_format_variant import check_format_variant, parse_quadrature_scheme
 from FIAT.quadrature import FacetQuadratureRule
 
@@ -15,13 +15,11 @@ from FIAT.quadrature import FacetQuadratureRule
 def RTSpace(ref_el, degree):
     """Construct the Raviart–Thomas space on a simplex."""
     sd = ref_el.get_spatial_dimension()
-    if sd == 1:
-        return ONPolynomialSet(ref_el, degree, (sd,))
     if sd == 2:
-        return perp(NedelecSpace(ref_el, degree))
-    P = ONPolynomialSet(ref_el, degree - 1)
-    V = ONPolynomialSet(ref_el, degree - 1, (sd,))
-    return V + koszul(P)
+        return polynomial_set.perp(NedelecSpace(ref_el, degree))
+    P = polynomial_set.ONPolynomialSet(ref_el, degree - 1)
+    V = polynomial_set.ONPolynomialSet(ref_el, degree - 1, (sd,))
+    return V + polynomial_set.koszul(P)
 
 
 class RTDualSet(dual_set.DualSet):
@@ -46,7 +44,7 @@ class RTDualSet(dual_set.DualSet):
             # Facet nodes are \int_F v\cdot n p ds where p \in P_q
             q = degree - 1
             Q_ref = parse_quadrature_scheme(facet, interpolant_deg + q, quad_scheme)
-            Pq = ONPolynomialSet(facet, q if sd > 1 else 0)
+            Pq = polynomial_set.ONPolynomialSet(facet, q if sd > 1 else 0)
             Pq_at_qpts = Pq.tabulate(Q_ref.get_points())[(0,)*(sd - 1)]
             for f in top[sd - 1]:
                 cur = len(nodes)
@@ -61,7 +59,7 @@ class RTDualSet(dual_set.DualSet):
             if q > 0:
                 cell = ref_el.construct_subelement(sd)
                 Q_ref = parse_quadrature_scheme(cell, interpolant_deg + q - 1, quad_scheme)
-                Pqm1 = ONPolynomialSet(cell, q - 1)
+                Pqm1 = polynomial_set.ONPolynomialSet(cell, q - 1)
                 Pqm1_at_qpts = Pqm1.tabulate(Q_ref.get_points())[(0,) * sd]
 
                 for entity in top[sd]:

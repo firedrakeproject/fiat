@@ -9,6 +9,7 @@ to allow users to get coordinates that they want."""
 
 import numpy
 import math
+from scipy.sparse import csr_matrix
 from FIAT import reference_element, jacobi
 from FIAT.precision import calibrate_tolerance
 
@@ -299,8 +300,7 @@ def dubiner_recurrence(dim: int,
     phi = results[0]
     phi[0] = scale
     if dim == 0 or n == 0:
-        for axis in range(dim):
-            phi[0] *= math.sqrt(dubiner_norm2(axis, 0, 0, variant))
+        phi[0] *= math.sqrt(math.prod(dubiner_norm2(axis, 0, 0, variant) for axis in range(dim)))
         return results
     if dim > 3 or dim < 0:
         raise ValueError("Invalid number of spatial dimensions")
@@ -470,7 +470,7 @@ class ExpansionSet(object):
                             scale=scale or self.scale,
                             variant=variant or self.variant)
 
-    def get_scale(self, n, cell=0):
+    def get_scale(self, cell=0):
         scale = self.scale
         sd = self.ref_el.get_spatial_dimension()
         if isinstance(scale, str):
@@ -504,7 +504,7 @@ class ExpansionSet(object):
         ref_pts = numpy.add(numpy.dot(pts, A.T), b).T
         Jinv = A if direction is None else numpy.dot(A, direction)[:, None]
         sd = self.ref_el.get_spatial_dimension()
-        scale = self.get_scale(n, cell=cell)
+        scale = self.get_scale(cell=cell)
         phi = dubiner_recurrence(sd, n, lorder, ref_pts, Jinv,
                                  scale, variant=self.variant)
         if self.continuity == "C0":
@@ -661,8 +661,8 @@ class ExpansionSet(object):
                     cur += len(ipts)
         return jumps
 
-    def get_embedding(self, degree: int, embedded_degree: int) -> tuple[numpy.ndarray, float] | None:
-        """Locate lower-degree modes in a higher-degree expansion.
+    def get_embedding(self, degree: int, embedded_degree: int) -> list[int]:
+        """Return the indices of the modes of one degree in a higher-degree expansion.
 
         Parameters
         ----------
@@ -673,21 +673,14 @@ class ExpansionSet(object):
 
         Returns
         -------
-        tuple[numpy.ndarray, float] or None
-            Target indices in source order and the factor that converts
-            source coefficients, or None if the modes change with degree.
+        list[int]
+            Index of each source mode in the target expansion.
         """
-        if not 0 <= degree <= embedded_degree:
-            raise ValueError("Embedding requires 0 <= degree <= embedded_degree")
-        if self.continuity == "C0" and degree == 0:
-            return None
         source = polynomial_entity_ids(self.ref_el, degree, self.continuity)
         target = polynomial_entity_ids(self.ref_el, embedded_degree, self.continuity)
-        # Take the first modes on each entity in the source ordering.
-        indices = [j for d, entities in source.items()
-                   for e, modes in entities.items()
-                   for j in target[d][e][:len(modes)]]
-        return numpy.array(indices, dtype=int), self.get_scale(degree) / self.get_scale(embedded_degree)
+        # The modes on each entity are hierarchical by degree.
+        return [j for dim in source for entity, modes in source[dim].items()
+                for j in target[dim][entity][:len(modes)]]
 
     def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
         """Return the matrices of multiplication by each coordinate.
@@ -718,35 +711,14 @@ class ExpansionSet(object):
     def get_dmats(self, degree, cell=0):
         """Return coefficients D[i, j, k] of mode j in derivative i of mode k."""
         key = (degree, cell)
-        if key in self._dmats_cache:
-            return self._dmats_cache[key]
-        if degree < 0:
-            raise ValueError("Differentiation requires a nonnegative degree")
+        cache = self._dmats_cache
+        try:
+            return cache[key]
+        except KeyError:
+            pass
         if degree == 0:
-            dmats = numpy.zeros((self.ref_el.get_spatial_dimension(), 1, 1))
-        else:
-            dmats = self._get_dmats(degree, cell)
-        return self._dmats_cache.setdefault(key, dmats)
+            return cache.setdefault(key, numpy.zeros((self.ref_el.get_spatial_dimension(), 1, 1), "d"))
 
-    def _get_dmats(self, degree: int, cell: int) -> numpy.ndarray:
-        """Differentiate the Dubiner recurrence in coefficient space.
-
-        Parameters
-        ----------
-        degree : int
-            Positive expansion degree.
-        cell : int
-            Local simplex index.
-
-        Returns
-        -------
-        numpy.ndarray
-            Derivative matrices with one column per input mode.
-        """
-        from scipy.sparse import csr_matrix
-
-        if self.variant not in (None, "bubble", "dual"):
-            raise ValueError(f"Invalid variant {self.variant}")
         A, _ = self.affine_mappings[cell]
         dim = len(A)
         X = _dubiner_xmats(dim, degree)
@@ -785,7 +757,7 @@ class ExpansionSet(object):
         if self.variant is not None:
             # Change from orthogonal coefficients to the requested basis.
             D = numpy.linalg.solve(jet[:, :, 0].T, D)
-        return D
+        return cache.setdefault(key, D)
 
     def tabulate(self, n, pts):
         if len(pts) == 0:
@@ -856,7 +828,7 @@ class LineExpansionSet(ExpansionSet):
         Jinv = A[0, 0] if direction is None else numpy.dot(A, direction)
         xs = numpy.add(numpy.dot(pts, A.T), b)
         results = {}
-        scale = self.get_scale(n, cell=cell) * numpy.sqrt(2 * numpy.arange(n+1) + 1)
+        scale = self.get_scale(cell=cell) * numpy.sqrt(2 * numpy.arange(n+1) + 1)
         for k in range(order+1):
             v = numpy.zeros((n + 1, *xs.shape[:-1]), xs.dtype)
             if n >= k:
