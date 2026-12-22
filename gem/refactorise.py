@@ -154,17 +154,19 @@ def _cancel_deltas(sum_indices, atomics, rest_factors, index_replacer):
     """
     _, flat_factors = traverse_product(
         Product(*rest_factors), stop_at=lambda expr: isinstance(expr, IndexSum))
-    factors = replace_unit_vectors(sum_indices, list(atomics) + flat_factors)
+    # Cancel non-atomic Deltas first so that contracting a unit vector
+    # with an argument Delta leaves the component selector atomic.
+    factors = replace_unit_vectors(sum_indices, flat_factors + list(atomics))
     cancelled, factors = delta_elimination(sum_indices, factors,
                                            index_replacer=index_replacer)
     if len(cancelled) == len(sum_indices):
         return sum_indices, atomics, rest_factors
 
     factors = [index_replacer(f, ()) for f in factors]
-    atomic_factors = factors[:len(atomics)]
+    atomic_factors = factors[len(flat_factors):]
     return (cancelled,
             tuple(f for f in atomic_factors if f != one),
-            factors[len(atomics):])
+            factors[:len(flat_factors)])
 
 
 def select_entries(expression):

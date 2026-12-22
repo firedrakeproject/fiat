@@ -129,6 +129,16 @@ def test_refactorise_free_sum_index(make_factor):
     numpy.testing.assert_array_equal(actual.arr, expected.arr)
 
 
+def test_refactorise_unit_vector_keeps_argument_delta_atomic():
+    """Contracting a unit vector with an argument Delta selects one component."""
+    a, i = (gem.Index(extent=4) for _ in range(2))
+    e = gem.Literal([0, 0, 0, 1])
+    expression = gem.IndexSum(e[i] * gem.Delta(a, i), (i,))
+
+    monomials, = collect_monomials([expression], partial(classify_arguments, {a}))
+    assert list(monomials) == [Monomial((), (gem.Delta(a, 3),), gem.Literal(1))]
+
+
 def test_refactorise_delta_trace():
     """A sum over both indices of a Delta gives the extent of the indices."""
     i, j = (gem.Index(extent=2) for _ in range(2))
