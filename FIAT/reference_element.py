@@ -1899,19 +1899,8 @@ def tuple_sum(tree):
         return tree
 
 
-def is_ufc(cell):
-    if isinstance(cell, (Point, UFCHypercube)):
-        return True
-    elif isinstance(cell, UFCSimplex):
-        return cell == ufc_simplex(cell.get_spatial_dimension())
-    elif isinstance(cell, TensorProductCell):
-        return all(is_ufc(c) for c in cell.cells)
-    else:
-        return False
-
-
 def is_hypercube(cell):
-    if isinstance(cell, (UFCInterval, Hypercube)):
+    if isinstance(cell, (Point, UFCInterval, Hypercube)):
         return True
     elif isinstance(cell, TensorProductCell):
         return all(is_hypercube(c) for c in cell.cells)
@@ -1921,20 +1910,17 @@ def is_hypercube(cell):
 
 def flatten_reference_cube(ref_el):
     """This function flattens a Tensor Product hypercube to the corresponding UFC hypercube"""
-    if ref_el.get_spatial_dimension() <= 1:
+    dim = ref_el.get_spatial_dimension()
+    if dim <= 1:
         # Just return point/interval cell arguments
         return ref_el
-    else:
-        # Handle cases where cell is a quad/cube constructed from a tensor product or
-        # an already flattened element
-        if isinstance(ref_el, TensorProductCell):
-            if is_ufc(ref_el):
-                return ufc_hypercube(ref_el.get_spatial_dimension())
-            return Hypercube(ref_el.get_spatial_dimension(), ref_el)
-        elif is_hypercube(ref_el):
-            return ref_el
-        else:
-            raise TypeError('Invalid cell type')
+    if not is_hypercube(ref_el):
+        raise TypeError('Invalid cell type')
+    if isinstance(ref_el, TensorProductCell):
+        cell = Hypercube(dim, ref_el)
+        unit_cell = ufc_hypercube(dim)
+        return unit_cell if cell == unit_cell else cell
+    return ref_el
 
 
 def flatten_entities(topology_dict):
