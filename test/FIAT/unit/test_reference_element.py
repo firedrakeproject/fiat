@@ -24,6 +24,7 @@ from FIAT.reference_element import UFCInterval, UFCTriangle, UFCTetrahedron
 from FIAT.reference_element import Point, TensorProductCell, UFCQuadrilateral, UFCHexahedron
 from FIAT.reference_element import is_hypercube, default_simplex, flatten_reference_cube, Hypercube
 from FIAT.reference_element import flatten_permutations
+from FIAT.macro import IsoSplit
 from FIAT.orientation_utils import make_entity_permutations_simplex, make_entity_permutations_tensorproduct
 
 point = Point()
@@ -40,6 +41,7 @@ default_interval = default_simplex(1)
 default_triangle = default_simplex(2)
 default_tetrahedron = default_simplex(3)
 default_interval_x_interval = TensorProductCell(default_interval, default_interval)
+split_interval_x_interval = TensorProductCell(IsoSplit(interval), IsoSplit(interval))
 default_hypercube = Hypercube(2, default_interval_x_interval)
 
 ufc_tetrahedron_21connectivity = [(0, 1, 2), (0, 3, 4), (1, 3, 5), (2, 4, 5)]
@@ -443,6 +445,7 @@ def test_flatten_preserves_vertices(cell):
                          [(interval_x_interval, UFCQuadrilateral),
                           (quadrilateral_x_interval, UFCHexahedron),
                           (TensorProductCell(quadrilateral, point), UFCQuadrilateral),
+                          (split_interval_x_interval, Hypercube),
                           (default_interval_x_interval, Hypercube)])
 def test_flatten_cell_type(cell, expected):
     assert type(flatten_reference_cube(cell)) is expected
@@ -451,6 +454,13 @@ def test_flatten_cell_type(cell, expected):
 def test_flatten_rejects_prism():
     with pytest.raises(TypeError):
         flatten_reference_cube(triangle_x_interval)
+
+
+@pytest.mark.parametrize("dim", [1, 2, 3])
+def test_default_simplex_subelements(dim):
+    cell = default_simplex(dim)
+    for d in range(dim + 1):
+        assert cell.construct_subelement(d) == default_simplex(d)
 
 
 def _vertex_index(vertices, x):

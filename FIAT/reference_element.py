@@ -1097,6 +1097,17 @@ class UFCSimplex(Simplex):
         return ufc_simplex(dimension)
 
 
+class DefaultSimplex(Simplex):
+
+    def construct_subelement(self, dimension):
+        """Constructs the reference element of a cell subentity
+        specified by subelement dimension.
+
+        :arg dimension: subentity dimension (integer)
+        """
+        return default_simplex(dimension)
+
+
 class SymmetricSimplex(Simplex):
 
     def construct_subelement(self, dimension):
@@ -1794,10 +1805,13 @@ def ufc_hypercube(spatial_dim, dtype=None):
 
 def default_simplex(spatial_dim):
     """Factory function that maps spatial dimension to an instance of
-    the UFC simplex of that dimension with vertex coordinates in {-1, 1}."""
-    cell = ufc_simplex(spatial_dim)
-    cell.vertices = tuple(tuple(2*x - 1 for x in v) for v in cell.get_vertices())
-    return cell
+    the default simplex of that dimension, with UFC entity numbering and
+    vertex coordinates in {-1, 1}."""
+    if spatial_dim == 0:
+        return Point()
+    Ref1 = ufc_simplex(spatial_dim)
+    vertices = tuple(tuple(2*x - 1 for x in v) for v in Ref1.get_vertices())
+    return DefaultSimplex(Ref1.get_shape(), vertices, Ref1.get_topology())
 
 
 def ufc_simplex(spatial_dim, dtype=None):
@@ -1900,7 +1914,7 @@ def tuple_sum(tree):
 
 
 def is_hypercube(cell):
-    if isinstance(cell, (Point, UFCInterval, Hypercube)):
+    if isinstance(cell, Hypercube) or cell.get_shape() in (POINT, LINE):
         return True
     elif isinstance(cell, TensorProductCell):
         return all(is_hypercube(c) for c in cell.cells)
