@@ -82,6 +82,15 @@ def test_taylor_constrained_polynomial_set(dim, entity_dim, weights):
     assert numpy.allclose(V.T @ coeffs, P.T)
 
 
+@pytest.mark.parametrize("degree", [0, 1])
+@pytest.mark.parametrize("scale", [None, 2.0])
+def test_constant_mode_scale(cell, degree, scale):
+    expansion = expansions.ExpansionSet(cell, scale=scale)
+    expected = 1 / numpy.sqrt(cell.volume()) if scale is None else scale
+    values = expansion.tabulate(degree, cell.get_vertices())
+    numpy.testing.assert_allclose(values[0], expected)
+
+
 @pytest.mark.parametrize("degree", [10])
 def test_expansion_values(cell, degree):
     dim = cell.get_spatial_dimension()
