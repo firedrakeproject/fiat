@@ -644,9 +644,9 @@ class ExpansionSet(object):
         X = _dubiner_xmats(dim, degree+1)[:, :, :polynomial_dimension(self.base_ref_el, degree)]
         # Map UFC coordinates to the vertices of this simplex.
         top = self.ref_el.get_topology()
-        origin, *vertices = numpy.array(self.ref_el.get_vertices_of_subcomplex(top[dim][cell]))
-        J = numpy.transpose(vertices - origin)
-        return numpy.tensordot(J, X, axes=1) + numpy.multiply.outer(origin, numpy.eye(*X.shape[1:]))
+        verts = self.ref_el.get_vertices_of_subcomplex(top[dim][cell])
+        A, b = reference_element.make_affine_mapping(reference_element.ufc_simplex(dim).get_vertices(), verts)
+        return numpy.tensordot(A, X, axes=1) + numpy.multiply.outer(b, numpy.eye(*X.shape[1:]))
 
     def get_dmats(self, degree, cell=0):
         """Returns a numpy array with the expansion coefficients dmat[k, j, i]
