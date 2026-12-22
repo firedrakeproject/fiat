@@ -13,13 +13,14 @@ import numpy
 from gem.cost import estimate_cost, index_space_literal, iteration_count
 from gem.jagged import index_components, jagged_lattice, simplex_lattice_ranks
 from gem.utils import connected_components, groupby
-from gem.node import (Memoizer, MemoizerArg, post_traversal, replace_node,
-                      reuse_if_untouched, reuse_if_untouched_arg, traversal, traversal_children)
+from gem.node import (Memoizer, MemoizerArg, post_traversal, reuse_if_untouched,
+                      reuse_if_untouched_arg, traversal, traversal_children)
 from gem.gem import (Node, Failure, Identity, Constant, Literal, Zero,
                      Product, Sum, Comparison, Conditional, Division,
                      Index, JaggedIndex, VariableIndex, Indexed, FlexiblyIndexed,
                      IndexSum, ComponentTensor, ListTensor, Delta, Variable,
                      partial_indexed, one, uint_type)
+from gem.replace import replace
 
 
 @singledispatch
@@ -165,7 +166,7 @@ def replace_indices_indexed(node, self, subst):
 def replace_indices_flexiblyindexed(node, self, subst):
     dim2idxs = tuple(
         (
-            offset if isinstance(offset, Integral) else _replace_indices_atomic(offset, self, subst),
+            offset if isinstance(offset, Integral) else self(offset, subst),
             tuple((_replace_indices_atomic(i, self, subst), s if isinstance(s, Integral) else self(s, subst)) for i, s in idxs)
         )
         for offset, idxs in node.dim2idxs
@@ -925,7 +926,8 @@ def _product_descent(expr):
     if isinstance(expr, Division):
         dividend, _ = expr.children
         # A reciprocal is a factor in its own right.
-        return () if dividend == one else (dividend,)
+        reciprocal = isinstance(dividend, Literal) and dividend.value == 1
+        return () if reciprocal else (dividend,)
     return ()
 
 
@@ -1590,7 +1592,7 @@ def tabulate_indirect_contractions(expression: Node, row_indices: dict[int, Inde
                 candidates.setdefault(table, {})[node] = Indexed(table, (gather,))
 
     for replacements in candidates.values():
-        candidate = replace_node(expression, replacements)
+        candidate = replace(expression, replacements)
         if estimate_cost((candidate,)) < estimate_cost((expression,)):
             expression = candidate
     return expression

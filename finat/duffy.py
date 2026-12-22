@@ -297,7 +297,7 @@ def dubiner_factors(expansion_set: DuffyExpansionSet, n: int, t: int, m: int,
         The reduced values omit one power of one minus the point. If m is
         zero, there is no power to omit and they equal the values.
     """
-    scale = expansion_set.get_scale(n) if t == 0 else 1.0
+    scale = expansion_set.get_scale() if t == 0 else 1.0
     dubiner = DubinerAxisExpansionSet(ufc_simplex(1), t, m, expansion_set.variant, scale)
     jet = dubiner.tabulate_jet(n - m, points, order)
     base = 1 - points[:, 0]

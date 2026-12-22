@@ -45,7 +45,7 @@ def test_duffy_reconstruction(cell: Simplex, degree: int, family: str | None) ->
             if family == "bernstein":
                 factor = BernsteinExpansionSet(interval).tabulate(degree-m, x[:, None])[i]
             else:
-                scale = expansion.get_scale(degree) if t == 0 else 1.0
+                scale = expansion.get_scale() if t == 0 else 1.0
                 dubiner = DubinerAxisExpansionSet(interval, t, m, family, scale)
                 factor = (1-x)**m * dubiner.tabulate(degree-m, x[:, None])[i]
             factors[j] = factor

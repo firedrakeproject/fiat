@@ -3,6 +3,7 @@ import gem
 import numpy as np
 from gem.utils import cached_property
 
+from finat.citations import cite
 from finat.duffy import BernsteinDuffyElement
 from finat.finiteelementbase import FiniteElementBase
 from finat.point_set import PointSet, PointSingleton
@@ -200,6 +201,8 @@ class FiatElement(FiniteElementBase):
         # point one by one, but most of the redundancy comes from
         # multiple functionals using the same quadrature rule.
         for dual in nodes:
+            if dual is None:
+                raise NotImplementedError(f"FIAT dual basis is not implemented for {type(self._element).__name__}")
             if len(dual.deriv_dict) != 0:
                 raise NotImplementedError("FIAT dual bases with derivative nodes represented via a ``Functional.deriv_dict`` property do not currently have a FInAT dual basis")
             pts = dual.get_point_dict().keys()
@@ -396,6 +399,8 @@ class RaviartThomas(VectorFiatElement):
 
 class TrimmedSerendipityFace(VectorFiatElement):
     def __init__(self, cell, degree):
+        cite("Gillette2019")
+        cite("Crum2022")
         super().__init__(FIAT.TrimmedSerendipityFace(cell, degree))
 
     @property
@@ -405,6 +410,8 @@ class TrimmedSerendipityFace(VectorFiatElement):
 
 class TrimmedSerendipityDiv(VectorFiatElement):
     def __init__(self, cell, degree):
+        cite("Gillette2019")
+        cite("Crum2022")
         super().__init__(FIAT.TrimmedSerendipityDiv(cell, degree))
 
     @property
@@ -414,6 +421,8 @@ class TrimmedSerendipityDiv(VectorFiatElement):
 
 class TrimmedSerendipityEdge(VectorFiatElement):
     def __init__(self, cell, degree):
+        cite("Gillette2019")
+        cite("Crum2022")
         super().__init__(FIAT.TrimmedSerendipityEdge(cell, degree))
 
     @property
@@ -423,6 +432,8 @@ class TrimmedSerendipityEdge(VectorFiatElement):
 
 class TrimmedSerendipityCurl(VectorFiatElement):
     def __init__(self, cell, degree):
+        cite("Gillette2019")
+        cite("Crum2022")
         super().__init__(FIAT.TrimmedSerendipityCurl(cell, degree))
 
     @property

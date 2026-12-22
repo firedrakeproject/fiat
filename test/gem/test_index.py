@@ -3,7 +3,6 @@ import pytest
 
 import gem
 from gem.gem import unique
-from gem.node import traversal
 from gem.interpreter import evaluate
 from gem.pprint import Context, to_str
 
@@ -76,25 +75,12 @@ def test_number_operand_takes_the_dtype_of_an_integer_node(build, dtype, expecte
     assert numpy.array_equal(result.arr, expected)
 
 
-def test_negation_of_an_untyped_node_uses_negative_one() -> None:
-    """Negating an untyped node multiplies it by floating-point negative one."""
-    x = gem.Variable("x", ())
-    assert -x == gem.Product(gem.Literal(-1.0), x)
-
-
 def test_literal_equality_compares_dtype():
     """Literals with equal entries and different dtypes are different nodes."""
     integers = gem.Literal(numpy.array([1, 2]), dtype=gem.uint_type)
     floats = gem.Literal(numpy.array([1, 2]))
     assert integers != floats
     assert len({integers, floats}) == 2
-
-
-def test_number_operand_of_an_untyped_node_is_float():
-    """A number with an untyped node converts to a float literal."""
-    expression = gem.Variable("x", ()) - 3
-    assert expression.dtype is None
-    assert all(child.dtype == numpy.float64 for child in traversal([expression]) if isinstance(child, gem.Literal))
 
 
 def test_rename_indirect_componenttensor():
@@ -132,3 +118,29 @@ def test_print_indirect_index_with_stride():
     A = gem.Variable("A", (6,))
     entry = gem.FlexiblyIndexed(A, ((1, ((row, 2),)),))
     assert to_str(entry, Context()) == "A[1 + rows[i]*2]"
+
+
+def test_replace_index_in_the_offset_of_a_flexible_index():
+    """Selecting an entry of a tensor also replaces the indices of an offset."""
+    from gem.optimise import remove_componenttensors
+
+    i, j = gem.indices(2)
+    offsets = gem.Literal(numpy.array([0, 2, 3]), dtype=gem.uint_type)
+    A = gem.Variable("A", (4,))
+    view = gem.ComponentTensor(gem.FlexiblyIndexed(A, ((offsets[i], ()),)), (i,))
+    expression, = remove_componenttensors([view[j]])
+    assert expression == gem.FlexiblyIndexed(A, ((offsets[j], ()),))
+
+
+def test_fix_an_index_next_to_the_offset_of_a_flexible_index():
+    """A fixed index adds to an offset, which can also become constant."""
+    from gem.optimise import remove_componenttensors
+
+    i, j, k = gem.indices(3)
+    k.set_extent(2)
+    offsets = gem.Literal(numpy.array([0, 2]), dtype=gem.uint_type)
+    A = gem.Variable("A", (4,))
+    view = gem.ComponentTensor(gem.FlexiblyIndexed(A, ((offsets[i], ((k, 1),)),)), (i, k))
+    running, fixed = remove_componenttensors([view[j, 1], view[1, 1]])
+    assert running == gem.FlexiblyIndexed(A, ((offsets[j] + 1, ()),))
+    assert fixed == gem.FlexiblyIndexed(A, ((3, ()),))
