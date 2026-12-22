@@ -733,11 +733,11 @@ class ExpansionSet(object):
             fa = 2 * csr_matrix(X[d]) + fb
             dfb = 0.5 * A[d+1:].sum(axis=0)
             dfa = A[d] + dfb
-            for prefix in reference_element.lattice_iter(0, degree, d):
-                prev = cur = idx(*prefix, 0)
-                alpha, beta = dubiner_weights(d, sum(prefix), self.variant)
-                for i in range(degree - sum(prefix)):
-                    nxt = idx(*prefix, i + 1)
+            for sub_index in reference_element.lattice_iter(0, degree, d):
+                prev = cur = idx(*sub_index, 0)
+                alpha, beta = dubiner_weights(d, sum(sub_index), self.variant)
+                for i in range(degree - sum(sub_index)):
+                    nxt = idx(*sub_index, i + 1)
                     a, b, c = coefficients(alpha, beta, i)
                     # Differentiate (a fa - b fb) u_cur - c fb^2 u_prev.
                     jet[nxt] = a * (fa @ jet[cur]) - b * (fb @ jet[cur])
