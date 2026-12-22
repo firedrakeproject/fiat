@@ -404,8 +404,7 @@ class ExpansionSet(object):
         sd = ref_el.get_spatial_dimension()
         top = ref_el.get_topology()
         # Map the UFC simplex onto [-1, 1]
-        self.base_ref_el = reference_element.ufc_simplex(sd)
-        self.base_ref_el.vertices = tuple(tuple(2*x - 1 for x in v) for v in self.base_ref_el.get_vertices())
+        self.base_ref_el = reference_element.default_simplex(sd)
         base_verts = self.base_ref_el.get_vertices()
 
         self.affine_mappings = [reference_element.make_affine_mapping(
