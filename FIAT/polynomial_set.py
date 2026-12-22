@@ -194,10 +194,18 @@ def grad(poly_set: PolynomialSet) -> PolynomialSet:
         raise ValueError("The gradient requires scalar polynomials")
     if ref_el.is_macrocell():
         raise NotImplementedError("The gradient requires a single cell")
+    expansion = poly_set.get_expansion_set()
+    degree = poly_set.get_embedded_degree()
     D = numpy.asarray(poly_set.get_dmats())
+    try:
+        # Drop the modes of the highest degree, which the gradient does not use.
+        D = D[:, expansion.get_embedding(degree - 1, degree)]
+        degree -= 1
+    except NotImplementedError:
+        # Keep the degree if the expansion is not hierarchical.
+        pass
     coeffs = numpy.moveaxis(D @ poly_set.get_coeffs().T, -1, 0)
-    return PolynomialSet(ref_el, max(poly_set.get_degree() - 1, 0), poly_set.get_embedded_degree(),
-                         poly_set.get_expansion_set(), coeffs)
+    return PolynomialSet(ref_el, max(poly_set.get_degree() - 1, 0), degree, expansion, coeffs)
 
 
 def koszul(poly_set: PolynomialSet) -> PolynomialSet:

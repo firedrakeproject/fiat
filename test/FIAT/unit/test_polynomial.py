@@ -80,6 +80,12 @@ def test_gradient_tabulation(space, dim, degree):
     numpy.testing.assert_allclose(actual, expected, atol=1e-13)
 
 
+@pytest.mark.parametrize("variant", [None, "bubble", "dual"])
+def test_gradient_embedded_degree(cell, variant):
+    P = polynomial_set.ONPolynomialSet(cell, 3, variant=variant)
+    assert polynomial_set.grad(P).get_embedded_degree() == 2
+
+
 @pytest.mark.parametrize("dim", [2, 3])
 @pytest.mark.parametrize("degree", [0, 2])
 def test_koszul_top_forms(dim, degree):
