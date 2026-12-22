@@ -18,11 +18,13 @@ and installation instructions.
 Requirements and dependencies
 =============================
 
-FIAT requires Python version 2.7 or later and depends on the
+FIAT requires Python version 3.11 or later and depends on the
 following Python packages:
 
 * NumPy
-* SymPy
+* SciPy
+* recursivenodes
+* fenics-ufl
 
 These packages will be automatically installed as part of the
 installation of FIAT, if not already present on your system.

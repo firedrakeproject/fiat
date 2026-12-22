@@ -89,19 +89,6 @@ def test_polynomial_reproduction_on_skew_quad(degree):
                                atol=1e-12, rtol=1e-12)
 
 
-@pytest.mark.parametrize("backend", ["sympy", "symengine"])
-def test_symbolic_basis_derivative(backend):
-    from finat.direct_serendipity import ds_sym, diff
-
-    sp = pytest.importorskip(backend)
-    cell = FIAT.ufc_cell("quadrilateral")
-    vertices = np.asarray(cell.get_vertices(), dtype=int)
-    _, xx, basis = ds_sym(cell.topology, 2, vs=vertices, sp=sp)
-    weights = np.prod(get_pts(cell, 2), axis=1)
-    xy = sum(w * phi for w, phi in zip(weights, basis))
-    assert np.isclose(float(diff(xy, xx, (1, 1)).subs(dict(zip(xx, [0.3, 0.6])))), 1)
-
-
 @pytest.mark.parametrize("degree", [2, 3, 4])
 @pytest.mark.parametrize("alpha", [(1, 0), (0, 1), (1, 1)])
 def test_physical_derivative_of_xy(degree, alpha):

@@ -1,18 +1,9 @@
-from itertools import chain, repeat
-
 import gem
 import numpy
-import sympy
-try:
-    import symengine
-    symbolics = symengine
-except ImportError:
-    symbolics = sympy
 from FIAT.polynomial_set import mis
 from FIAT.reference_element import UFCQuadrilateral
 from gem.differentiation import differentiate
 from gem.node import Memoizer
-from gem.unconcatenate import replace_node
 from gem.utils import cached_property
 
 from finat.citations import cite
@@ -72,7 +63,7 @@ class DirectSerendipity(DirectlyDefinedElement, FiniteElementBase):
 
     @cached_property
     def _basis(self):
-        vs, xx, phis = ds_sym(self.cell.topology, self.degree, sp=gem)
+        vs, xx, phis = ds_sym(self.cell.topology, self.degree)
         return vs, xx, gem.ListTensor(phis)
 
     @cached_property
@@ -104,26 +95,25 @@ class DirectSerendipity(DirectlyDefinedElement, FiniteElementBase):
         for n in range(1, order + 1):
             for i, j in mis(2, n):
                 derivatives[i, j] = dx(derivatives[i-1, j]) if i else dy(derivatives[i, j-1])
-        return {alpha: replace_node(phi, repl) for alpha, phi in derivatives.items()}
+        return {alpha: gem.replace(phi, repl) for alpha, phi in derivatives.items()}
 
     def mapping(self):
         return "physical"
 
 
-def ds1_sym(ct, *, vs=None, sp=symbolics):
+def ds1_sym(ct, *, vs=None):
     """Constructs lowest-order case of Arbogast's directly defined C^0 serendipity
     elements, which are a special case.
 
     :arg ct: The cell topology of the reference quadrilateral.
     :kwarg vs: (Optional) coordinates of cell on which to construct the basis.
         If it is None, this function constructs symbols for the vertices.
-    :kwarg sp: GEM, SymPy or SymEngine.
 
     :returns: Arrays of vertex coordinates, independent point coordinates
         and nodal basis functions.
     """
     # Interpolate alternating vertex values and zero edge midpoints in DS_2 (41)-(42).
-    vs, xx, phi = dsr_sym(ct, 2, vs=vs, sp=sp)
+    vs, xx, phi = dsr_sym(ct, 2, vs=vs)
     R = phi[0] - phi[1] - phi[2] + phi[3]
 
     # Resolve the affine coordinates along the two diagonals (37)-(40).
@@ -154,21 +144,7 @@ def newton_poly(nds, fs, xsym):
     return result
 
 
-def diff(expr, xx, alpha):
-    """Differentiate expr with respect to xx.
-
-    :arg expr: SymPy or SymEngine expression to differentiate.
-    :arg xx: iterable of coordinates to differentiate with respect to.
-    :arg alpha: derivative multiindex, one entry for each entry of xx
-        indicating how many derivatives in that direction.
-    :returns: Differentiated symbolic expression."""
-    if isinstance(expr, sympy.Expr):
-        return expr.diff(*(zip(xx, alpha)))
-    else:
-        return symengine.diff(expr, *(chain(*(repeat(x, a) for x, a in zip(xx, alpha)))))
-
-
-def dsr_sym(ct, r, *, vs=None, sp=symbolics):
+def dsr_sym(ct, r, *, vs=None):
     """Constructs higher-order (>= 2) case of Arbogast's directly defined C^0 serendipity
     elements, which include all polynomials of degree r plus a couple of rational
     functions.
@@ -177,16 +153,14 @@ def dsr_sym(ct, r, *, vs=None, sp=symbolics):
     :arg r: The polynomial degree of the element.
     :kwarg vs: (Optional) coordinates of cell on which to construct the basis.
         If it is None, this function constructs symbols for the vertices.
-    :kwarg sp: GEM, SymPy or SymEngine.
 
     :returns: Arrays of vertex coordinates, independent point coordinates
         and nodal basis functions.
     """
-    symbol = (lambda name: gem.Variable(name, ())) if sp is gem else sp.Symbol
     if vs is None:
-        vs = [[symbol(f"x{i}"), symbol(f"y{i}")] for i in range(4)]
+        vs = [[gem.Variable(f"{x}{i}", ()) for x in "xy"] for i in ct[0]]
     vs = numpy.asarray(vs)
-    xx = numpy.array([symbol("x"), symbol("y")])
+    xx = numpy.array([gem.Variable(x, ()) for x in "xy"])
 
     # Construct the interior Lagrange basis on the triangular lattice.
     if r < 4:
@@ -231,7 +205,7 @@ def dsr_sym(ct, r, *, vs=None, sp=symbolics):
         """Subtract the interior interpolant from each column."""
         return values[0] - internal_bfs @ values[1:]
 
-    nodes1d = numpy.array([i/r if sp is gem else sp.Rational(i, r) for i in range(1, r)])
+    nodes1d = numpy.arange(1, r) / r
     edge_nodes = starts[:, None, :] + nodes1d[:, None] * tangents[:, None, :]
     edge_lam = edge_distances(edge_nodes)
     # Skip the target node in each column of the interpolation data.
@@ -275,19 +249,18 @@ def dsr_sym(ct, r, *, vs=None, sp=symbolics):
     return vs, xx, numpy.concatenate((vertex_bfs, *edge_bfs, internal_bfs))
 
 
-def ds_sym(ct, r, *, vs=None, sp=symbolics):
+def ds_sym(ct, r, *, vs=None):
     """Construct the degree-r direct serendipity basis on a physical quadrilateral.
 
     :arg ct: The cell topology of the reference quadrilateral.
     :arg r: The polynomial degree of the element.
     :kwarg vs: (Optional) coordinates of cell on which to construct the basis.
         If it is None, this function constructs symbols for the vertices.
-    :kwarg sp: GEM, SymPy or SymEngine.
 
     :returns: Arrays of vertex coordinates, independent point coordinates
         and nodal basis functions.
     """
     if r == 1:
-        return ds1_sym(ct, vs=vs, sp=sp)
+        return ds1_sym(ct, vs=vs)
     else:
-        return dsr_sym(ct, r, vs=vs, sp=sp)
+        return dsr_sym(ct, r, vs=vs)
