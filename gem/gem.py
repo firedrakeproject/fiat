@@ -717,8 +717,6 @@ class VariableIndex(IndexBase):
 
 
 class Indexed(Scalar, NonTerminal):
-    __slots__ = ('multiindex',)
-
     def __new__(cls, aggregate, multiindex):
         # Accept numpy or any integer, but cast to int.
         multiindex = MultiIndex(
@@ -744,25 +742,23 @@ class Indexed(Scalar, NonTerminal):
         # Simplify Indexed(ComponentTensor(Indexed(C, kk), jj), ii) -> Indexed(C, ll)
         # This pattern corresponds to an index replacement rule jj -> ii applied to
         # the innermost multiindex kk to produce ll.
-        # if isinstance(aggregate, ComponentTensor):
-        #     B, = aggregate.children
-        #     jj = aggregate.multiindex
-        #     ii = multiindex
-        #     if (
-        #         isinstance(B, Indexed)
-        #         # Don't do this for VariableIndex
-        #         and all(isinstance(i, Index) for i in ii)
-        #         and all(isinstance(j, Index) for j in jj)
-        #     ):
-        #         C, = B.children
-        #         kk = B.multiindex
-        #         ff = C.free_indices
-        #         if not any((j in ff) for j in jj):
-        #             # Only replace indices that are not present in C
-        #             rep = dict(zip(jj, ii))
-        #             ll = tuple(rep.get(k, k) for k in kk)
-        #             aggregate = C
-        #             multiindex = ll
+        if isinstance(aggregate, ComponentTensor):
+            B = aggregate.expression
+            jj = aggregate.multiindex
+            ii = multiindex
+            if (
+                isinstance(B, Indexed)
+                and not any(isinstance(i, VariableIndex) for i in ii)
+                and not any(isinstance(j, VariableIndex) for j in jj)
+            ):
+                C, kk = B.children
+                ff = C.free_indices
+                if not any((j in ff) for j in jj):
+                    # Only replace indices that are not present in C
+                    rep = dict(zip(jj, ii))
+                    ll = MultiIndex(rep.get(k, k) for k in kk)
+                    aggregate = C
+                    multiindex = ll
 
         # All indices fixed
         if all(isinstance(i, Constant) for i in multiindex):
@@ -774,7 +770,6 @@ class Indexed(Scalar, NonTerminal):
 
         self = super(Indexed, cls).__new__(cls)
         self.children = (aggregate, multiindex)
-        self.multiindex = multiindex
 
         new_indices = []
         for i in multiindex:
@@ -786,8 +781,13 @@ class Indexed(Scalar, NonTerminal):
 
     @property
     def aggregate(self):
-        agg, ii = self.children
+        agg, _ = self.children
         return agg
+
+    @property
+    def multiindex(self):
+        _, ii = self.children
+        return ii
 
     def index_ordering(self):
         """Running indices in the order of indexing in this node."""
@@ -948,13 +948,12 @@ class ComponentTensor(NonTerminal):
             return Zero(shape, dtype=expression.dtype)
 
         # Index folding
-        # TODO: safe to add back?
-        # if isinstance(expression, Indexed):
-        #     child, = expression.children
-        #     # Simplify ComponentTensor(Indexed(child, i), i) -> child
-        #     # Only fold if the child does not depend on the multiindex
-        #     if multiindex == expression.multiindex and not (set(multiindex) & set(child.free_indices)):
-        #         return child
+        if isinstance(expression, Indexed):
+            child = expression.aggregate
+            # Simplify ComponentTensor(Indexed(child, i), i) -> child
+            # Only fold if the child does not depend on the multiindex
+            if multiindex == expression.multiindex and not (set(multiindex.free_indices) & set(child.free_indices)):
+                return child
 
         self = super(ComponentTensor, cls).__new__(cls)
         self.children = (expression, multiindex)
@@ -1146,9 +1145,9 @@ class Delta(Scalar, NonIndexTerminal):
             # Handle multiindices
             return Product(*map(Delta, i, j, repeat(dtype)))
 
-        if isinstance(i, Integral):
+        if isinstance(i, numbers.Number):
             i = Literal(i)
-        if isinstance(j, Integral):
+        if isinstance(j, numbers.Number):
             j = Literal(j)
 
         assert not i.shape

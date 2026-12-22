@@ -356,9 +356,9 @@ def _select_expression_uncached(expressions, index, cache):
         return ComponentTensor(_select_expression(tuple(children), index, cache), multiindex)
 
     if types == {Delta}:
-        if all(e.i == k and e.j == expr.j for k, e in enumerate(expressions)):
+        if all(e.i == Literal(k) and e.j == expr.j for k, e in enumerate(expressions)):
             return expr.reconstruct(index, expr.j)
-        elif all(e.j == k and e.i == expr.i for k, e in enumerate(expressions)):
+        elif all(e.j == Literal(k) and e.i == expr.i for k, e in enumerate(expressions)):
             return expr.reconstruct(expr.i, index)
 
     if len(types) == 1:
