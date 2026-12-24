@@ -732,7 +732,7 @@ class Indexed(Scalar):
                 C, = B.children
                 kk = B.multiindex
                 ff = C.free_indices
-                # Substitution inside indirect lookups needs replace_indices.
+                # Delegate substitution inside index expressions to replace_indices.
                 hh = frozenset(chain.from_iterable(
                     k.expression.free_indices
                     for k in kk if isinstance(k, VariableIndex)))

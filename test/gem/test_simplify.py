@@ -104,7 +104,7 @@ def test_flatten_indexsum(A):
 
 
 def test_rename_index_under_variable_index():
-    """Renaming a bound index must reach the lookup of an indirect gather."""
+    """Renaming a bound index also updates the expression that selects a row."""
     values = gem.Literal(numpy.array([10.0, 20.0, 30.0]))
     lookup = gem.Literal(numpy.array([2, 0, 1], dtype=gem.uint_type),
                          dtype=gem.uint_type)
@@ -120,7 +120,7 @@ def test_rename_index_under_variable_index():
 
 
 def test_product_of_sums_over_one_index():
-    """Two sums that bind the same index expand to a double sum, not one."""
+    """Two sums that bind the same index expand to a double sum."""
     from gem.interpreter import evaluate
     from gem.optimise import make_rename_map, make_renamer
 

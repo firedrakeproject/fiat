@@ -684,7 +684,7 @@ def _plan_contraction(sum_indices, groups):
         reducible[subset] = frozenset(index for index in sum_indices
                                       if not incidence[index] & ~subset)
 
-    # Rank of each contraction index in the caller's ordering, to break ties.
+    # Original position of each index, for breaking ties between equal extents.
     position = {index: n for n, index in enumerate(sum_indices)}
 
     def order(indices):
@@ -1344,7 +1344,7 @@ def aggressive_unroll(expression):
 
 
 def _indirect_gathers(expression):
-    """Find the maps that an expression reads tables through.
+    """Find the index maps used to select table rows.
 
     :arg expression: the root of a scalar GEM expression
     :returns: an ordered mapping from each :class:`~.VariableIndex` that
@@ -1361,21 +1361,16 @@ def _indirect_gathers(expression):
 
 
 def tabulate_indirect_contractions(expression):
-    """Evaluate a contraction one time for each row of its table.
+    """Share a contraction across repeated lookups of the same row.
 
-    An expression can read a table through a map.  Each argument of the map
-    selects one row, and two arguments can select the same row.  A
-    contraction that reads the table through the map thus repeats work.
-
-    This function evaluates the contraction for each row, then reads those
-    results through the map.  The rewrite is correct only if the map does not
-    change with the contracted indices, and no other part of the contraction
-    uses the argument.  It is faster only when the gathers that share a
-    tabulation have more arguments between them than the table has rows.
+    For example, ``sum_q B[r[i], q] w[q]`` can use a table of row sums
+    ``t[j] = sum_q B[j, q] w[q]`` and read ``t[r[i]]``. This requires
+    a map independent of ``q`` and weights independent of ``i``.
+    Several maps can share the table. Keep it only if the estimated
+    cost falls.
 
     :arg expression: the root of a scalar GEM expression
-    :returns: the expression with each such contraction evaluated one time
-              for each row
+    :returns: the expression with shared row sums
     """
     gathers = _indirect_gathers(expression)
     if not gathers:

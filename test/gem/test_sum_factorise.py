@@ -233,7 +233,7 @@ def test_estimate_cost_counts_the_contraction():
 
 
 def test_contraction_plan_follows_the_callers_index_order():
-    """A plan depends only on the caller's ordering of the sum indices."""
+    """Ties between indices of equal extent follow the supplied order."""
     def plan(reverse_creation):
         if reverse_creation:
             r = gem.Index(extent=4)
@@ -241,8 +241,7 @@ def test_contraction_plan_follows_the_callers_index_order():
         else:
             q = gem.Index(extent=4)
             r = gem.Index(extent=4)
-        # Both factors carry both indices, so the two reduce at the same
-        # subset and the tie decides their order within one IndexSum.
+        # Both indices become eligible for reduction at the same point.
         factors = [gem.Indexed(gem.Variable(name, (4, 4)), (q, r))
                    for name in ("A", "B")]
         expression = optimise.sum_factorise([q, r], factors)
@@ -255,12 +254,11 @@ def test_contraction_plan_follows_the_callers_index_order():
 
 
 def test_gathers_sharing_a_table_tabulate_it_once():
-    """Several gathers of one table share a single tabulation.
+    """Several maps can share the same table of row sums.
 
-    A padded basis transformation reads one reference tabulation through a
-    map per padded column.  Each gather alone selects as many rows as it has
-    arguments, so on its own it saves nothing; together they repeat one
-    contraction once per column.
+    Each column of the padded transformation selects every row once.
+    Computing the dot products before the lookups saves work only
+    when the columns share the result.
     """
     nrows, npoints, nwidth = 4, 3, 3
     j = gem.Index(extent=nrows)
