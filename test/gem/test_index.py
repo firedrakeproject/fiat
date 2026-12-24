@@ -98,7 +98,7 @@ def test_rename_indirect_componenttensor():
 
 
 def test_index_ordering_follows_indirect_lookup():
-    """A lookup orders its running indices as it indexes them."""
+    """An indirect lookup preserves the order of its running indices."""
     k, r = gem.indices(2)
     columns = gem.Literal(numpy.zeros((3, 2)), dtype=gem.uint_type)
     lookup = gem.VariableIndex(gem.Indexed(columns, (r, k)))

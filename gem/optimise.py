@@ -103,8 +103,8 @@ def _replace_indices_atomic(i, self, subst):
         new_expr = self(i.expression, subst)
         if new_expr == i.expression:
             return i
-        # A variable index that substitution has made constant is a fixed
-        # index, and folding it lets the lookup itself be evaluated.
+        # Substitution can turn a variable index into a constant and
+        # make the entire lookup known at compile time.
         if isinstance(new_expr, Literal) and not new_expr.shape:
             return int(new_expr.array)
         return VariableIndex(new_expr)
@@ -483,14 +483,13 @@ def delta_substitution(sum_indices, factors):
 
 
 def delta_elimination(sum_indices, factors, index_replacer=None, indirect_only=False):
-    """IndexSum-Delta cancellation.
+    """Eliminate sum indices using Kronecker deltas.
 
     :arg sum_indices: free indices for contractions
     :arg factors: product factors
     :kwarg index_replacer: MemoizerArg(filtered_replace_indices)
-    :kwarg indirect_only: only cancel a Delta that compares a
-                          :class:`~.VariableIndex`, leaving one between two
-                          plain indices to a later pass
+    :kwarg indirect_only: whether to cancel only deltas that involve a
+        :class:`~.VariableIndex`
 
     :returns: optimised (sum_indices, factors)
     """
@@ -993,16 +992,15 @@ def repeated_contractions(expression):
 
 
 def _indirect_delta_axes(node, self):
-    """The axes compared by the indirect Deltas below a node, including its own.
+    """Find indices compared by indirect Kronecker deltas in this expression.
 
-    An indirect Delta compares a :class:`~.VariableIndex`, and is the only
-    kind `cancel_indirect_deltas` cancels.  Memoising this over the DAG keeps
-    the search for one linear, rather than re-walking the subtree at every
-    enclosing contraction.
+    An indirect delta compares at least one :class:`~.VariableIndex`.
+    Caching the result for each node avoids a separate traversal for
+    every enclosing contraction.
 
     :arg node: a GEM expression
     :arg self: memoizer visiting the DAG
-    :returns: the indices some indirect Delta at or below ``node`` compares
+    :returns: all indices compared by indirect deltas in the subtree
     """
     axes = frozenset().union(*map(self, traversal_children(node)))
     if isinstance(node, Delta) and any(isinstance(i, VariableIndex)
@@ -1032,21 +1030,18 @@ def _constant_map(index):
 
 
 def pull_back_indirect_delta(sum_indices, factors, replacer):
-    """Contract an indirect Delta's own axes before its column axis.
+    """Compare a direct lookup with a sum grouped by column.
 
-    ``sum_a (sum_rk v(r,k) delta(c(r,k), a)) T(a, q)`` is cancelled by
-    `delta_elimination` substituting ``a := c(r,k)``, which makes ``T``
-    depend on ``r`` and ``k`` and so forces that contraction inside the ``q``
-    loop.  When ``r`` and ``k`` are contracted here and ``T`` carries indices
-    of its own, summing them first can be cheaper: it yields a dense vector
-    indexed by ``a``. Compare the gathered and dense contractions using the
-    same arithmetic and storage model as linear-map preservation.
+    Consider ``sum_a (sum_rk v[r,k] delta(c[r,k], a)) T[a,q]``.
+    Substituting ``c[r,k]`` for ``a`` gives a lookup into ``T`` for every
+    pair ``(r,k)``. Alternatively, sum the weights ``v[r,k]`` by column
+    ``a`` first. The resulting vector is independent of ``q`` and can be
+    reused at every quadrature point.
 
     :arg sum_indices: indices contracted over the product
     :arg factors: product factors
     :arg replacer: ``MemoizerArg(filtered_replace_indices)``
-    :returns: new ``(sum_indices, factors)``, unchanged when no Delta is
-              worth pulling back
+    :returns: the indices and factors of the cheaper contraction
     """
     for delta in factors:
         if not isinstance(delta, Delta):
@@ -1071,8 +1066,7 @@ def pull_back_indirect_delta(sum_indices, factors, replacer):
         # A factor depending on a source axis must remain inside its sum.
         if any(sources.intersection(f.free_indices) for f in spanning):
             continue
-        # Cancelling couples the spanning factors to the source indices.  That
-        # only costs anything when they carry indices of their own.
+        # Substitution can repeat the lookup over the remaining free indices.
         if not any(set(f.free_indices) - sources - {column} for f in spanning):
             continue
 
@@ -1086,8 +1080,7 @@ def pull_back_indirect_delta(sum_indices, factors, replacer):
         for value in range(column.extent):
             terms = [make_product([replacer(f, substitution) for f in pulled])
                      for substitution in contributions.get(value, ())]
-            # A reference basis function that no row maps onto contributes
-            # nothing.
+            # Columns that no row selects make no contribution.
             vector[value] = make_sum(terms) if terms else Zero()
 
         rest = tuple(i for i in sum_indices if i not in sources)
@@ -1106,16 +1099,14 @@ def pull_back_indirect_delta(sum_indices, factors, replacer):
 
 
 def cancel_indirect_deltas(expression):
-    """Cancel indirect Deltas throughout a GEM expression DAG.
+    """Cancel indirect Kronecker deltas in a GEM expression.
 
-    `delta_elimination` only inspects top-level product factors, so a Delta
-    inside a preserved linear map is invisible to it.  Flattening the product
-    tree first exposes it, and hoists the contractions it sits under so that
-    substituting the Delta's variable index cannot capture them.
+    A linear map can contain a delta that :func:`delta_elimination` cannot
+    see among the outer factors. Flatten the product and rename bound
+    indices before substitution to avoid capturing a free index.
 
-    Only Deltas comparing a :class:`~.VariableIndex` are handled here.
-    Cancelling them avoids materialising an identity tensor for an indirect
-    lookup. Plain-index Deltas remain available to monomial collection.
+    An indirect delta then becomes a lookup without an identity tensor.
+    Leave deltas between ordinary indices for monomial collection.
 
     :arg expression: root of a scalar GEM expression
     :returns: the expression with those Deltas cancelled
@@ -1136,9 +1127,7 @@ def cancel_indirect_deltas(expression):
         cancelled, new_factors = delta_elimination(
             cancelled, new_factors, index_replacer=replacer, indirect_only=True)
         if tuple(cancelled) == tuple(sum_indices) and tuple(new_factors) == tuple(factors):
-            # Nothing cancelled, so rebuilding would only flatten the
-            # contractions this node nests into a single product, and sum
-            # factorisation needs them nested.
+            # Preserve the nested sums for factorisation if no delta cancels.
             return node
         factors = [replacer(factor, ()) for factor in new_factors]
         return IndexSum(make_product(factors), tuple(cancelled))
