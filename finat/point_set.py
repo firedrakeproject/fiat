@@ -220,8 +220,7 @@ class _ProductPointSet(AbstractPointSet):
 
     def __init__(self, factors):
         self.factors = tuple(factors)
-        # Each factor contributes the GEM indices of its points.  A factor
-        # that occurs twice would make both occurrences share one index.
+        # Shared indices would couple axes that must vary independently.
         if len(set(self.indices)) < len(self.indices):
             raise ValueError("Factors of a product point set must not share point indices: "
                              "pass a separate point set for each factor")
@@ -234,7 +233,7 @@ class _ProductPointSet(AbstractPointSet):
         return tuple(chain.from_iterable(ps.indices for ps in self.factors))
 
     def almost_equal(self, other, tolerance=None):
-        """Approximate numerical equality of point sets."""
+        """Compare corresponding factors to within the given tolerance."""
         return (type(self) is type(other) and len(self.factors) == len(other.factors)
                 and all(s.almost_equal(o, tolerance=tolerance)
                         for s, o in zip(self.factors, other.factors)))
@@ -263,18 +262,17 @@ def _barycentric_coordinates(eta):
 
 
 class CollapsedTensorProductPointSet(_ProductPointSet):
-    r"""A tensor product of points on the interval mapped to the simplex by collapsed coordinates.
+    r"""A tensor product of interval point sets mapped to a simplex.
 
-    The factors are one-dimensional point sets on the ``[0, 1]`` reference
-    interval.  Map their tensor product to the simplex with vertices
-    :math:`v_0, \ldots, v_d` by
+    Each factor supplies one collapsed coordinate on the unit interval.
+    For a simplex with vertices :math:`v_0, \ldots, v_d`, the physical
+    point :math:`x` is
 
     .. math:: x = \sum_{i=0}^d \lambda_i v_i, \qquad
               \lambda_0 = \prod_u (1 - \eta_u), \qquad
               \lambda_{t+1} = \eta_t \prod_{u>t}(1 - \eta_u).
 
-    Unlike a :class:`TensorPointSet`, the factors do not give the Cartesian
-    coordinates of the points.
+    Each Cartesian coordinate can depend on several factors.
 
     Parameters
     ----------
@@ -282,12 +280,14 @@ class CollapsedTensorProductPointSet(_ProductPointSet):
         One-dimensional point sets of collapsed coordinates, one per
         spatial dimension of the simplex.
     ref_el : FIAT.reference_element.Simplex, optional
-        Target simplex. Defaults to the unit simplex.
+        The target simplex, which defaults to the unit simplex.
 
     Raises
     ------
     ValueError
-        If the factors do not give one interval per dimension of the simplex.
+        If there are no factors, if any factor has dimension other than one,
+        or if two factors share an index. The target must be a simplex
+        with one dimension per factor.
     """
 
     def __init__(self, factors, ref_el=None):

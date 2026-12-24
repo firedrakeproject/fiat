@@ -1,9 +1,9 @@
 """Cost models for GEM expressions.
 
-Both the scheduler and the factorisation pass use `node_cost` for a
-single scalar operation. The scheduler counts executions in a loop nest.
-Before scheduling, `estimate_cost` counts each distinct subexpression
-once over the domain of its free indices.
+:func:`node_cost` gives the cost of one operation. The scheduler counts
+how often the enclosing loops execute it. Before scheduling,
+:func:`estimate_cost` counts one execution for each combination of
+the free indices.
 """
 
 import math
@@ -82,10 +82,10 @@ def iteration_count(indices):
 
 
 def domain_size(indices):
-    """Count the points of an iteration space, honouring jagged bounds.
+    """Count the points in the iteration domain.
 
-    A :class:`~gem.gem.JaggedIndex` whose parents are among ``indices``
-    runs over a simplex lattice rather than its rectangular box.
+    A jagged index uses its reduced bound when all its parents occur
+    in ``indices``. Otherwise it uses its full extent.
 
     :arg indices: indices an operation depends on
     :returns: the number of executions of the operation
@@ -101,10 +101,9 @@ def domain_size(indices):
 
 
 def index_space_literal(indices):
-    """The cardinality of the iteration domain, as a scalar.
+    """Return the number of index tuples as a scalar literal.
 
-    The empty product is one, so contracting it counts the tuples in the
-    index space.
+    Summing the empty product over the indices counts each tuple once.
 
     :arg indices: indices spanning the space
     :returns: the number of points as a floating-point literal

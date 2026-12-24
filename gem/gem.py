@@ -607,8 +607,7 @@ class Index(IndexBase):
     # Not true object count, just for naming purposes
     _count = 0
 
-    # Indices whose values reduce the iteration bound; JaggedIndex overrides
-    # this with a slot, so every index answers to `parents`.
+    # Indices that reduce the upper bound of this index.
     parents = ()
 
     __slots__ = ('name', 'extent', 'count')
@@ -649,14 +648,12 @@ class Index(IndexBase):
 
 
 class JaggedIndex(Index):
-    """Free index whose effective iteration bound depends on the values of
-    other (parent) free indices.
+    """A free index whose upper bound depends on its parent indices.
 
-    The iteration bound is ``0 <= i < extent - (p_1 + ... + p_k)`` for
-    parent indices ``p_1, ..., p_k``. The ``extent`` attribute is the static
-    upper bound. Sums use the reduced bound when all parents are in
-    scope. Otherwise they use the full extent, so the factors of a
-    contraction must vanish outside the lattice when multiplied together.
+    For parents ``p_1, ..., p_k``, the range is
+    ``0 <= i < extent - (p_1 + ... + p_k)``. A sum uses this bound when
+    all parents are in scope. Otherwise it uses the full extent, so
+    the product of the factors must vanish outside the lattice.
 
     Parameters
     ----------

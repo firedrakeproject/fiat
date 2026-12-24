@@ -23,15 +23,15 @@ from FIAT.reference_element import multiindex_equal
 class BernsteinExpansionSet(DuffyExpansionSet):
     r"""Bernstein polynomial expansion set on a simplex.
 
-    The members are ordered as :func:`FIAT.reference_element.multiindex_equal`
-    orders the barycentric exponents :math:`\alpha = (\alpha_0, \dots, \alpha_d)`.
-    On collapsed coordinates, the lattice multi-index
-    :math:`i = (\alpha_d, \dots, \alpha_1)` reads the point axes in reverse
-    order, and the members factor as (Ainsworth et al. 2011)
+    :func:`FIAT.reference_element.multiindex_equal` orders the barycentric
+    exponents :math:`\alpha = (\alpha_0, \dots, \alpha_d)`. For a polynomial
+    of degree :math:`n`, let :math:`i = (\alpha_d, \dots, \alpha_1)` and
+    :math:`m_t = \sum_{s<t} i_s`. The factors use the collapsed coordinates
+    in reverse order (Ainsworth et al. 2011).
 
     .. math:: B^n_\alpha = \prod_t B^{n - m_t}_{i_t}(\eta_{d-1-t}).
 
-    The lexicographic order of :math:`i` is the order of the members.
+    Lexicographic order of :math:`i` gives the basis order.
     """
 
     def __init__(self, ref_el):
@@ -49,8 +49,10 @@ class BernsteinExpansionSet(DuffyExpansionSet):
     def get_barycentric_derivative_indices(self, degree: int) -> numpy.ndarray:
         r"""Select the coefficients of each barycentric derivative.
 
-        For each multi-index :math:`\gamma` of degree :math:`n-1`, the coefficient
-        of the derivative with respect to :math:`\lambda_k` is :math:`n c_{\gamma+e_k}`.
+        Let :math:`c` be the coefficients of a polynomial of degree :math:`n`.
+        For each multi-index :math:`\gamma` of degree :math:`n-1`, the derivative
+        with respect to :math:`\lambda_k` has coefficient :math:`n c_{\gamma+e_k}`,
+        where :math:`e_k` is the unit vector along axis :math:`k`.
 
         Parameters
         ----------
@@ -60,8 +62,9 @@ class BernsteinExpansionSet(DuffyExpansionSet):
         Returns
         -------
         numpy.ndarray
-            Entry (k, i) is the index of the degree-n member whose derivative
-            is n times member i of degree n-1.
+            The coefficient indices for each derivative. Entry ``(k, i)``
+            selects the coefficient that contributes to term ``i`` of the
+            derivative with respect to :math:`\lambda_k`.
         """
         # Adding e_k preserves lexicographic order. Select exactly those
         # degree-n members whose kth exponent is positive.

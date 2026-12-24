@@ -18,7 +18,8 @@ def tabulate(table, ps):
 
 
 def collapsed_point_set(sd):
-    # Unequal point counts per axis, including the collapsed vertices and edges at eta = 1
+    # Different point counts distinguish the axes. The endpoint eta = 1
+    # includes collapsed vertices and edges.
     return CollapsedTensorProductPointSet([PointSet(numpy.linspace(0, 1, 3 + q)[:, None])
                                            for q in range(sd)])
 
@@ -41,11 +42,11 @@ def test_duffy_basis_evaluation(sd, degree, element):
     weights = rng.random(len(ps.points))
     r = gem.Index(extent=fe.space_dimension())
     for alpha in expected:
-        # A cellwise constant tabulation has no point index
+        # A cellwise constant has no point index.
         values = numpy.broadcast_to(tabulate(expected[alpha], dense_ps), (len(ps.points), fe.space_dimension()))
         assert numpy.allclose(tabulate(result[alpha], ps), values, rtol=1E-12, atol=1E-12)
 
-        # The action on coefficients, and the transpose action on point data
+        # Check the action on coefficients and the transpose action on point data.
         action = gem.IndexSum(gem.Product(gem.Indexed(gem.Literal(coefficients), (r,)),
                                           gem.Indexed(result[alpha], (r,))), (r,))
         action, = evaluate([gem.optimise.contraction(action)])
@@ -59,7 +60,7 @@ def test_duffy_basis_evaluation(sd, degree, element):
 
 @pytest.mark.parametrize("sd", [2, 3])
 def test_duffy_values_share_gradient_reductions(sd):
-    """The action on the values reuses the innermost reductions of the gradient."""
+    """Values and gradients share the innermost sums."""
     fe = finat.Legendre(ufc_simplex(sd), 4)
     result = fe.basis_evaluation(1, collapsed_point_set(sd))
     r = gem.Index(extent=fe.space_dimension())
@@ -81,7 +82,7 @@ def test_duffy_values_share_gradient_reductions(sd):
 @pytest.mark.parametrize("order", [0, 1])
 @pytest.mark.parametrize("sd", [2, 3])
 def test_duffy_factors_vanish_outside_lattice(sd, order, element):
-    """A sum over the whole box that holds the lattice gives the same result."""
+    """Summing over the enclosing box gives the same result as summing over the lattice."""
     degree = 2
     fe = element(ufc_simplex(sd), degree)
     ps = collapsed_point_set(sd)

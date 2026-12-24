@@ -562,9 +562,8 @@ def associate(operator, operands):
 def _independent_contractions(sum_indices, groups):
     """Split a contraction into independent subproblems.
 
-    Two contraction indices only interact if some factor carries both of
-    them, so the factors and the indices form a graph whose connected
-    components can be contracted separately.
+    Two summed indices belong to the same component if a chain of factors
+    connects them. Each component can be contracted independently.
 
     :arg sum_indices: free indices for contractions
     :arg groups: product factors, grouped by free indices
@@ -678,13 +677,13 @@ def _plan_contraction(sum_indices, groups):
 
 @lru_cache(maxsize=1024)
 def _plan_product_tree(groups, sum_indices, extents):
-    """Plan a product tree for factors carrying the given index positions.
+    """Choose a product tree using the positions and extents of the indices.
 
     :arg groups: for each factor, the positions of its free indices
     :arg sum_indices: positions of the contraction indices
     :arg extents: extent of the index at each position
-    :returns: the tree, as nested (factor or (left, right), reduced indices)
-              pairs, and its arithmetic cost
+    :returns: the tree and its arithmetic cost. Each node pairs a factor or
+              a pair of subtrees with the indices to sum over at that node.
     """
     # One bit per factor that depends on the index.
     incidence = {index: sum(1 << n for n, group in enumerate(groups) if index in group)
@@ -849,8 +848,8 @@ def _rename_indices(indices: tuple[Index, ...], reserved: set[Index], rename_map
     """
     replacements = {i: j for i, j in subst if isinstance(j, Index)}
     renames = {}
-    # Parents are created before their children. Use that order to rename
-    # them even when the inner sum binds its child first.
+    # Rename parents before children, even if an inner sum binds a
+    # child first. Creation order puts each parent before its children.
     for i in sorted(indices):
         parents = tuple(replacements.get(p, p) for p in i.parents)
         j = i
@@ -1293,7 +1292,7 @@ def contraction(expression):
     expression = index_replacer(expression, ())
 
     def flatten(root):
-        """Break the product tree at ``root`` up and cancel its Deltas."""
+        """Flatten the product at ``root`` and cancel its Kronecker deltas."""
         # The root is the contraction to optimise, so always expand it.
         keep = repeated_contractions(root)
         sum_indices, factors = traverse_product(
@@ -1509,16 +1508,15 @@ def tabulate_indirect_contractions(expression: Node, row_indices: dict[int, Inde
     expression
         The root of a scalar GEM expression.
     row_indices
-        A mapping from the number of rows in a table to a shared row
-        index. Assignments that share this index can reuse the same
-        contraction.
+        A shared row index for each table height. Assignments that use
+        the same index can share the contraction.
     ordering
         The free indices of the output in loop order.
 
     Returns
     -------
     gem.gem.Node
-        The expression with each profitable contraction tabulated by row.
+        The expression with row sums that lower the estimated cost.
     """
     gathers = _indirect_gathers(expression)
     if not gathers:
@@ -1571,14 +1569,14 @@ def tabulate_indirect_contractions(expression: Node, row_indices: dict[int, Inde
 
 
 def unroll_sparse_gathers(expressions: Iterable[Node]) -> list[Node]:
-    r"""Tabulate the product of a sparse matrix with a vector entry by entry.
+    r"""Expand weighted lookups into one expression per output entry.
 
-    A sparse matrix can be stored in tables of row numbers and weights with the
-    same number of slots for each column. Each product with a vector ``w`` is
-    then a sum over the slots ``k`` of ``weights[i, k] * w[rows[i, k]]``.
-    Columns with fewer nonzeros are padded with zero weights, and the C compiler
-    cannot remove ``0.0*w[0]``. This function evaluates the tables for each
-    ``i``, so that the padding vanishes and the unit weights are not multiplied.
+    Column ``i`` of a sparse matrix stores row numbers and weights in a
+    fixed number of slots. Its dot product with ``w`` sums the terms
+    ``weights[i, k] * w[rows[i, k]]`` over slots ``k``. Evaluating the
+    weights at compile time removes padded entries and multiplications
+    by one. In particular, a zero weight must not cause a read of a
+    padded entry that could contain NaN.
 
     Parameters
     ----------
@@ -1588,9 +1586,8 @@ def unroll_sparse_gathers(expressions: Iterable[Node]) -> list[Node]:
     Returns
     -------
     list[gem.gem.Node]
-        The expressions, where a :class:`~.ListTensor` holds the entries of each
-        product. A gather without weights, such as a permutation, has nothing
-        to simplify and does not change.
+        The expanded products as :class:`~.ListTensor` objects. Unweighted
+        lookups, such as permutations, remain unchanged.
     """
     def reads(node: Node, aggregate: type) -> bool:
         return isinstance(node, (Indexed, FlexiblyIndexed)) and isinstance(node.children[0], aggregate)
@@ -1625,12 +1622,12 @@ def unroll_sparse_gathers(expressions: Iterable[Node]) -> list[Node]:
 
 
 def unroll_scatters(pairs: Iterable[tuple[Node, Node]]) -> list[tuple[Node, Node]]:
-    """Write one sum for each output entry that a sparse matrix contributes to.
+    """Collect the contributions to each output entry of a sparse matrix product.
 
-    This is the transpose of :func:`unroll_sparse_gathers`. For
-    example, ``A[rows[i, k]] += weights[i, k] * t[i]`` becomes
-    ``A[0] += t[0] - t[2]`` and so on, without the zero weights that pad the
-    tables. A scatter without weights, or into a matrix, does not change.
+    This is the transpose of :func:`unroll_sparse_gathers`. For example,
+    if columns 0 and 2 contribute to entry 0 with weights 1 and -1, the
+    update becomes ``A[0] += t[0] - t[2]``. Unweighted scatters and
+    matrix outputs remain unchanged.
 
     Parameters
     ----------

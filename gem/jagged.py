@@ -42,7 +42,7 @@ def jagged_lattice(multiindex):
 
 
 def index_components(indices):
-    """Partition indices into connected parent domains."""
+    """Group indices connected by a chain of parent dependencies."""
     indices = tuple(indices)
     edges = ((index, *index.parents) for index in indices
              if index.parents and all(p in indices for p in index.parents))
@@ -60,8 +60,8 @@ def simplex_size(component: tuple[Index, ...]) -> int | None:
     Returns
     -------
     int or None
-        A lattice of degree :math:`n` in :math:`d` dimensions has
-        :math:`\binom{n+d}{d}` points. Return None for other domains.
+        The number of points, :math:`\binom{n+d}{d}`, for a lattice of
+        degree :math:`n` in :math:`d` dimensions, or ``None`` for other domains.
     """
     extent = component[0].extent
     if len(component) == 1:
@@ -75,7 +75,7 @@ def simplex_size(component: tuple[Index, ...]) -> int | None:
 
 
 def compact_index_layout(indices):
-    """Compact a product of independent simplex lattices.
+    """Determine the storage layout for independent simplex lattices.
 
     Parameters
     ----------
@@ -85,16 +85,15 @@ def compact_index_layout(indices):
     Returns
     -------
     shape : tuple of int
-        Compact storage shape.
+        The shape of the temporary after compaction.
     layout : tuple
-        Scalar indices and compact simplex components.
+        One index or tuple of lattice indices per axis of the temporary.
 
     Notes
     -----
-    A simplex lattice is stored along one compact dimension holding just
-    its lattice points, in lexicographic order. Rectangular padding is
-    exponential in the lattice dimension, so it is avoided whenever the
-    lattice is smaller than the box enclosing it.
+    A single axis stores the points of each complete simplex lattice
+    in lexicographic order. For example, a triangular lattice of degree
+    two needs six entries in place of a three-by-three array.
 
     """
     shape = []
@@ -113,7 +112,7 @@ def compact_index_layout(indices):
 
 @lru_cache(maxsize=128)
 def _lattice_ranks(layout):
-    """Rank of every point of one structural jagged iteration domain."""
+    """Return the lexicographic rank of each point in the iteration domain."""
     points = lattice_points(layout)
     ranks = numpy.zeros(tuple(extent for extent, _ in layout), dtype=uint_type)
     ranks[tuple(points.T)] = numpy.arange(len(points), dtype=uint_type)
@@ -132,9 +131,8 @@ def simplex_lattice_ranks(component):
     Returns
     -------
     numpy.ndarray
-        Rectangular table of the lexicographic rank of each lattice
-        point, indexed by the lattice indices themselves. Entries
-        outside the jagged bounds are never read and are set to zero.
+        The position of each point in lexicographic order. Entries outside
+        the lattice contain zero.
 
     """
     return _lattice_ranks(jagged_layout(component))

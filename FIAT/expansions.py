@@ -344,7 +344,7 @@ def dubiner_recurrence(dim: int,
                        scale: float,
                        variant: str | None = None,
                        *, axis_shift: int = 0, degree_shift: int = 0) -> list[numpy.ndarray]:
-    """Tabulate a Dubiner expansion set using the recurrence from (Kirby 2010).
+    """Tabulate a Dubiner expansion using the recurrence of Kirby (2010).
 
     Parameters
     ----------
@@ -355,15 +355,14 @@ def dubiner_recurrence(dim: int,
     order : int
         The maximum order of differentiation.
     ref_pts : numpy.ndarray
-        An ``ndarray`` with the coordinates on the default (-1, 1)^d simplex.
+        The evaluation points on the default simplex in ``[-1, 1]^d``.
     Jinv : numpy.ndarray
         The inverse of the Jacobian of the coordinate mapping from the default simplex.
     scale : float
-        A scale factor that sets the first member of expansion set.
+        The scale factor for the first member of the expansion set.
     variant : str, optional
-        Choose between the default (None) orthogonal basis,
-        'bubble' for integrated Jacobi polynomials,
-        or 'dual' for the L2-duals of the integrated Jacobi polynomials.
+        The orthogonal basis (``None``), integrated Jacobi polynomials
+        (``"bubble"``) or their L2 duals (``"dual"``).
     axis_shift : int, optional
         The first collapsed axis to tabulate.
     degree_shift : int, optional
@@ -372,7 +371,7 @@ def dubiner_recurrence(dim: int,
     Returns
     -------
     list[numpy.ndarray]
-        A list of numpy arrays with tabulations of the expansion set and its derivatives.
+        The tabulated basis functions and their derivatives.
 
     """
     if variant not in [None, "bubble", "dual"]:
@@ -871,13 +870,12 @@ class ExpansionSet(object):
 class DubinerAxisExpansionSet(ExpansionSet):
     r"""The factors of the Dubiner expansion on one axis.
 
-    On the unit interval, member :math:`i` is the normalized Jacobi
-    polynomial :math:`h_i(\eta)`. Its weights depend on the axis
-    and the total degree of the preceding axes in the simplex. The
-    first axis carries the overall scale and sign of the expansion.
-    The member is singular in Cartesian coordinates at the collapsed
-    vertex, but its product with the powers of :math:`1-\eta` on the
-    later axes is a polynomial.
+    On the unit interval, member :math:`i` is a Jacobi polynomial
+    :math:`h_i(\eta)`. Its parameters depend on the axis and the total degree
+    on the preceding axes. The first axis includes the scale and sign of the
+    expansion. At a collapsed vertex, the inverse coordinate map can be
+    singular. The powers of :math:`1-\eta` on the later axes cancel the
+    denominators, so the product is a polynomial in Cartesian coordinates.
 
     Parameters
     ----------
@@ -954,10 +952,10 @@ class DuffyExpansionSet(ExpansionSet):
 
     .. math:: \lambda_{q+1} = \eta_q \prod_{u > q} (1 - \eta_u).
 
-    On a tensor-product grid of collapsed coordinates, the lattice polynomials
-    :math:`\phi` are products of one-dimensional factors.  The members of the expansion set are
-    :math:`M \phi` with the sparse matrix :math:`M` from
-    :meth:`get_duffy_map`.  This class implements the Dubiner basis.
+    On a tensor product grid in collapsed coordinates, each lattice polynomial
+    is a product of one-dimensional factors. Let :math:`\phi` be the vector of
+    these polynomials. The expansion basis is :math:`M \phi`, where
+    :meth:`get_duffy_map` supplies the sparse matrix :math:`M`.
     """
 
     def get_duffy_map(self, n):

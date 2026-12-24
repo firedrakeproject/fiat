@@ -1,9 +1,9 @@
-r"""Sum-factorised tabulation of simplicial elements on collapsed point sets.
+r"""Sum factorisation on simplices in collapsed coordinates.
 
 The collapsed coordinates :math:`\eta \in [0, 1]^d` give barycentric coordinates
-:math:`\lambda_{k+1} = \eta_k T_k` with :math:`T_k = \prod_{l > k} (1 - \eta_l)`. The
-inverse map is singular where :math:`T_k = 0`, so this module only tabulates
-polynomials in :math:`\eta`, and never computes :math:`\eta` from :math:`x`.
+:math:`\lambda_{k+1} = \eta_k T_k`, where :math:`T_k = \prod_{l > k} (1 - \eta_l)`.
+The inverse map is singular where :math:`T_k = 0`. Evaluating polynomials
+directly in :math:`\eta` avoids this singularity.
 """
 
 from abc import ABCMeta, abstractmethod
@@ -23,23 +23,20 @@ from finat.point_set import CollapsedTensorProductPointSet, PointSet, PointSingl
 
 
 class DuffyElement(metaclass=ABCMeta):
-    r"""Mixin for scalar elements whose expansion set factors on collapsed coordinates.
+    r"""A mixin for scalar elements with separable factors in collapsed coordinates.
 
-    On a :class:`~.CollapsedTensorProductPointSet`, the element tabulates the
-    lattice polynomials :math:`\phi` of its :class:`~FIAT.expansions.DuffyExpansionSet`
-    as sums of products of one-dimensional tabulations, and maps them to its basis
-    :math:`\psi = C \phi` with a sparse matrix :math:`C`. Each subclass tabulates
-    one family of lattice polynomials.
+    On a :class:`~.CollapsedTensorProductPointSet`, each subclass tabulates
+    its lattice polynomials :math:`\phi` using one-dimensional factors.
+    The sparse matrix :math:`C` maps these polynomials to the element basis
+    :math:`\psi = C \phi`.
     """
 
     def basis_evaluation(self, order, ps, entity=None, coordinate_mapping=None):
-        """Return code for evaluating the element at known points on the
-        reference element.
+        """Tabulate the basis on the reference element.
 
-        On a collapsed point set on the reference simplex, the values and first
-        derivatives on the cell are sum-factorised.  Collapsed point sets
-        with points only known at runtime are evaluated at their
-        coordinates.  Any other request is an ordinary evaluation.
+        Use sum factorisation for values and first derivatives at known points
+        on a collapsed grid. For points supplied at run time, evaluate the
+        basis at their coordinates. Other requests use ordinary tabulation.
         """
         if isinstance(ps, CollapsedTensorProductPointSet):
             if not all(isinstance(factor, (PointSet, PointSingleton))
@@ -103,8 +100,8 @@ class DuffyElement(metaclass=ABCMeta):
         Returns
         -------
         tuple[gem.Node, list[gem.Node]]
-            The values and, for order one, the derivatives with respect to
-            each coordinate of the unit simplex.
+            The basis values and, for order one, the derivatives with respect
+            to each coordinate of the unit simplex.
         """
 
 
@@ -122,9 +119,9 @@ class BernsteinDuffyElement(DuffyElement):
             # All barycentric derivatives share the lattice of degree n - 1.
             lower, lower_axes = _collapse(n - 1, factors)
             lower_phi = _bernstein(lower_axes)
-            # Differentiate the coefficients before evaluating the polynomial.
-            # On the unit simplex, the coefficient at gamma of derivative k
-            # is n times the difference c[gamma + e_k] - c[gamma + e_0].
+            # On the unit simplex, derivative k has coefficient
+            # n * (c[gamma + e_k] - c[gamma + e_0]) at multi-index gamma.
+            # Take the difference before evaluating the basis.
             columns = expansion_set.get_barycentric_derivative_indices(n)
             maps = [_basis_map(C[:, indices], r, lower) for indices in columns]
             gradient = [n * gem.IndexSum((entry_k - maps[0]) * lower_phi, lower)
@@ -177,7 +174,7 @@ def _basis_map(C: scipy.sparse.csr_array, r: gem.Index, lattice: tuple[gem.Jagge
     Returns
     -------
     gem.Node
-        Scalar entry of the map with free indices r and the lattice indices.
+        The entry in row ``r`` and the column selected by the lattice indices.
     """
     # Store the nonzeros of each column at the corresponding lattice point.
     C = C.tocsc()
@@ -201,10 +198,10 @@ def _basis_map(C: scipy.sparse.csr_array, r: gem.Index, lattice: tuple[gem.Jagge
 
 
 class _CollapsedAxis:
-    """The tabulations of one collapsed coordinate.
+    """Tabulations along one axis in collapsed coordinates.
 
-    Its lattice index i has degree n - m, where m is the total degree on the
-    preceding axes.
+    For total degree n and degree m on the preceding axes, the mode
+    index i ranges from zero to n - m.
     """
 
     def __init__(self, n: int, parents: tuple[gem.Index, ...], ps: PointSet | PointSingleton) -> None:
@@ -216,8 +213,8 @@ class _CollapsedAxis:
         if len(parents) < 2:
             indices = (parents[0] if parents else 0, self.index)
         else:
-            # Store one row for each pair (m, i). A contraction over the
-            # points can then reuse the row for all parents of degree m.
+            # All tuples of parent indices with the same total degree m
+            # share the row for (m, i).
             modes = (*parents, self.index)
             points = jagged_lattice(modes)
             self.rows = tuple(jagged_lattice(modes[:2]).T)
@@ -229,7 +226,7 @@ class _CollapsedAxis:
         self.indices = (*indices, *(ps.indices or (0,)))
 
     def zeros(self) -> numpy.ndarray:
-        """Allocate a zero-extended interval tabulation indexed by m, mode and point."""
+        """Allocate a table of zeros indexed by preceding degree, mode and point."""
         return numpy.zeros((self.num_rows, self.index.extent, len(self.points)),
                            dtype=numpy.result_type(self.points, 1.0))
 
@@ -241,7 +238,7 @@ class _CollapsedAxis:
         return gem.Literal(table)[self.indices]
 
     def removed_power(self) -> gem.Node:
-        """Tabulate the ratio of the values to the reduced values on this axis."""
+        """Return the factor that restores the power omitted from the reduced values."""
         parents = self.index.parents
         m = numpy.indices((self.n + 1,) * len(parents)).sum(axis=0)
         ratio = numpy.where(m[..., None] > 0, 1 - self.points[:, 0], 1.0)
@@ -255,9 +252,8 @@ def _bernstein(axes: list[_CollapsedAxis]) -> gem.Node:
 
     .. math:: B^n_{pq}(\eta) = B^n_p(\eta_1) B^{n-p}_q(\eta_0).
 
-    In general, the first axis is the last collapsed coordinate, and each
-    axis has the degree left over by the preceding axes.  The factors are
-    polynomials, so there is no singularity at the collapsed vertex.
+    Each successive axis uses the degree remaining after the earlier
+    axes. The factors are polynomials even at a collapsed vertex.
     """
     bernstein = BernsteinExpansionSet(ufc_simplex(1))
     values = []
@@ -272,7 +268,7 @@ def _bernstein(axes: list[_CollapsedAxis]) -> gem.Node:
 
 def dubiner_factors(expansion_set: DuffyExpansionSet, n: int, t: int, m: int,
                     points: numpy.ndarray, order: int) -> tuple[numpy.ndarray, ...]:
-    """Tabulate the interval factors for one preceding total degree.
+    """Tabulate the factors on one axis for a fixed degree on the preceding axes.
 
     Parameters
     ----------
@@ -292,10 +288,10 @@ def dubiner_factors(expansion_set: DuffyExpansionSet, n: int, t: int, m: int,
     Returns
     -------
     tuple[numpy.ndarray, ...]
-        Values, and for order one, derivatives and reduced values.
-        Each array has one row for each mode from zero through n - m.
-        The reduced values omit one power of one minus the point. If m is
-        zero, there is no power to omit and they equal the values.
+        The values and, for order one, the derivatives and reduced values.
+        Each array has one row per mode from zero through ``n - m``. The
+        reduced values omit one factor of ``1 - x`` at each point ``x``
+        when ``m`` is positive. For ``m = 0`` they equal the values.
     """
     scale = expansion_set.get_scale() if t == 0 else 1.0
     dubiner = DubinerAxisExpansionSet(ufc_simplex(1), t, m, expansion_set.variant, scale)

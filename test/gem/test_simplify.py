@@ -219,7 +219,7 @@ def test_delta_elimination_preserves_indirect_free_index():
 
 
 def test_distribute_sum_preserves_rectangular_multiplicity():
-    """Preserve rectangular contraction multiplicity after distribution."""
+    """A term independent of a summation index retains its multiplicity."""
     indices = tuple(gem.Index(extent=2) for _ in range(2))
     extra = gem.Index(extent=2)
 
@@ -237,7 +237,7 @@ def test_distribute_sum_preserves_rectangular_multiplicity():
 
 
 def test_sum_factorise_jagged_distribution():
-    """Preserve the joint jagged domain after distribution."""
+    """Distribution preserves the joint bounds of jagged indices."""
     parent = gem.JaggedIndex(extent=3)
     child = gem.JaggedIndex(extent=3, parents=(parent,))
 
@@ -442,7 +442,7 @@ def test_unroll_sparse_gather_preserves_jagged_sum():
 
 
 def test_unroll_sparse_gather_drops_padding():
-    """Do not read the vector entry that the padding of a sparse matrix points to."""
+    """Padding in a sparse matrix cannot cause a read of an unused vector entry."""
     i = gem.JaggedIndex(extent=2)
     j = gem.JaggedIndex(extent=2, parents=(i,))
     k = gem.Index(extent=2)
