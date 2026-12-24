@@ -264,27 +264,17 @@ def _evaluate_conditional(e, self):
 def _evaluate_indexed(e, self):
     """Indexing maps shape to free indices"""
     val = self(e.children[0])
-    fids = tuple(i for i in e.multiindex if isinstance(i, gem.Index))
+    fids = e.free_indices
+    axes = dict(zip(fids, numpy.indices(tuple(i.extent for i in fids), sparse=True)))
 
-    idx = []
-    # First pick up all the existing free indices
-    for _ in val.fids:
-        idx.append(slice(None))
-    # Now grab the shape axes
-    for i in e.multiindex:
-        if isinstance(i, gem.Index):
-            # Free index, want entire extent
-            idx.append(slice(None))
-        elif isinstance(i, gem.VariableIndex):
-            # Variable index, evaluate inner expression
-            result = self(i.expression)
-            assert not result.tshape
-            idx.append(result[()])
-        else:
-            # Fixed index, just pick that value
-            idx.append(i)
-    assert len(idx) == len(val.tshape)
-    return Result(val[idx], val.fids + fids)
+    def position(i):
+        if isinstance(i, gem.VariableIndex):
+            lookup = self(i.expression)
+            return lookup.arr[tuple(axes[f] for f in lookup.fids)].astype(int)
+        return axes.get(i, i)
+
+    index = (*(axes[f] for f in val.fids), *map(position, e.multiindex))
+    return Result(val.arr[index], fids)
 
 
 @_evaluate.register(gem.ComponentTensor)
