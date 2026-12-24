@@ -934,11 +934,12 @@ def traverse_sum(expression, stop_at=None):
 
 
 def is_linear_map(node, linear_indices):
-    """Check whether a sum depends on exactly one argument index.
+    """Check whether a node represents a linear map of one argument.
 
     :arg node: GEM expression
     :arg linear_indices: set of argument indices
-    :returns: whether the sum depends on exactly one argument index
+    :returns: whether the node is a Sum or IndexSum with exactly one
+              free index in ``linear_indices``
     """
     return (isinstance(node, (Sum, IndexSum))
             and len(linear_indices.intersection(node.free_indices)) == 1)
@@ -949,7 +950,7 @@ def has_linear_maps(expressions, linear_indices):
 
     :arg expressions: roots of the GEM expression DAG
     :arg linear_indices: argument indices
-    :returns: whether preserving linear maps can change the factorisation
+    :returns: whether any node satisfies :func:`is_linear_map`
     """
     linear_indices = frozenset(linear_indices)
     return any(is_linear_map(node, linear_indices)
