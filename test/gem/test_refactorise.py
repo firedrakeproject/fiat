@@ -242,7 +242,7 @@ def test_refactorise_cancels_deltas():
 
 
 def test_distributed_contraction_counts_constant_summands():
-    """A summand constant along a reduction still counts every index value."""
+    """A constant summand contributes once per value of the summation index."""
     import numpy
     from gem.interpreter import evaluate
 
