@@ -161,11 +161,11 @@ def test_contractions_joined_by_a_shared_index():
 
 
 def laplacian(ndofs=4, ndims=2):
-    """Build a Laplacian element tensor from a mapped gradient table.
+    """Build a Laplacian element tensor from the mapped gradients.
 
-    The inverse Jacobian maps each reference gradient to a physical
-    gradient. The test and trial functions use the same map with
-    different basis indices.
+    Each row of ``reference`` is a basis function gradient. Multiply
+    ``reference`` on the right by the inverse Jacobian to obtain the
+    physical gradients.
     """
     numpy.random.seed(0)
     i = gem.Index(extent=ndofs)
@@ -405,6 +405,19 @@ def test_indirect_delta_pullback_domain(shared_source):
     assert result.free_indices == expression.free_indices
     actual, expected = evaluate([result, expression])
     assert numpy.array_equal(actual.arr, expected.arr)
+
+
+@pytest.mark.parametrize("transform", [optimise.contraction, optimise.cancel_indirect_deltas])
+def test_indirect_delta_sums_over_fixed_points(transform):
+    i = gem.Index()
+    columns = numpy.array([0, 2, 1, 3], dtype=gem.uint_type)
+    values = numpy.array([2., 3., 5., 7.])
+    column = gem.VariableIndex(gem.Literal(columns)[i])
+    expression = gem.IndexSum(gem.Delta(i, column) * gem.Literal(values)[i], (i,))
+
+    result, = evaluate([transform(expression)])
+    fixed = columns == numpy.arange(len(columns))
+    assert numpy.array_equal(result.arr, values[fixed].sum())
 
 
 def test_cancel_indirect_delta_through_componenttensor():
