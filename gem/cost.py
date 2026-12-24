@@ -1,9 +1,8 @@
 """Cost models for GEM expressions.
 
-:func:`node_cost` gives the cost of one operation. The scheduler counts
-how often the enclosing loops execute it. Before scheduling,
-:func:`estimate_cost` counts one execution for each combination of
-the free indices.
+Use :func:`node_cost` to count operations at a single node. Before
+scheduling, :func:`estimate_cost` uses the free indices to estimate
+how often each node is evaluated.
 """
 
 import math
@@ -112,10 +111,10 @@ def index_space_literal(indices):
 
 
 def operation_count(node):
-    """Estimate the scalar operations performed by one GEM node.
+    """Estimate the operation count for a node over its iteration domain.
 
-    :arg node: scalar expression node
-    :returns: operations over the node's complete iteration domain
+    :arg node: a GEM expression
+    :returns: the cost of the node alone, excluding its operands
     """
     if isinstance(node, IndexSum):
         # One accumulation per point of the body's domain.
@@ -139,12 +138,11 @@ def has_arithmetic(expressions):
 
 
 def estimate_cost(expressions):
-    """Estimate arithmetic work and contraction storage for a GEM DAG.
+    """Estimate the arithmetic and temporary storage for a GEM expression DAG.
 
-    Count each shared operation once per combination of its free indices.
-    Each term of an :class:`~gem.gem.IndexSum` contributes one addition.
-    The sizes of intermediate sums and tensors estimate storage before
-    the scheduler assigns temporaries.
+    Count the operations for each distinct node over its iteration
+    domain. Count one addition per summand of an :class:`~gem.gem.IndexSum`.
+    Estimate storage from the sizes of intermediate sums and tensors.
 
     :arg expressions: roots of a scalar GEM expression DAG
     :returns: the operation count, total storage, largest temporary and

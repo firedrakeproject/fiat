@@ -268,8 +268,9 @@ def constant_fold_zero(exprs):
 def _selection_indices(multiindex, expressions):
     """Choose bound indices for a selection among expressions.
 
-    Reuse the indices of one expression so that identical selections can
-    share code. Replace a bound index if it occurs free in another expression.
+    Reuse the bound indices so that identical selections can share code.
+    If any of them occurs free in another expression, use fresh indices
+    to avoid capture.
 
     :arg multiindex: bound indices of one of the expressions
     :arg expressions: the expressions to select from
@@ -481,11 +482,15 @@ def replace_unit_vectors(sum_indices, factors):
 def delta_substitution(sum_indices, factors):
     """Return the first substitution implied by a Kronecker delta, or None."""
     for factor in factors:
-        if isinstance(factor, Delta):
-            if factor.i in sum_indices:
-                return factor.i, factor.j
-            if factor.j in sum_indices:
-                return factor.j, factor.i
+        if not isinstance(factor, Delta):
+            continue
+        for index, replacement in ((factor.i, factor.j), (factor.j, factor.i)):
+            if index not in sum_indices:
+                continue
+            # Keep the sum in delta(i, c[i]) to select the fixed points of c.
+            if isinstance(replacement, VariableIndex) and index in replacement.expression.free_indices:
+                continue
+            return index, replacement
     return None
 
 
@@ -723,7 +728,7 @@ def _plan_product_tree(groups, sum_indices, extents):
         if subset in plans:
             continue
         best = None
-        # The part with the lowest set bit identifies each split uniquely.
+        # Keep the lowest set bit on the left to visit each split once.
         lowest = subset & -subset
         part = (subset - 1) & subset
         while part:
@@ -905,9 +910,9 @@ def make_renamer(rename_map):
 def _product_descent(expr):
     """Return the operands to visit when flattening a product.
 
-    Both ``traverse_product`` and ``repeated_contractions`` descend into
-    products, sums over indices and numerators. Each reciprocal remains
-    a single factor.
+    Descend into products, index sums and numerators. Treat each
+    reciprocal as a single factor.
+
     :arg expr: a GEM expression
     :returns: the operands, or an empty tuple for an indivisible factor
     """
@@ -1047,11 +1052,12 @@ def distribute_sum(expr, predicate):
 
 
 def is_linear_map(node, linear_indices):
-    """Check whether a sum depends on exactly one argument index.
+    """Check whether a node represents a linear map of one argument.
 
     :arg node: GEM expression
     :arg linear_indices: set of argument indices
-    :returns: whether the sum depends on exactly one argument index
+    :returns: whether the node is a Sum or IndexSum with exactly one
+              free index in ``linear_indices``
     """
     return (isinstance(node, (Sum, IndexSum))
             and len(linear_indices.intersection(node.free_indices)) == 1)
@@ -1062,7 +1068,7 @@ def has_linear_maps(expressions, linear_indices):
 
     :arg expressions: roots of the GEM expression DAG
     :arg linear_indices: argument indices
-    :returns: whether preserving linear maps can change the factorisation
+    :returns: whether any node satisfies :func:`is_linear_map`
     """
     linear_indices = frozenset(linear_indices)
     return any(is_linear_map(node, linear_indices)
@@ -1092,11 +1098,10 @@ def repeated_contractions(expression):
 
 
 def _indirect_delta_axes(node, self):
-    """Find indices compared by indirect Kronecker deltas in this expression.
+    """Collect both indices of each Delta that involves a VariableIndex.
 
-    An indirect delta compares at least one :class:`~.VariableIndex`.
-    Caching the result for each node avoids a separate traversal for
-    every enclosing contraction.
+    Cache the indices for each subtree so that nested contractions
+    can reuse them.
 
     :arg node: a GEM expression
     :arg self: memoizer visiting the DAG
@@ -1109,28 +1114,8 @@ def _indirect_delta_axes(node, self):
     return axes
 
 
-def _constant_map(index):
-    """Find a constant lookup table and its indexing axes.
-
-    :arg index: a plain or indirect index
-    :returns: (array, multiindex) for an indirect lookup into a Literal,
-              otherwise None
-    """
-    if not isinstance(index, VariableIndex):
-        return None
-    expression = index.expression
-    if not isinstance(expression, Indexed):
-        return None
-    table, = expression.children
-    if not isinstance(table, Literal):
-        return None
-    if not all(isinstance(i, Index) for i in expression.multiindex):
-        return None
-    return table.array, expression.multiindex
-
-
 def pull_back_indirect_delta(sum_indices, factors, replacer):
-    """Compare a direct lookup with a sum grouped by column.
+    """Compare an indirect lookup with a sum grouped by column.
 
     Consider ``sum_a (sum_rk v[r,k] delta(c[r,k], a)) T[a,q]``.
     Substituting ``c[r,k]`` for ``a`` gives a lookup into ``T`` for every
@@ -1141,21 +1126,23 @@ def pull_back_indirect_delta(sum_indices, factors, replacer):
     :arg sum_indices: indices contracted over the product
     :arg factors: product factors
     :arg replacer: ``MemoizerArg(filtered_replace_indices)``
-    :returns: the indices and factors of the cheaper contraction
+    :returns: the indices and factors of the grouped sum if it costs
+              less, otherwise the original indices and factors
     """
     for delta in factors:
-        if not isinstance(delta, Delta):
+        candidate = delta_substitution(sum_indices, (delta,))
+        if candidate is None:
             continue
-        column = delta.j if isinstance(delta.i, VariableIndex) else delta.i
-        variable = delta.i if isinstance(delta.i, VariableIndex) else delta.j
-        if not isinstance(column, Index) or not isinstance(variable, VariableIndex):
+        column, variable = candidate
+        if not isinstance(variable, VariableIndex):
             continue
-        lookup = _constant_map(variable)
-        if lookup is None:
+        lookup = variable.expression
+        if not isinstance(lookup, Indexed):
             continue
-        table, source_indices = lookup
+        table, = lookup.children
+        source_indices = lookup.multiindex
         sources = frozenset(source_indices)
-        if column not in sum_indices or not sources <= set(sum_indices):
+        if not isinstance(table, Literal) or not sources.issubset(sum_indices):
             continue
 
         others = [f for f in factors if f is not delta]
@@ -1176,7 +1163,7 @@ def pull_back_indirect_delta(sum_indices, factors, replacer):
         for position in numpy.ndindex(*(i.extent for i in axes)):
             substitution = tuple(zip(axes, position))
             lookup_position = tuple(position[axes.index(i)] for i in source_indices)
-            contributions[int(table[lookup_position])].append(substitution)
+            contributions[int(table.array[lookup_position])].append(substitution)
         for value in range(column.extent):
             terms = [make_product([replacer(f, substitution) for f in pulled])
                      for substitution in contributions.get(value, ())]
@@ -1185,8 +1172,8 @@ def pull_back_indirect_delta(sum_indices, factors, replacer):
 
         rest = tuple(i for i in sum_indices if i not in sources)
         dense_factors = [Indexed(ListTensor(vector), (column,)), *spanning]
-        # Compare the two ordinary contractions after cancelling the Delta.
-        # Restrictions can make gathering cheaper than a dense pullback.
+        # Compare both orders of summation after factorisation. A lookup
+        # can be cheaper when the map selects only a few columns.
         gathered_indices, gathered_factors = delta_elimination(
             sum_indices, factors, index_replacer=replacer)
         gathered_factors = [replacer(f, ()) for f in gathered_factors]
@@ -1201,16 +1188,21 @@ def pull_back_indirect_delta(sum_indices, factors, replacer):
 def cancel_indirect_deltas(expression):
     """Cancel indirect Kronecker deltas in a GEM expression.
 
-    A linear map can contain a delta that :func:`delta_elimination` cannot
-    see among the outer factors. Flatten the product and rename bound
-    indices before substitution to avoid capturing a free index.
+    Flatten nested products and index sums to expose deltas inside
+    linear maps. Rename bound indices to avoid capturing free indices.
 
-    An indirect delta then becomes a lookup without an identity tensor.
+    Replace an indirect delta with a lookup only if the lookup does
+    not depend on the index that it replaces.
     Leave deltas between ordinary indices for monomial collection.
 
     :arg expression: root of a scalar GEM expression
-    :returns: the expression with those Deltas cancelled
+    :returns: the expression after cancellation
     """
+    # Check for all deltas because indexing a ComponentTensor can turn
+    # an ordinary delta into an indirect one.
+    if not any(isinstance(node, Delta) for node in traversal((expression,))):
+        return expression
+
     replacer = MemoizerArg(filtered_replace_indices)
     expression = replacer(expression, ())
     delta_axes = Memoizer(_indirect_delta_axes)
@@ -1233,46 +1225,6 @@ def cancel_indirect_deltas(expression):
         return IndexSum(make_product(factors), tuple(cancelled))
 
     return Memoizer(visit)(expression)
-
-
-def _contract_listtensor(expression):
-    """Collect geometry before tabulation in a contraction of tensor entries.
-
-    Contracting a tensor assembled from local basis blocks can hide a common
-    reference tabulation. Expand the contracted tensor axis and constant
-    gathers, then collect equal point-dependent factors. The remaining
-    coefficient expressions can be evaluated independently of the points.
-
-    :arg expression: contraction with ComponentTensors removed
-    :returns: a refactorised expression, or the input when no tensor is contracted
-    """
-    nodes = tuple(traversal((expression,)))
-    bound = {i for node in nodes if isinstance(node, IndexSum) for i in node.multiindex}
-    axes = {i for node in nodes if isinstance(node, Indexed)
-            and isinstance(node.children[0], ListTensor)
-            for i in node.multiindex if i in bound}
-    if not axes:
-        return expression
-    for node in nodes:
-        if isinstance(node, Indexed):
-            for index in node.multiindex:
-                lookup = _constant_map(index)
-                if lookup is not None:
-                    axes.update(i for i in lookup[1] if i in bound)
-    expanded, = unroll_indexsum((expression,), predicate=lambda i: i in axes)
-    # Import locally because refactorise uses the contraction primitives.
-    from gem.refactorise import ATOMIC, COMPOUND, OTHER, FactorisationError, collect_monomials
-
-    def classify(node):
-        if not set(node.free_indices).intersection(expression.free_indices):
-            return OTHER
-        return ATOMIC if isinstance(node, (Indexed, FlexiblyIndexed)) else COMPOUND
-
-    try:
-        monomials, = collect_monomials((expanded,), classify)
-    except FactorisationError:
-        return expression
-    return make_sum(sum_factorise(m.sum_indices, (*m.atomics, m.rest)) for m in monomials)
 
 
 def contraction(expression):
@@ -1334,14 +1286,7 @@ def contraction(expression):
         # Cancel the Deltas in each inner sum before an outer sum uses it.
         # For example, reduce sum_i (delta(i, j) - delta(i, k)) u[i] to
         # u[j] - u[k] before multiplying by a common basis function.
-        result = Memoizer(distribute)(sum_factorise(sum_indices, factors))
-        expanded = _contract_listtensor(expression)
-        # Expanding tables trades loops for scalar expressions. Limit both
-        # storage and expression growth when reducing the arithmetic.
-        old_cost, new_cost = estimate_cost((result,)), estimate_cost((expanded,))
-        if all(new <= old for new, old in zip(new_cost, old_cost)):
-            return expanded
-        return result
+        return Memoizer(distribute)(sum_factorise(sum_indices, factors))
 
     # Sometimes the value shape is composed as a ListTensor, which
     # could get in the way of decomposing factors.  In particular,
@@ -1478,11 +1423,11 @@ def aggressive_unroll(expression):
 
 
 def _indirect_gathers(expression):
-    """Find the index maps used to select table rows.
+    """Find the indirect indices of tensor entries.
 
     :arg expression: the root of a scalar GEM expression
-    :returns: an ordered mapping from each :class:`~.VariableIndex` that
-              indexes a table to the number of rows it selects from
+    :returns: a mapping from each :class:`~.VariableIndex` with free
+              indices to the extent of the first axis it indexes
     """
     gathers = OrderedDict()
     for node in traversal((expression,)):
@@ -1496,13 +1441,12 @@ def _indirect_gathers(expression):
 
 def tabulate_indirect_contractions(expression: Node, row_indices: dict[int, Index] | None = None,
                                    ordering: tuple[Index, ...] = ()) -> Node:
-    """Share a contraction across repeated lookups of the same row.
+    """Tabulate contractions that several indirect lookups can share.
 
-    For example, ``sum_q B[r[i], q] w[q]`` can use a table of row sums
-    ``t[j] = sum_q B[j, q] w[q]`` and read ``t[r[i]]``. This requires
-    a map independent of ``q`` and weights independent of ``i``.
-    Several maps can share the table. Keep it only if the estimated
-    cost falls.
+    For example, replace ``sum_q B[r[i], q] w[q]`` by ``t[r[i]]``, where
+    ``t[j] = sum_q B[j, q] w[q]``. This requires that ``r`` is independent
+    of ``q`` and that ``w`` is independent of ``i``. Compare the cost with
+    and without the table for all lookups that can share it.
 
     Parameters
     ----------
