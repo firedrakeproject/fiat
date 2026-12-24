@@ -322,6 +322,19 @@ def test_indirect_delta_pullback_domain(shared_source):
     assert numpy.array_equal(actual.arr, expected.arr)
 
 
+@pytest.mark.parametrize("transform", [optimise.contraction, optimise.cancel_indirect_deltas])
+def test_indirect_delta_sums_over_fixed_points(transform):
+    i = gem.Index()
+    columns = numpy.array([0, 2, 1, 3], dtype=gem.uint_type)
+    values = numpy.array([2., 3., 5., 7.])
+    column = gem.VariableIndex(gem.Literal(columns)[i])
+    expression = gem.IndexSum(gem.Delta(i, column) * gem.Literal(values)[i], (i,))
+
+    result, = evaluate([transform(expression)])
+    fixed = columns == numpy.arange(len(columns))
+    assert numpy.array_equal(result.arr, values[fixed].sum())
+
+
 def test_cancel_indirect_delta_through_componenttensor():
     """A tensor view must expose its bound column to Delta cancellation."""
     r, a, b, q = gem.indices(4)

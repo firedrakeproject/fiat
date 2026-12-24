@@ -474,11 +474,15 @@ def replace_unit_vectors(sum_indices, factors):
 def delta_substitution(sum_indices, factors):
     """Return the first substitution implied by a Kronecker delta, or None."""
     for factor in factors:
-        if isinstance(factor, Delta):
-            if factor.i in sum_indices:
-                return factor.i, factor.j
-            if factor.j in sum_indices:
-                return factor.j, factor.i
+        if not isinstance(factor, Delta):
+            continue
+        for index, replacement in ((factor.i, factor.j), (factor.j, factor.i)):
+            if index not in sum_indices:
+                continue
+            # Keep the sum in delta(i, c[i]) to select the fixed points of c.
+            if isinstance(replacement, VariableIndex) and index in replacement.expression.free_indices:
+                continue
+            return index, replacement
     return None
 
 
@@ -1009,26 +1013,6 @@ def _indirect_delta_axes(node, self):
     return axes
 
 
-def _constant_map(index):
-    """Find a constant lookup table and its indexing axes.
-
-    :arg index: a plain or indirect index
-    :returns: (array, multiindex) for an indirect lookup into a Literal,
-              otherwise None
-    """
-    if not isinstance(index, VariableIndex):
-        return None
-    expression = index.expression
-    if not isinstance(expression, Indexed):
-        return None
-    table, = expression.children
-    if not isinstance(table, Literal):
-        return None
-    if not all(isinstance(i, Index) for i in expression.multiindex):
-        return None
-    return table.array, expression.multiindex
-
-
 def pull_back_indirect_delta(sum_indices, factors, replacer):
     """Compare a direct lookup with a sum grouped by column.
 
@@ -1044,18 +1028,19 @@ def pull_back_indirect_delta(sum_indices, factors, replacer):
     :returns: the indices and factors of the cheaper contraction
     """
     for delta in factors:
-        if not isinstance(delta, Delta):
+        candidate = delta_substitution(sum_indices, (delta,))
+        if candidate is None:
             continue
-        column = delta.j if isinstance(delta.i, VariableIndex) else delta.i
-        variable = delta.i if isinstance(delta.i, VariableIndex) else delta.j
-        if not isinstance(column, Index) or not isinstance(variable, VariableIndex):
+        column, variable = candidate
+        if not isinstance(variable, VariableIndex):
             continue
-        lookup = _constant_map(variable)
-        if lookup is None:
+        lookup = variable.expression
+        if not isinstance(lookup, Indexed):
             continue
-        table, source_indices = lookup
+        table, = lookup.children
+        source_indices = lookup.multiindex
         sources = frozenset(source_indices)
-        if column not in sum_indices or not sources <= set(sum_indices):
+        if not isinstance(table, Literal) or not sources.issubset(sum_indices):
             continue
 
         others = [f for f in factors if f is not delta]
@@ -1076,7 +1061,7 @@ def pull_back_indirect_delta(sum_indices, factors, replacer):
         for position in numpy.ndindex(*(i.extent for i in axes)):
             substitution = tuple(zip(axes, position))
             lookup_position = tuple(position[axes.index(i)] for i in source_indices)
-            contributions[int(table[lookup_position])].append(substitution)
+            contributions[int(table.array[lookup_position])].append(substitution)
         for value in range(column.extent):
             terms = [make_product([replacer(f, substitution) for f in pulled])
                      for substitution in contributions.get(value, ())]
@@ -1105,12 +1090,18 @@ def cancel_indirect_deltas(expression):
     see among the outer factors. Flatten the product and rename bound
     indices before substitution to avoid capturing a free index.
 
-    An indirect delta then becomes a lookup without an identity tensor.
+    Replace an indirect delta with a lookup only if the lookup does
+    not depend on the index that it replaces.
     Leave deltas between ordinary indices for monomial collection.
 
     :arg expression: root of a scalar GEM expression
     :returns: the expression with those Deltas cancelled
     """
+    # Check for all deltas because indexing a ComponentTensor can turn
+    # an ordinary delta into an indirect one.
+    if not any(isinstance(node, Delta) for node in traversal((expression,))):
+        return expression
+
     replacer = MemoizerArg(filtered_replace_indices)
     expression = replacer(expression, ())
     delta_axes = Memoizer(_indirect_delta_axes)
@@ -1135,46 +1126,6 @@ def cancel_indirect_deltas(expression):
     return Memoizer(visit)(expression)
 
 
-def _contract_listtensor(expression):
-    """Collect geometry before tabulation in a contraction of tensor entries.
-
-    Contracting a tensor assembled from local basis blocks can hide a common
-    reference tabulation. Expand the contracted tensor axis and constant
-    gathers, then collect equal point-dependent factors. The remaining
-    coefficient expressions can be evaluated independently of the points.
-
-    :arg expression: contraction with ComponentTensors removed
-    :returns: a refactorised expression, or the input when no tensor is contracted
-    """
-    nodes = tuple(traversal((expression,)))
-    bound = {i for node in nodes if isinstance(node, IndexSum) for i in node.multiindex}
-    axes = {i for node in nodes if isinstance(node, Indexed)
-            and isinstance(node.children[0], ListTensor)
-            for i in node.multiindex if i in bound}
-    if not axes:
-        return expression
-    for node in nodes:
-        if isinstance(node, Indexed):
-            for index in node.multiindex:
-                lookup = _constant_map(index)
-                if lookup is not None:
-                    axes.update(i for i in lookup[1] if i in bound)
-    expanded, = unroll_indexsum((expression,), predicate=lambda i: i in axes)
-    # Import locally because refactorise uses the contraction primitives.
-    from gem.refactorise import ATOMIC, COMPOUND, OTHER, FactorisationError, collect_monomials
-
-    def classify(node):
-        if not set(node.free_indices).intersection(expression.free_indices):
-            return OTHER
-        return ATOMIC if isinstance(node, (Indexed, FlexiblyIndexed)) else COMPOUND
-
-    try:
-        monomials, = collect_monomials((expanded,), classify)
-    except FactorisationError:
-        return expression
-    return make_sum(sum_factorise(m.sum_indices, (*m.atomics, m.rest)) for m in monomials)
-
-
 def contraction(expression):
     """Optimise the contractions of the tensor product at the root of
     the expression, including:
@@ -1194,26 +1145,18 @@ def contraction(expression):
 
     # Flatten product tree, eliminate deltas, sum factorise
     def rebuild(expression):
-        root = expression
         # The root is the contraction to optimise, so always expand it.
         keep = repeated_contractions(expression)
         sum_indices, factors = traverse_product(
             expression, index_replacer=index_replacer,
-            stop_at=lambda e: e is not root and e in keep)
+            stop_at=lambda e: e is not expression and e in keep)
         sum_indices, factors = pull_back_indirect_delta(
             sum_indices, factors, index_replacer)
         factors = replace_unit_vectors(sum_indices, factors)
         sum_indices, factors = delta_elimination(
             sum_indices, factors, index_replacer=index_replacer)
         factors = [index_replacer(f, ()) for f in factors]
-        result = sum_factorise(sum_indices, factors)
-        expanded = _contract_listtensor(root)
-        # Expanding tables trades loops for scalar expressions. Limit both
-        # storage and expression growth when reducing the arithmetic.
-        old_cost, new_cost = estimate_cost((result,)), estimate_cost((expanded,))
-        if all(new <= old for new, old in zip(new_cost, old_cost)):
-            return expanded
-        return result
+        return sum_factorise(sum_indices, factors)
 
     # Sometimes the value shape is composed as a ListTensor, which
     # could get in the way of decomposing factors.  In particular,
