@@ -1,7 +1,7 @@
 """A set of routines implementing various transformations on GEM
 expressions."""
 
-from collections import OrderedDict, defaultdict
+from collections import Counter, OrderedDict, defaultdict
 from functools import singledispatch, partial
 from itertools import combinations, permutations, zip_longest
 from math import prod
@@ -255,6 +255,22 @@ def constant_fold_zero(exprs):
     return list(map(mapper, exprs))
 
 
+def _selection_indices(multiindex, expressions):
+    """Choose bound indices for a selection among expressions.
+
+    Reuse the bound indices so that identical selections can share code.
+    If any of them occurs free in another expression, use fresh indices
+    to avoid capture.
+
+    :arg multiindex: bound indices of one of the expressions
+    :arg expressions: the expressions to select from
+    :returns: a multiindex with the same extents
+    """
+    if all(set(e.free_indices).isdisjoint(multiindex) for e in expressions):
+        return multiindex
+    return tuple(Index(extent=index.extent) for index in multiindex)
+
+
 def factorise_list_tensors(expressions):
     r"""Factor out the common factors of the entries of each ListTensor.
 
@@ -358,7 +374,9 @@ def _select_expression_uncached(expressions, index, cache):
 
     if types <= {ComponentTensor, Zero}:
         shape, = set(e.shape for e in expressions)
-        multiindex = tuple(Index(extent=d) for d in shape)
+        multiindex = _selection_indices(
+            next(e.multiindex for e in expressions
+                 if isinstance(e, ComponentTensor)), expressions)
         children = remove_componenttensors([Indexed(e, multiindex) for e in expressions])
         return ComponentTensor(_select_expression(tuple(children), index, cache), multiindex)
 
@@ -368,18 +386,29 @@ def _select_expression_uncached(expressions, index, cache):
         elif all(e.j == k and e.i == expr.i for k, e in enumerate(expressions)):
             return expr.reconstruct(expr.i, index)
 
+    if types == {IndexSum}:
+        extents = {tuple(i.extent for i in e.multiindex) for e in expressions}
+        if len(extents) == 1:
+            multiindex = _selection_indices(expr.multiindex, expressions)
+            summands = [Indexed(ComponentTensor(e.children[0], e.multiindex),
+                                multiindex)
+                        for e in expressions]
+            return IndexSum(_select_expression(tuple(summands), index, cache), multiindex)
+
     if len(types) == 1:
         cls, = types
-        if cls.__front__ or cls.__back__:
-            raise NotImplementedError("How to factorise {} expressions?".format(cls.__name__))
-        assert all(len(e.children) == len(expr.children) for e in expressions)
-        assert len(expr.children) > 0
+        attributes = cls.__front__ + cls.__back__
+        if (expr.children and all(
+                len(e.children) == len(expr.children)
+                and all(getattr(e, name) == getattr(expr, name)
+                        for name in attributes)
+                for e in expressions)):
+            return expr.reconstruct(*(
+                _select_expression(nth_children, index, cache)
+                for nth_children in zip(*(e.children for e in expressions))))
 
-        return expr.reconstruct(*(_select_expression(nth_children, index, cache)
-                                  for nth_children in zip(*(e.children
-                                                            for e in expressions))))
-
-    raise NotImplementedError("No rule for factorising expressions of this kind.")
+    # Different facet expressions can always be selected as tensor entries.
+    return partial_indexed(ListTensor(expressions), (index,))
 
 
 def select_expression(expressions, index):
@@ -399,7 +428,11 @@ def select_expression(expressions, index):
     assert all(e.shape == shape for e in expressions)
 
     # Sanitise input expressions
-    alpha = tuple(Index() for s in shape)
+    first = expressions[0]
+    if isinstance(first, ComponentTensor):
+        alpha = _selection_indices(first.multiindex, expressions)
+    else:
+        alpha = tuple(Index() for s in shape)
     exprs = remove_componenttensors([Indexed(e, alpha) for e in expressions])
 
     # Factor the expressions recursively and convert result
@@ -506,6 +539,11 @@ def associate(operator, operands):
     return result, flops
 
 
+def index_space_literal(indices):
+    """Return the number of points in a rectangular index domain."""
+    return Literal(float(numpy.prod([i.extent for i in indices], dtype=int)))
+
+
 def _independent_contractions(sum_indices, groups):
     """Split a contraction into independent subproblems.
 
@@ -606,32 +644,121 @@ def _contract_greedily(sum_indices, groups):
     return _contract_in_order(ordering, groups)
 
 
+# Maximum number of factors in the product tree search.
+# The number of possible splits grows as 3**n for n factors.
+_MAX_PLANNED_FACTORS = 10
+
+
+def _plan_contraction(sum_indices, groups):
+    """Choose a product tree for one connected contraction.
+
+    Find the cheapest product for each subset of factors by combining
+    the best plans for two smaller subsets. Sum over an index as soon as
+    the subset contains every factor that depends on it. For example,
+    in ``sum_i A[i] B[i] C``, the sum can precede multiplication by ``C``.
+
+    :arg sum_indices: indices to sum over in this connected component
+    :arg groups: product factors, grouped by free indices
+    :returns: optimised GEM expression and its arithmetic cost
+    """
+    def size(indices):
+        return numpy.prod([i.extent for i in indices], dtype=int)
+
+    # One bit per factor that depends on the index.
+    incidence = {}
+    for index in sum_indices:
+        incidence[index] = sum(1 << n for n, group in enumerate(groups)
+                               if index in group.free_indices)
+
+    full = (1 << len(groups)) - 1
+    # An index can be summed out once all its factors belong to the subset.
+    reducible = {}
+    for subset in range(1, full + 1):
+        reducible[subset] = frozenset(index for index in sum_indices
+                                      if not incidence[index] & ~subset)
+
+    def order(indices):
+        """Order indices by decreasing extent, then by creation order."""
+        return tuple(sorted(indices, key=lambda i: (-i.extent, i.count)))
+
+    def reduce_indices(free, indices):
+        """Count the operations needed to sum over the indices, largest extent first."""
+        flops = 0
+        indices = order(indices)
+        for index in indices:
+            flops += size(free)
+            free = free - {index}
+        return free, flops, indices
+
+    # plans[subset] = (flops, factor or split, free indices, reduction indices)
+    plans = {}
+    for n, group in enumerate(groups):
+        subset = 1 << n
+        free = frozenset(group.free_indices)
+        free, flops, indices = reduce_indices(free, reducible[subset])
+        plans[subset] = (flops, group, free, indices)
+
+    for subset in range(1, full + 1):
+        if subset in plans:
+            continue
+        best = None
+        # Keep the lowest set bit on the left to visit each split once.
+        lowest = subset & -subset
+        part = (subset - 1) & subset
+        while part:
+            if part & lowest:
+                other = subset ^ part
+                left, right = plans[part], plans[other]
+                free = left[2] | right[2]
+                flops = left[0] + right[0] + size(free)
+                indices = reducible[subset] - reducible[part] - reducible[other]
+                free, extra, indices = reduce_indices(free, indices)
+                candidate = (flops + extra, (part, other), free, indices)
+                if best is None or candidate[0] < best[0]:
+                    best = candidate
+            part = (part - 1) & subset
+        plans[subset] = best
+
+    def build(subset):
+        _, tree, _, indices = plans[subset]
+        expression = Product(*(build(part) for part in tree)) \
+            if isinstance(tree, tuple) else tree
+        return IndexSum(expression, indices) if indices else expression
+
+    return build(full), plans[full][0]
+
+
 def _sum_factorise_connected(sum_indices, groups):
-    """Sum factorise a single connected contraction.
+    """Sum-factorise one connected contraction.
 
-    Contraction orderings are searched exhaustively while that is
-    affordable, and chosen greedily when it is not.
+    Compare product trees for small products. For larger products,
+    compare orders of summation or choose the next index greedily.
 
-    :arg sum_indices: free indices for contractions, which must not split
-                      into independent subproblems
+    :arg sum_indices: indices to sum over in this connected component
     :arg groups: product factors, grouped by free indices
     :returns: optimised GEM expression
     """
+    if not groups:
+        return index_space_literal(sum_indices)
+
+    if len(groups) <= _MAX_PLANNED_FACTORS:
+        planned, planned_flops = _plan_contraction(sum_indices, groups)
+        ordered, ordered_flops = _contract_in_order(sum_indices, groups)
+        # The original axis order can preserve contiguous reads when costs tie.
+        return ordered if ordered_flops <= planned_flops else planned
+
     if len(sum_indices) > 6:
-        # Exhaustive search costs a factorial in the number of indices.
         expression, _ = _contract_greedily(sum_indices, groups)
         return expression
 
+    # The first permutation preserves the original axis order in a tie.
     expression = None
     best_flops = numpy.inf
-
-    # Consider all orderings of contraction indices
     for ordering in permutations(sum_indices):
         expr, flops = _contract_in_order(ordering, groups)
         if flops < best_flops:
             expression = expr
             best_flops = flops
-
     return expression
 
 
@@ -721,6 +848,25 @@ def make_renamer(rename_map):
     return partial(_renamer, rename_map, set())
 
 
+def _product_descent(expr):
+    """Return the operands to visit when flattening a product.
+
+    Descend into products, index sums and numerators. Treat each
+    reciprocal as a single factor.
+
+    :arg expr: a GEM expression
+    :returns: the operands, or an empty tuple for an indivisible factor
+    """
+    if isinstance(expr, (IndexSum, Product)):
+        return expr.children
+    if isinstance(expr, Division):
+        dividend, _ = expr.children
+        # A reciprocal is a factor in its own right.
+        reciprocal = isinstance(dividend, Literal) and dividend.value == 1
+        return () if reciprocal else (dividend,)
+    return ()
+
+
 def traverse_product(expression, stop_at=None, renamer=None, index_replacer=None):
     """Traverses a product tree and collects factors, also descending into
     tensor contractions (IndexSum).  The numerators of divisions are
@@ -754,24 +900,20 @@ def traverse_product(expression, stop_at=None, renamer=None, index_replacer=None
     stack = [expression]
     while stack:
         expr = stack.pop()
-        if stop_at is not None and stop_at(expr):
+        children = () if stop_at is not None and stop_at(expr) \
+            else _product_descent(expr)
+        if not children:
             terms.append(expr)
         elif isinstance(expr, IndexSum):
             indices, applier = renamer(expr.multiindex)
             sum_indices.extend(indices)
-            stack.extend(index_replacer(applier(c), ()) for c in expr.children)
-        elif isinstance(expr, Product):
-            stack.extend(reversed(expr.children))
+            stack.extend(index_replacer(applier(c), ()) for c in children)
         elif isinstance(expr, Division):
-            # Break up products in the dividend, but not in divisor.
-            dividend, divisor = expr.children
-            if dividend == one:
-                terms.append(expr)
-            else:
-                stack.append(Division(one, divisor))
-                stack.append(dividend)
+            # Keep the reciprocal as a single factor.
+            stack.append(Division(one, expr.children[1]))
+            stack.extend(children)
         else:
-            terms.append(expr)
+            stack.extend(reversed(children))
 
     return sum_indices, terms
 
@@ -799,6 +941,28 @@ def traverse_sum(expression, stop_at=None):
     return result
 
 
+def repeated_contractions(expression):
+    """Find the contractions that occur more than once in a product tree.
+
+    Flattening two copies of the same sum gives each copy distinct bound
+    indices. Keeping the sum intact lets both uses share its value.
+
+    :arg expression: a GEM expression
+    :returns: the :class:`~.IndexSum` nodes used more than once in ``expression``
+    """
+    counts = Counter()
+    stack = [expression]
+    while stack:
+        expr = stack.pop()
+        # Two visits suffice to detect reuse, even for nested products.
+        if counts[expr] == 2:
+            continue
+        counts[expr] += 1
+        stack.extend(_product_descent(expr))
+    return frozenset(expr for expr, count in counts.items()
+                     if count > 1 and isinstance(expr, IndexSum))
+
+
 def contraction(expression):
     """Optimise the contractions of the tensor product at the root of
     the expression, including:
@@ -818,7 +982,12 @@ def contraction(expression):
 
     # Flatten product tree, eliminate deltas, sum factorise
     def rebuild(expression):
-        sum_indices, factors = traverse_product(expression, index_replacer=index_replacer)
+        root = expression
+        # The root is the contraction to optimise, so always expand it.
+        keep = repeated_contractions(expression)
+        sum_indices, factors = traverse_product(
+            expression, index_replacer=index_replacer,
+            stop_at=lambda e: e is not root and e in keep)
         factors = replace_unit_vectors(sum_indices, factors)
         sum_indices, factors = delta_elimination(sum_indices, factors, index_replacer=index_replacer)
         factors = [index_replacer(f, ()) for f in factors]
