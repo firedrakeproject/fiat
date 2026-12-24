@@ -265,8 +265,9 @@ def constant_fold_zero(exprs):
 def _selection_indices(multiindex, expressions):
     """Choose bound indices for a selection among expressions.
 
-    Reuse the indices of one expression so that identical selections can
-    share code. Replace a bound index if it occurs free in another expression.
+    Reuse the bound indices so that identical selections can share code.
+    If any of them occurs free in another expression, use fresh indices
+    to avoid capture.
 
     :arg multiindex: bound indices of one of the expressions
     :arg expressions: the expressions to select from
@@ -712,7 +713,7 @@ def _plan_contraction(sum_indices, groups):
         if subset in plans:
             continue
         best = None
-        # The part with the lowest set bit identifies each split uniquely.
+        # Keep the lowest set bit on the left to visit each split once.
         lowest = subset & -subset
         part = (subset - 1) & subset
         while part:
@@ -860,9 +861,9 @@ def make_renamer(rename_map):
 def _product_descent(expr):
     """Return the operands to visit when flattening a product.
 
-    Both ``traverse_product`` and ``repeated_contractions`` descend into
-    products, sums over indices and numerators. Each reciprocal remains
-    a single factor.
+    Descend into products, index sums and numerators. Treat each
+    reciprocal as a single factor.
+
     :arg expr: a GEM expression
     :returns: the operands, or an empty tuple for an indivisible factor
     """
@@ -951,11 +952,12 @@ def traverse_sum(expression, stop_at=None):
 
 
 def is_linear_map(node, linear_indices):
-    """Check whether a sum depends on exactly one argument index.
+    """Check whether a node represents a linear map of one argument.
 
     :arg node: GEM expression
     :arg linear_indices: set of argument indices
-    :returns: whether the sum depends on exactly one argument index
+    :returns: whether the node is a Sum or IndexSum with exactly one
+              free index in ``linear_indices``
     """
     return (isinstance(node, (Sum, IndexSum))
             and len(linear_indices.intersection(node.free_indices)) == 1)
@@ -966,7 +968,7 @@ def has_linear_maps(expressions, linear_indices):
 
     :arg expressions: roots of the GEM expression DAG
     :arg linear_indices: argument indices
-    :returns: whether preserving linear maps can change the factorisation
+    :returns: whether any node satisfies :func:`is_linear_map`
     """
     linear_indices = frozenset(linear_indices)
     return any(is_linear_map(node, linear_indices)

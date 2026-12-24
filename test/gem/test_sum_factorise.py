@@ -161,11 +161,11 @@ def test_contractions_joined_by_a_shared_index():
 
 
 def laplacian(ndofs=4, ndims=2):
-    """Build a Laplacian element tensor from a mapped gradient table.
+    """Build a Laplacian element tensor from the mapped gradients.
 
-    The inverse Jacobian maps each reference gradient to a physical
-    gradient. The test and trial functions use the same map with
-    different basis indices.
+    Each row of ``reference`` is a basis function gradient. Multiply
+    ``reference`` on the right by the inverse Jacobian to obtain the
+    physical gradients.
     """
     numpy.random.seed(0)
     i = gem.Index(extent=ndofs)

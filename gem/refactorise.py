@@ -359,9 +359,9 @@ def collect_monomials(expressions, classifier, linear_indices=()):
     :arg linear_indices: argument indices whose linear maps remain atomic
     :returns: one :class:`MonomialSum` per expression
 
-    A sum that depends on one argument index represents a linear map of
-    that argument. Keeping the sum intact lets the test and trial functions
-    share a table. The collector distributes sums that involve several arguments.
+    Treat a sum with exactly one free index in ``linear_indices`` as
+    an atomic factor. For example, this lets the test and trial functions
+    share a table of mapped gradients. Use ``classifier`` for all other nodes.
     """
     expressions = remove_componenttensors(tuple(expressions))
     linear_indices = frozenset(linear_indices)
