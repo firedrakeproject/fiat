@@ -55,8 +55,8 @@ def flops_zeroplus(expr):
 @flops.register(gem.MaxValue)
 @flops.register(gem.Power)
 def flops_arithmetic(expr):
-    # The cost of the operation itself is shared with gem.cost, which weighs
-    # it by free indices rather than by enclosing loops.
+    # The scheduler counts loop iterations. The cost model in gem.cost
+    # counts combinations of free indices before the loops are known.
     return node_cost(expr) + sum(expression_flops(child)
                                  for child in expr.children)
 

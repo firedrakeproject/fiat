@@ -934,7 +934,7 @@ def traverse_sum(expression, stop_at=None):
 
 
 def is_linear_map(node, linear_indices):
-    """Is a sum a linear map of exactly one form argument?
+    """Check whether a sum depends on exactly one argument index.
 
     :arg node: GEM expression
     :arg linear_indices: set of argument indices
@@ -945,7 +945,7 @@ def is_linear_map(node, linear_indices):
 
 
 def has_linear_maps(expressions, linear_indices):
-    """Does a GEM DAG contain sums representing argument linear maps?
+    """Check whether any sum represents a linear map of one form argument.
 
     :arg expressions: roots of the GEM expression DAG
     :arg linear_indices: argument indices
