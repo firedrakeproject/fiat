@@ -1344,11 +1344,11 @@ def aggressive_unroll(expression):
 
 
 def _indirect_gathers(expression):
-    """Find the index maps used to select table rows.
+    """Find the indirect indices of tensor entries.
 
     :arg expression: the root of a scalar GEM expression
-    :returns: an ordered mapping from each :class:`~.VariableIndex` that
-              indexes a table to the number of rows it selects from
+    :returns: a mapping from each :class:`~.VariableIndex` with free
+              indices to the extent of the first axis it indexes
     """
     gathers = OrderedDict()
     for node in traversal((expression,)):
@@ -1361,13 +1361,12 @@ def _indirect_gathers(expression):
 
 
 def tabulate_indirect_contractions(expression):
-    """Share a contraction across repeated lookups of the same row.
+    """Tabulate contractions that several indirect lookups can share.
 
-    For example, ``sum_q B[r[i], q] w[q]`` can use a table of row sums
-    ``t[j] = sum_q B[j, q] w[q]`` and read ``t[r[i]]``. This requires
-    a map independent of ``q`` and weights independent of ``i``.
-    Several maps can share the table. Keep it only if the estimated
-    cost falls.
+    For example, replace ``sum_q B[r[i], q] w[q]`` by ``t[r[i]]``, where
+    ``t[j] = sum_q B[j, q] w[q]``. This requires that ``r`` is independent
+    of ``q`` and that ``w`` is independent of ``i``. Compare the cost with
+    and without the table for all lookups that can share it.
 
     :arg expression: the root of a scalar GEM expression
     :returns: the expression with shared row sums
