@@ -257,11 +257,10 @@ def constant_fold_zero(exprs):
 
 
 def _selection_indices(multiindex, expressions):
-    """Bound indices for a selection among expressions.
+    """Choose bound indices for a selection among expressions.
 
-    Reusing the bound indices of one expression makes the selection
-    deterministic, so that equal selections share their code.  Fresh indices
-    replace them only where another expression has them free.
+    Reuse the indices of one expression so that identical selections can
+    share code. Replace a bound index if it occurs free in another expression.
 
     :arg multiindex: bound indices of one of the expressions
     :arg expressions: the expressions to select from
@@ -640,46 +639,42 @@ def _contract_greedily(sum_indices, groups):
     return _contract_in_order(ordering, groups)
 
 
-# Bound the 3**factors product-tree search. Wider products use index
-# orderings, with a greedy fallback when there are also many indices.
+# Maximum number of factors in the product tree search.
+# The number of possible splits grows as 3**n for n factors.
 _MAX_PLANNED_FACTORS = 10
 
 
 def _plan_contraction(sum_indices, groups):
     """Choose a product tree for one connected contraction.
 
-    Every factor is a vertex and every contraction index joins the factors
-    carrying it.  A product tree is built by dynamic programming over
-    subsets of factors, and each index is reduced at the smallest subtree
-    holding every factor that carries it, which is the earliest its
-    reduction is legal.  Unlike a search over orderings of the indices,
-    this can reduce an index over part of the product and multiply the
-    rest in afterwards.
+    Find the cheapest product for each subset of factors by combining
+    the best plans for two smaller subsets. Sum over an index as soon as
+    the subset contains every factor that depends on it. For example,
+    in ``sum_i A[i] B[i] C``, the sum can precede multiplication by ``C``.
 
-    :arg sum_indices: free indices for contractions, which must not split
-                      into independent subproblems
+    :arg sum_indices: indices to sum over in this connected component
     :arg groups: product factors, grouped by free indices
     :returns: optimised GEM expression and its arithmetic cost
     """
-    # The factors each contraction index occurs in, as a bit mask
+    # One bit per factor that depends on the index.
     incidence = {}
     for index in sum_indices:
         incidence[index] = sum(1 << n for n, group in enumerate(groups)
                                if index in group.free_indices)
 
     full = (1 << len(groups)) - 1
-    # Indices reducible once a subset of the factors has been multiplied
+    # An index can be summed out once all its factors belong to the subset.
     reducible = {}
     for subset in range(1, full + 1):
         reducible[subset] = frozenset(index for index in sum_indices
                                       if not incidence[index] & ~subset)
 
     def order(indices):
-        """Sum out the widest index first, breaking ties reproducibly."""
+        """Order indices by decreasing extent, then by creation order."""
         return tuple(sorted(indices, key=lambda i: (-i.extent, i.count)))
 
     def reduce_indices(free, indices):
-        """Sum out indices, largest extent first, costing each reduction."""
+        """Count the operations needed to sum over the indices, largest extent first."""
         flops = 0
         indices = order(indices)
         for index in indices:
@@ -699,7 +694,7 @@ def _plan_contraction(sum_indices, groups):
         if subset in plans:
             continue
         best = None
-        # Split the subset in two, taking each unordered split once
+        # The part with the lowest set bit identifies each split uniquely.
         lowest = subset & -subset
         part = (subset - 1) & subset
         while part:
@@ -726,13 +721,12 @@ def _plan_contraction(sum_indices, groups):
 
 
 def _sum_factorise_connected(sum_indices, groups):
-    """Sum factorise a single connected contraction.
+    """Sum-factorise one connected contraction.
 
-    Plan small products as trees, retaining the supplied axis order on equal
-    arithmetic. Wider products use an index-order search.
+    Compare product trees for small products. For larger products,
+    compare orders of summation or choose the next index greedily.
 
-    :arg sum_indices: free indices for contractions, which must not split
-                      into independent subproblems
+    :arg sum_indices: indices to sum over in this connected component
     :arg groups: product factors, grouped by free indices
     :returns: optimised GEM expression
     """
@@ -742,15 +736,14 @@ def _sum_factorise_connected(sum_indices, groups):
     if len(groups) <= _MAX_PLANNED_FACTORS:
         planned, planned_flops = _plan_contraction(sum_indices, groups)
         ordered, ordered_flops = _contract_in_order(sum_indices, groups)
-        # Equal-work trees retain the supplied axes for streaming loops.
+        # The original axis order can preserve contiguous reads when costs tie.
         return ordered if ordered_flops <= planned_flops else planned
 
     if len(sum_indices) > 6:
         expression, _ = _contract_greedily(sum_indices, groups)
         return expression
 
-    # Prefer the index-order search on equal arithmetic. Its first ordering
-    # follows the supplied axes and preserves streaming tensor-product loops.
+    # The first permutation preserves the original axis order in a tie.
     expression = None
     best_flops = numpy.inf
     for ordering in permutations(sum_indices):
@@ -848,15 +841,13 @@ def make_renamer(rename_map):
 
 
 def _product_descent(expr):
-    """The subexpressions a product-tree walk breaks into further factors.
+    """Return the operands to visit when flattening a product.
 
-    A contraction and a product are broken up, and so is the dividend of a
-    division, but never its divisor.  This is the one rule shared by
-    `traverse_product` and `repeated_contractions`.
-
+    Both ``traverse_product`` and ``repeated_contractions`` descend into
+    products, sums over indices and numerators. Each reciprocal remains
+    a single factor.
     :arg expr: a GEM expression
-    :returns: the subexpressions to descend into, empty when ``expr`` is
-              itself a factor
+    :returns: the operands, or an empty tuple for an indivisible factor
     """
     if isinstance(expr, (IndexSum, Product)):
         return expr.children
@@ -910,7 +901,7 @@ def traverse_product(expression, stop_at=None, renamer=None, index_replacer=None
             sum_indices.extend(indices)
             stack.extend(index_replacer(applier(c), ()) for c in children)
         elif isinstance(expr, Division):
-            # The divisor is not broken up, but becomes a factor of its own.
+            # Keep the reciprocal as a single factor.
             stack.append(Division(one, expr.children[1]))
             stack.extend(children)
         else:
@@ -968,20 +959,17 @@ def has_linear_maps(expressions, linear_indices):
 def repeated_contractions(expression):
     """Find the contractions that occur more than once in a product tree.
 
-    Flattening a contraction renames its indices apart, so a contraction
-    used more than once becomes that many independent contractions and is
-    evaluated once per use.  Keeping it whole preserves the sharing.
+    Flattening two copies of the same sum gives each copy distinct bound
+    indices. Keeping the sum intact lets both uses share its value.
 
     :arg expression: a GEM expression
-    :returns: the :class:`~.IndexSum` nodes occurring more than once as a
-              factor of ``expression``
+    :returns: the :class:`~.IndexSum` nodes used more than once in ``expression``
     """
     counts = Counter()
     stack = [expression]
     while stack:
         expr = stack.pop()
-        # Only distinguish one use from several. Each node's children are
-        # visited at most twice, even when shared products nest deeply.
+        # Two visits suffice to detect reuse, even for nested products.
         if counts[expr] == 2:
             continue
         counts[expr] += 1
@@ -1010,8 +998,7 @@ def contraction(expression):
     # Flatten product tree, eliminate deltas, sum factorise
     def rebuild(expression):
         root = expression
-        # The contraction at the root is always broken up, as that is the
-        # one being optimised
+        # The root is the contraction to optimise, so always expand it.
         keep = repeated_contractions(expression)
         sum_indices, factors = traverse_product(
             expression, index_replacer=index_replacer,

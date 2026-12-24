@@ -52,11 +52,10 @@ def test_independent_contractions(nfactors, ndims):
 
 
 def shared_index_contraction(nindices, nfactors, extent=2):
-    """Build one connected contraction of `nfactors` factors over `nindices`.
+    """Build a connected contraction with ``nfactors`` factors and ``nindices`` indices.
 
-    Every factor carries the first index, so the contraction is connected,
-    and each carries a different subset of the rest, so no two factors are
-    grouped together.
+    The first index connects all factors. Each factor uses a different
+    subset of the remaining indices so that it forms its own group.
     """
     indices = tuple(gem.Index(extent=extent) for _ in range(nindices))
     subsets = chain.from_iterable(combinations(indices[1:], n)
@@ -71,9 +70,8 @@ def shared_index_contraction(nindices, nfactors, extent=2):
 
 
 def test_greedy_contraction():
-    # A connected contraction of more factors than the planner takes falls
-    # back on searching the orderings, and one of more indices than that
-    # search can afford is ordered greedily rather than refused.
+    # Both the number of factors and the number of indices exceed
+    # the search limits, so the planner must choose indices greedily.
     numpy.random.seed(0)
     indices, factors = shared_index_contraction(7, 11)
 
@@ -89,11 +87,8 @@ def test_greedy_contraction():
 
 
 def test_more_factors_than_indices():
-    # Factors and contraction indices are not tied to each other: each
-    # factor carrying a different subset of the indices takes a group of
-    # its own, so more factors than the planner takes can still share few
-    # enough indices for the ordering search.  Planning this tree costs
-    # 3**15 splits, which is what the search is here to avoid.
+    # The factors share few enough indices to try all orders of
+    # summation, but there are too many factors to search product trees.
     numpy.random.seed(0)
     indices, factors = shared_index_contraction(5, 15)
 
@@ -109,10 +104,8 @@ def test_more_factors_than_indices():
 
 
 def test_contraction_preserves_repeated_contractions():
-    # A dual evaluation contracts the weights with an expression whose
-    # coefficient evaluations are already sum factorised.  Flattening an
-    # evaluation renames its indices apart, so one used several times
-    # would be evaluated once per use.
+    # A dual evaluation can use the same coefficient several times.
+    # Flattening each use separately would duplicate its evaluation.
     numpy.random.seed(0)
     p, q = gem.Index(extent=4), gem.Index(extent=4)
     ijk = tuple(gem.Index(extent=3) for _ in range(3))
@@ -130,8 +123,7 @@ def test_contraction_preserves_repeated_contractions():
     optimised = optimise.contraction(expression)
     assert evaluation in set(traversal([optimised]))
 
-    # The evaluation is contracted once and reused, so the result holds
-    # only that contraction and the one over the points
+    # One contraction evaluates the coefficient. The other sums over points.
     contractions = [node for node in traversal([optimised])
                     if isinstance(node, gem.IndexSum)]
     assert len(contractions) == 2
@@ -142,9 +134,8 @@ def test_contraction_preserves_repeated_contractions():
 
 
 def test_contractions_joined_by_a_shared_index():
-    # A value index joins two coefficient evaluations into one connected
-    # contraction of more indices than an ordering search can take, but
-    # its product tree is planned by splitting the factors.
+    # A shared value index connects the coefficient evaluations.
+    # There are too many indices to try every order of summation.
     numpy.random.seed(0)
     p = gem.Index(extent=4)
     ijk = tuple(gem.Index(extent=3) for _ in range(3))
@@ -245,7 +236,7 @@ def test_estimate_cost_counts_the_contraction():
 
 
 def test_equal_cost_contraction_follows_axis_order():
-    """Equal-work plans retain the axis order used by streaming loops."""
+    """A tie in arithmetic cost preserves the original axis order."""
     i, j, k, p, q, r = gem.indices(6)
     table = gem.Literal(numpy.arange(6.).reshape(2, 3))
     coefficient = gem.Literal(numpy.arange(27.).reshape(3, 3, 3))
