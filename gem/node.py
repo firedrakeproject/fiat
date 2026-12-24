@@ -104,10 +104,10 @@ class Node(object):
 
 
 def traversal_children(node):
-    """The children a DAG walk descends into, index expressions included.
+    """Return the children of a node, including those in index expressions.
 
     :arg node: a GEM expression
-    :returns: the child nodes, plus the nodes hidden in index expressions
+    :returns: the ordinary children followed by any indirect children
     """
     if isinstance(node, (gem.Indexed, gem.FlexiblyIndexed)):
         # Include child nodes hidden in index expressions.
@@ -117,14 +117,7 @@ def traversal_children(node):
 
 
 def pre_traversal(expression_dags):
-    """Pre-order traversal of the nodes of expression DAGs.
-
-    Notes
-    -----
-    This function also walks through nodes in index expressions
-    (e.g., `VariableIndex`s); see ``traversal_children()``.
-
-    """
+    """Visit each node once in pre-order, including nodes in index expressions."""
     seen = set()
     lifo = []
     # Some roots might be same, but they must be visited only once.
@@ -146,15 +139,7 @@ def pre_traversal(expression_dags):
 
 
 def post_traversal(expression_dags):
-    """Post-order traversal of the nodes of expression DAGs.
-
-    Notes
-    -----
-    This function also walks through nodes in index expressions
-    (e.g., `VariableIndex`s); see ``traversal_children()``.
-
-
-    """
+    """Visit each node once in post-order, including nodes in index expressions."""
     seen = set()
     lifo = []
     # Some roots might be same, but they must be visited only once.
@@ -183,15 +168,7 @@ traversal = pre_traversal
 
 
 def collect_refcount(expression_dags):
-    """Collects reference counts for a multi-root expression DAG.
-
-    Notes
-    -----
-    This function also collects reference counts of nodes
-    in index expressions (e.g., `VariableIndex`s); see
-    ``traversal_children()``.
-
-    """
+    """Count references to each node, including references in index expressions."""
     result = collections.Counter(expression_dags)
     for node in traversal(expression_dags):
         result.update(traversal_children(node))
