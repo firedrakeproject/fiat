@@ -18,10 +18,10 @@ from gem.node import traversal
 
 @singledispatch
 def node_cost(node):
-    """Scalar operations performed by one evaluation of a GEM node.
+    """Estimate the cost of one evaluation of a GEM node.
 
-    The children are not included; a caller adds them, and weighs this by
-    however many times the node is evaluated.
+    The caller counts the child nodes separately and multiplies each
+    cost by the number of evaluations.
 
     :arg node: a GEM expression node
     :returns: operations performed at the node itself
@@ -31,8 +31,7 @@ def node_cost(node):
 
 @node_cost.register(Product)
 def _(node):
-    # Negation folds into the operation that consumes it, so a product with
-    # -1 costs nothing.
+    # The operation that uses a negated value can absorb the sign.
     if any(isinstance(child, Literal) and not child.shape and child.value == -1
            for child in node.children):
         return 0
@@ -69,7 +68,7 @@ def _(node):
 @node_cost.register(Solve)
 def _(node):
     n, m = node.shape
-    # A right-hand side each, on top of inverting the matrix.
+    # The estimate includes the inverse and its application to m right-hand sides.
     return 2 * n * m + 2 * n ** 3
 
 
@@ -108,7 +107,7 @@ def index_space_literal(indices):
     index space.
 
     :arg indices: indices spanning the space
-    :returns: the number of points, as a floating point literal
+    :returns: the number of points as a floating-point literal
     """
     return Literal(float(domain_size(indices)))
 
@@ -124,19 +123,18 @@ def operation_count(node):
         body, = node.children
         return domain_size(body.free_indices)
     if isinstance(node, (Inverse, Solve)):
-        # A shaped node carries its own domain in its shape.
+        # The tensor shape already accounts for the work on each entry.
         return node_cost(node)
     return node_cost(node) * domain_size(node.free_indices)
 
 
 def has_arithmetic(expressions):
-    """Does a GEM DAG perform any scalar arithmetic?
+    """Check whether any expression requires scalar arithmetic.
 
-    Materialising a tabulation reference buys no arithmetic, so sharing one
-    only adds storage.
+    Sharing a table lookup alone would add storage without saving arithmetic.
 
     :arg expressions: roots of a scalar GEM expression DAG
-    :returns: whether any node costs arithmetic to evaluate
+    :returns: whether any node requires arithmetic
     """
     return any(map(operation_count, traversal(tuple(expressions))))
 
@@ -144,16 +142,14 @@ def has_arithmetic(expressions):
 def estimate_cost(expressions):
     """Estimate arithmetic work and contraction storage for a GEM DAG.
 
-    Each structurally shared operation counts once over the domain its free
-    indices induce.  An :class:`~gem.gem.IndexSum` contributes one
-    accumulation per point of its body domain.  Storage counts the result
-    domains of contractions, the intermediates that scheduling exposes.
+    Count each shared operation once per combination of its free indices.
+    Each term of an :class:`~gem.gem.IndexSum` contributes one addition.
+    The sizes of intermediate sums and tensors estimate storage before
+    the scheduler assigns temporaries.
 
     :arg expressions: roots of a scalar GEM expression DAG
-    :returns: operation count, total contraction storage, largest
-              contraction, and expression-node count.  Comparing the tuples
-              lexicographically ranks arithmetic first and breaks ties by
-              storage.
+    :returns: the operation count, total storage, largest temporary and
+              number of nodes, in order of priority
     """
     nodes = tuple(traversal(tuple(expressions)))
     sizes = [domain_size(node.free_indices) for node in nodes if isinstance(node, IndexSum)]

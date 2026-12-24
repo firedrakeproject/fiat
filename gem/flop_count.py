@@ -96,8 +96,8 @@ def expression_flops(expression: gem.Node, *, active_indices: _ActiveIndices = f
     expression
         The expression to evaluate.
     active_indices
-        Indices fixed by enclosing loops. Charge implicit tensor axes at their
-        rectangular extents.
+        The indices fixed by enclosing loops. Implicit tensor axes contribute
+        their full rectangular extents.
 
     Returns
     -------

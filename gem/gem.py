@@ -732,7 +732,7 @@ def _index_free_indices(index):
 
 
 def _index_ordering(index):
-    """Return the running indices of an index expression in indexing order."""
+    """Return the running indices in the order in which the expression uses them."""
     if isinstance(index, VariableIndex) and isinstance(
             index.expression, (Indexed, FlexiblyIndexed)):
         return index.expression.index_ordering()
@@ -776,7 +776,7 @@ class Indexed(Scalar):
                 C, = B.children
                 kk = B.multiindex
                 ff = C.free_indices
-                # Substitution inside indirect lookups needs replace_indices.
+                # Delegate substitution inside index expressions to replace_indices.
                 hh = frozenset(chain.from_iterable(
                     k.expression.free_indices
                     for k in kk if isinstance(k, VariableIndex)))
@@ -1139,9 +1139,8 @@ class Delta(Scalar, Terminal):
         self = super(Delta, cls).__new__(cls)
         self.i = i
         self.j = j
-        # Set up free indices.  A VariableIndex is not itself a free index,
-        # but the expression it wraps may be free in others; those propagate
-        # here exactly as they do through Indexed.
+        # A VariableIndex contributes the free indices of its expression,
+        # just as it does in Indexed.
         self.free_indices = tuple(unique(chain.from_iterable(
             _index_free_indices(index) for index in (i, j))))
         self._dtype = dtype
