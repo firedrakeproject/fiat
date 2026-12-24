@@ -996,11 +996,10 @@ def repeated_contractions(expression):
 
 
 def _indirect_delta_axes(node, self):
-    """Find indices compared by indirect Kronecker deltas in this expression.
+    """Collect both indices of each Delta that involves a VariableIndex.
 
-    An indirect delta compares at least one :class:`~.VariableIndex`.
-    Caching the result for each node avoids a separate traversal for
-    every enclosing contraction.
+    Cache the indices for each subtree so that nested contractions
+    can reuse them.
 
     :arg node: a GEM expression
     :arg self: memoizer visiting the DAG
@@ -1014,7 +1013,7 @@ def _indirect_delta_axes(node, self):
 
 
 def pull_back_indirect_delta(sum_indices, factors, replacer):
-    """Compare a direct lookup with a sum grouped by column.
+    """Compare an indirect lookup with a sum grouped by column.
 
     Consider ``sum_a (sum_rk v[r,k] delta(c[r,k], a)) T[a,q]``.
     Substituting ``c[r,k]`` for ``a`` gives a lookup into ``T`` for every
@@ -1025,7 +1024,8 @@ def pull_back_indirect_delta(sum_indices, factors, replacer):
     :arg sum_indices: indices contracted over the product
     :arg factors: product factors
     :arg replacer: ``MemoizerArg(filtered_replace_indices)``
-    :returns: the indices and factors of the cheaper contraction
+    :returns: the indices and factors of the grouped sum if it costs
+              less, otherwise the original indices and factors
     """
     for delta in factors:
         candidate = delta_substitution(sum_indices, (delta,))
@@ -1070,8 +1070,8 @@ def pull_back_indirect_delta(sum_indices, factors, replacer):
 
         rest = tuple(i for i in sum_indices if i not in sources)
         dense_factors = [Indexed(ListTensor(vector), (column,)), *spanning]
-        # Compare the two ordinary contractions after cancelling the Delta.
-        # Restrictions can make gathering cheaper than a dense pullback.
+        # Compare both orders of summation after factorisation. A lookup
+        # can be cheaper when the map selects only a few columns.
         gathered_indices, gathered_factors = delta_elimination(
             sum_indices, factors, index_replacer=replacer)
         gathered_factors = [replacer(f, ()) for f in gathered_factors]
@@ -1086,16 +1086,15 @@ def pull_back_indirect_delta(sum_indices, factors, replacer):
 def cancel_indirect_deltas(expression):
     """Cancel indirect Kronecker deltas in a GEM expression.
 
-    A linear map can contain a delta that :func:`delta_elimination` cannot
-    see among the outer factors. Flatten the product and rename bound
-    indices before substitution to avoid capturing a free index.
+    Flatten nested products and index sums to expose deltas inside
+    linear maps. Rename bound indices to avoid capturing free indices.
 
     Replace an indirect delta with a lookup only if the lookup does
     not depend on the index that it replaces.
     Leave deltas between ordinary indices for monomial collection.
 
     :arg expression: root of a scalar GEM expression
-    :returns: the expression with those Deltas cancelled
+    :returns: the expression after cancellation
     """
     # Check for all deltas because indexing a ComponentTensor can turn
     # an ordinary delta into an indirect one.
