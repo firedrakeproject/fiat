@@ -173,7 +173,7 @@ def test_duffy_unit_simplex_omits_zero_products():
 
 
 def test_duffy_mismatched_simplex():
-    """On another simplex, the collapsed points have their stated coordinates."""
+    """Evaluate at the given points even when the two reference simplices differ."""
     fe = finat.Bernstein(default_simplex(2), 1)
     ps = CollapsedTensorProductPointSet([PointSet([[0.2]]), PointSet([[0.2]])])
     assert numpy.allclose(ps.points, [[0.16, 0.20]])
@@ -204,7 +204,7 @@ def test_duffy_fallback(sd):
 
 
 def test_duffy_tensor_product_cells():
-    """The collapsed coordinates do not factor the coordinates of a square or a prism facet."""
+    """Compare collapsed and ordinary point sets on a square and on triangular prism facets."""
     interval = finat.Lagrange(ufc_simplex(1), 2)
     square = finat.TensorProductElement([interval, interval])
     ps = collapsed_point_set(2)

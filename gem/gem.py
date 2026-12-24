@@ -662,8 +662,8 @@ class JaggedIndex(Index):
     extent : int, optional
         Static (rectangular) upper bound of the index.
     parents : tuple of Index
-        The indices whose values reduce the iteration bound.  Loops over
-        this index must nest inside the loops over its parents.
+        The indices to subtract from the static upper bound when
+        all parent loops enclose this loop.
 
     """
 

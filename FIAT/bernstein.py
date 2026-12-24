@@ -47,7 +47,7 @@ class BernsteinExpansionSet(DuffyExpansionSet):
         return scipy.sparse.eye_array(math.comb(n + sd, sd), format="csr")
 
     def get_barycentric_derivative_indices(self, degree: int) -> numpy.ndarray:
-        r"""Select the coefficients of each barycentric derivative.
+        r"""Return the coefficient indices for the barycentric derivatives.
 
         Let :math:`c` be the coefficients of a polynomial of degree :math:`n`.
         For each multi-index :math:`\gamma` of degree :math:`n-1`, the derivative

@@ -945,7 +945,7 @@ class DubinerAxisExpansionSet(ExpansionSet):
 
 
 class DuffyExpansionSet(ExpansionSet):
-    r"""An expansion set whose members factor on collapsed coordinates.
+    r"""An expansion set in collapsed coordinates on a simplex.
 
     The collapsed coordinates :math:`\eta \in [0, 1]^d` map to the point
     with barycentric coordinates
@@ -959,7 +959,7 @@ class DuffyExpansionSet(ExpansionSet):
     """
 
     def get_duffy_map(self, n):
-        r"""Return the matrix :math:`M` that maps the lattice polynomials :math:`\phi` to the members :math:`M \phi`.
+        r"""Express the members of the expansion set in the lattice basis.
 
         Parameters
         ----------

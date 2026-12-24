@@ -34,9 +34,9 @@ class DuffyElement(metaclass=ABCMeta):
     def basis_evaluation(self, order, ps, entity=None, coordinate_mapping=None):
         """Tabulate the basis on the reference element.
 
-        Use sum factorisation for values and first derivatives at known points
-        on a collapsed grid. For points supplied at run time, evaluate the
-        basis at their coordinates. Other requests use ordinary tabulation.
+        Use sum factorisation for values and first derivatives on a
+        collapsed grid of known points on the reference simplex.
+        For a grid supplied at run time, use ``point_evaluation``.
         """
         if isinstance(ps, CollapsedTensorProductPointSet):
             if not all(isinstance(factor, (PointSet, PointSingleton))
@@ -147,7 +147,7 @@ class DubinerDuffyElement(DuffyElement):
 
 
 def _collapse(n: int, factors: tuple[PointSet | PointSingleton, ...]) -> tuple[tuple[gem.JaggedIndex, ...], list["_CollapsedAxis"]]:
-    """Return the lattice indices of degree n and the axes that tabulate them."""
+    """Construct the lattice indices and their axes for degree ``n``."""
     axes = []
     lattice = ()
     for factor in factors:
@@ -159,6 +159,9 @@ def _collapse(n: int, factors: tuple[PointSet | PointSingleton, ...]) -> tuple[t
 
 def _basis_map(C: scipy.sparse.csr_array, r: gem.Index, lattice: tuple[gem.JaggedIndex, ...]) -> gem.Node:
     r"""Express the sparse basis map as a sum of weighted Kronecker deltas.
+
+    In column :math:`\mathbf p`, let :math:`a_{\mathbf p k}` and
+    :math:`w_{\mathbf p k}` be the row and weight of entry :math:`k`.
 
     .. math:: C_{r,\mathbf p} = \sum_k w_{\mathbf p k} \delta_{r,a_{\mathbf p k}}.
 
@@ -176,7 +179,6 @@ def _basis_map(C: scipy.sparse.csr_array, r: gem.Index, lattice: tuple[gem.Jagge
     gem.Node
         The entry in row ``r`` and the column selected by the lattice indices.
     """
-    # Store the nonzeros of each column at the corresponding lattice point.
     C = C.tocsc()
     width = max(numpy.diff(C.indptr))
     shape = tuple(i.extent for i in lattice) + (width,)
@@ -238,7 +240,7 @@ class _CollapsedAxis:
         return gem.Literal(table)[self.indices]
 
     def removed_power(self) -> gem.Node:
-        """Return the factor that restores the power omitted from the reduced values."""
+        """Restore the factor ``1 - x`` omitted from modes with positive preceding degree."""
         parents = self.index.parents
         m = numpy.indices((self.n + 1,) * len(parents)).sum(axis=0)
         ratio = numpy.where(m[..., None] > 0, 1 - self.points[:, 0], 1.0)
@@ -252,8 +254,7 @@ def _bernstein(axes: list[_CollapsedAxis]) -> gem.Node:
 
     .. math:: B^n_{pq}(\eta) = B^n_p(\eta_1) B^{n-p}_q(\eta_0).
 
-    Each successive axis uses the degree remaining after the earlier
-    axes. The factors are polynomials even at a collapsed vertex.
+    Use the remaining degree on each successive axis.
     """
     bernstein = BernsteinExpansionSet(ufc_simplex(1))
     values = []
@@ -268,7 +269,7 @@ def _bernstein(axes: list[_CollapsedAxis]) -> gem.Node:
 
 def dubiner_factors(expansion_set: DuffyExpansionSet, n: int, t: int, m: int,
                     points: numpy.ndarray, order: int) -> tuple[numpy.ndarray, ...]:
-    """Tabulate the factors on one axis for a fixed degree on the preceding axes.
+    """Tabulate the Dubiner factors on one collapsed axis.
 
     Parameters
     ----------

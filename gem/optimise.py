@@ -682,8 +682,9 @@ def _plan_product_tree(groups, sum_indices, extents):
     :arg groups: for each factor, the positions of its free indices
     :arg sum_indices: positions of the contraction indices
     :arg extents: extent of the index at each position
-    :returns: the tree and its arithmetic cost. Each node pairs a factor or
-              a pair of subtrees with the indices to sum over at that node.
+    :returns: the tree and its arithmetic cost. Each node is a pair
+              ``(product, indices)``, where ``product`` is a factor number
+              or two subtrees and ``indices`` are summed at this node.
     """
     # One bit per factor that depends on the index.
     incidence = {index: sum(1 << n for n, group in enumerate(groups) if index in group)
@@ -1546,8 +1547,8 @@ def tabulate_indirect_contractions(expression: Node, row_indices: dict[int, Inde
             continue
         body, = node.children
         free = frozenset(body.free_indices)
-        # A map argument can also set the bound of a contraction. Keep
-        # the entire connected domain of each contracted index in scope.
+        # A lookup index can also determine the number of terms in a
+        # sum. Keep all indices connected to the sum by jagged bounds.
         contracted = {i for group in index_components(body.free_indices)
                       if not set(group).isdisjoint(node.multiindex) for i in group}
         for gather in ordered:
@@ -1574,9 +1575,8 @@ def unroll_sparse_gathers(expressions: Iterable[Node]) -> list[Node]:
     Column ``i`` of a sparse matrix stores row numbers and weights in a
     fixed number of slots. Its dot product with ``w`` sums the terms
     ``weights[i, k] * w[rows[i, k]]`` over slots ``k``. Evaluating the
-    weights at compile time removes padded entries and multiplications
-    by one. In particular, a zero weight must not cause a read of a
-    padded entry that could contain NaN.
+    weights at compile time removes multiplications by one and skips
+    zero weights. Otherwise, a padded slot could read a NaN from ``w``.
 
     Parameters
     ----------
@@ -1626,8 +1626,8 @@ def unroll_scatters(pairs: Iterable[tuple[Node, Node]]) -> list[tuple[Node, Node
 
     This is the transpose of :func:`unroll_sparse_gathers`. For example,
     if columns 0 and 2 contribute to entry 0 with weights 1 and -1, the
-    update becomes ``A[0] += t[0] - t[2]``. Unweighted scatters and
-    matrix outputs remain unchanged.
+    update becomes ``A[0] += t[0] - t[2]``. Only expand weighted
+    scatters with one indirect output index.
 
     Parameters
     ----------
@@ -1643,8 +1643,8 @@ def unroll_scatters(pairs: Iterable[tuple[Node, Node]]) -> list[tuple[Node, Node
     for variable, expression in pairs:
         _, factors = traverse_product(expression, stop_at=lambda node: isinstance(node, IndexSum))
         weights = []
-        # The entries of a matrix have one map for each argument. Do not
-        # unroll them, because this would store the whole matrix.
+        # Unrolling both maps of a bilinear form would require storage
+        # for the entire element matrix.
         if len(variable.indirect_children) == 1:
             rows, = variable.indirect_children
             weights = [f for f in factors if isinstance(f, Indexed) and isinstance(f.children[0], Constant)

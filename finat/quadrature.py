@@ -60,9 +60,8 @@ def make_quadrature(ref_el, degree, scheme="default"):
         else:
             point_set = KMVPointSet(fiat_rule.get_points())
     elif ref_el.get_shape() == LINE and not ref_el.is_macrocell():
-        # The point set identifies the rule as Gauss–Legendre. Request
-        # that rule explicitly so that the label stays correct if the
-        # default interval rule changes.
+        # Request Gauss-Legendre points explicitly, since the default
+        # interval rule need not be Gauss-Legendre.
         num_points = (degree + 1 + 1) // 2  # exact integration
         fiat_rule = GaussLegendreQuadratureLineRule(ref_el, num_points)
         point_set = GaussLegendrePointSet(fiat_rule.get_points())
@@ -77,7 +76,7 @@ def make_quadrature(ref_el, degree, scheme="default"):
 
 
 def collapsed_gauss_jacobi_quadrature(ref_el, degree):
-    """Create a structured collapsed Gauss-Jacobi quadrature rule.
+    """Construct a Gauss-Jacobi rule in collapsed coordinates on a simplex.
 
     Parameters
     ----------
@@ -89,7 +88,7 @@ def collapsed_gauss_jacobi_quadrature(ref_el, degree):
     Returns
     -------
     CollapsedTensorProductQuadratureRule
-        The structured quadrature rule.
+        The tensor product of the interval rules mapped to the simplex.
 
     Notes
     -----

@@ -265,8 +265,8 @@ class CollapsedTensorProductPointSet(_ProductPointSet):
     r"""A tensor product of interval point sets mapped to a simplex.
 
     Each factor supplies one collapsed coordinate on the unit interval.
-    For a simplex with vertices :math:`v_0, \ldots, v_d`, the physical
-    point :math:`x` is
+    For a reference simplex with vertices :math:`v_0, \ldots, v_d`,
+    the corresponding point :math:`x` is
 
     .. math:: x = \sum_{i=0}^d \lambda_i v_i, \qquad
               \lambda_0 = \prod_u (1 - \eta_u), \qquad

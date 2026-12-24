@@ -90,7 +90,7 @@ def test_duffy_map_structure(sd):
 @pytest.mark.parametrize("degree", [4, 6])
 @pytest.mark.parametrize("sd", [1, 2, 3])
 def test_duffy_element_map(sd, degree, element, width):
-    """The lattice functions b map to the element basis as phi = C b, with C sparse."""
+    """Check the maximum number of lattice polynomials in one basis function."""
     cell = ufc_simplex(sd)
     fe = element(cell, degree)
     poly_set = fe.get_nodal_basis()
