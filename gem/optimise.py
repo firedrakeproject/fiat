@@ -9,6 +9,7 @@ from numbers import Integral
 
 import numpy
 
+from gem.cost import index_space_literal, iteration_count
 from gem.utils import groupby
 from gem.node import (Memoizer, MemoizerArg, reuse_if_untouched,
                       reuse_if_untouched_arg, traversal)
@@ -539,11 +540,6 @@ def associate(operator, operands):
     return result, flops
 
 
-def index_space_literal(indices):
-    """Return the number of points in a rectangular index domain."""
-    return Literal(float(numpy.prod([i.extent for i in indices], dtype=int)))
-
-
 def _independent_contractions(sum_indices, groups):
     """Split a contraction into independent subproblems.
 
@@ -661,9 +657,6 @@ def _plan_contraction(sum_indices, groups):
     :arg groups: product factors, grouped by free indices
     :returns: optimised GEM expression and its arithmetic cost
     """
-    def size(indices):
-        return numpy.prod([i.extent for i in indices], dtype=int)
-
     # One bit per factor that depends on the index.
     incidence = {}
     for index in sum_indices:
@@ -686,7 +679,7 @@ def _plan_contraction(sum_indices, groups):
         flops = 0
         indices = order(indices)
         for index in indices:
-            flops += size(free)
+            flops += iteration_count(free)
             free = free - {index}
         return free, flops, indices
 
@@ -710,7 +703,7 @@ def _plan_contraction(sum_indices, groups):
                 other = subset ^ part
                 left, right = plans[part], plans[other]
                 free = left[2] | right[2]
-                flops = left[0] + right[0] + size(free)
+                flops = left[0] + right[0] + iteration_count(free)
                 indices = reducible[subset] - reducible[part] - reducible[other]
                 free, extra, indices = reduce_indices(free, indices)
                 candidate = (flops + extra, (part, other), free, indices)
@@ -939,6 +932,30 @@ def traverse_sum(expression, stop_at=None):
         else:
             result.append(expr)
     return result
+
+
+def is_linear_map(node, linear_indices):
+    """Check whether a node represents a linear map of one argument.
+
+    :arg node: GEM expression
+    :arg linear_indices: set of argument indices
+    :returns: whether the node is a Sum or IndexSum with exactly one
+              free index in ``linear_indices``
+    """
+    return (isinstance(node, (Sum, IndexSum))
+            and len(linear_indices.intersection(node.free_indices)) == 1)
+
+
+def has_linear_maps(expressions, linear_indices):
+    """Check whether any sum represents a linear map of one form argument.
+
+    :arg expressions: roots of the GEM expression DAG
+    :arg linear_indices: argument indices
+    :returns: whether any node satisfies :func:`is_linear_map`
+    """
+    linear_indices = frozenset(linear_indices)
+    return any(is_linear_map(node, linear_indices)
+               for node in traversal(tuple(expressions)))
 
 
 def repeated_contractions(expression):
