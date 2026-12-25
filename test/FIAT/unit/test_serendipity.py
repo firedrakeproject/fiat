@@ -1,8 +1,17 @@
+from math import comb
+
+from FIAT.macro import IsoSplit
+from FIAT.polynomial_set import mis, spanning_basis
 from FIAT.reference_element import (
-    UFCQuadrilateral, UFCInterval, TensorProductCell)
-from FIAT import Serendipity
+    UFCQuadrilateral, UFCHexahedron, UFCInterval, TensorProductCell)
+from FIAT import (BrezziDouglasMariniCubeEdge, BrezziDouglasMariniCubeFace, Serendipity,
+                  TrimmedSerendipityCurl, TrimmedSerendipityDiv, TrimmedSerendipityEdge,
+                  TrimmedSerendipityFace, create_quadrature)
+import pytest
 import numpy as np
 import sympy
+
+from ..utils import span_equal
 
 
 def test_serendipity_derivatives():
@@ -44,3 +53,127 @@ def test_dual_tensor_versus_ufc():
     # hence form exactly the same nodes.
     for i in range(S0.space_dimension()):
         assert S0.dual.nodes[i].pt_dict == S1.dual.nodes[i].pt_dict
+
+
+@pytest.mark.parametrize("degree", [4, 5, 6])
+def test_trimmed_serendipity_edge_entity_dofs(degree):
+    element = TrimmedSerendipityEdge(UFCHexahedron(), degree)
+    dofs = [i for entities in element.entity_dofs().values() for ids in entities.values() for i in ids]
+    assert sorted(dofs) == list(range(element.space_dimension()))
+
+
+@pytest.mark.parametrize("cell", [UFCQuadrilateral(), UFCHexahedron()])
+@pytest.mark.parametrize("family", [TrimmedSerendipityCurl, TrimmedSerendipityDiv])
+def test_trimmed_serendipity_reproduces_koszul_fields(cell, family):
+    element = family(cell, 4)
+
+    def field(x):
+        # Apply kappa to a homogeneous cubic form.
+        v = np.array(x)
+        if family == TrimmedSerendipityCurl:
+            v[:] = 0
+            v[:2] = -x[1], x[0]
+        return v * x[0]**2 * x[1]
+
+    coefficients = [node(field) for node in element.dual_basis()]
+    points = create_quadrature(cell, 2*element.degree()).get_points()
+    values = element.tabulate(0, points)[(0,) * cell.get_spatial_dimension()]
+    actual = np.einsum("i,ijk->jk", coefficients, values)
+    np.testing.assert_allclose(actual, field(points.T), atol=1e-12)
+
+
+@pytest.mark.parametrize("degree", [1, 3])
+@pytest.mark.parametrize("cell,family,shift", [(UFCQuadrilateral(), TrimmedSerendipityCurl, 0),
+                                               (UFCHexahedron(), TrimmedSerendipityCurl, 0),
+                                               (UFCQuadrilateral(), BrezziDouglasMariniCubeEdge, 1)])
+def test_serendipity_gradients_span_curl_kernel(cell, family, shift, degree):
+    dim = cell.get_spatial_dimension()
+    V = family(cell, degree)
+    points = create_quadrature(cell, 2*V.degree()).get_points()
+    scalar = Serendipity(cell, degree + shift).tabulate(1, points)
+    vector = V.tabulate(1, points)
+    directions = mis(dim, 1)
+    gradients = np.stack([scalar[a] for a in directions], axis=1)
+    curls = np.concatenate([vector[directions[i]][:, j] - vector[directions[j]][:, i]
+                            for i in range(dim) for j in range(i+1, dim)], axis=1)
+    kernel = spanning_basis(curls.T, nullspace=True)
+    curl_free = np.tensordot(kernel, vector[(0,) * dim], axes=1)
+    assert span_equal(gradients, curl_free)
+
+
+def test_trimmed_serendipity_face_requires_quadrilateral():
+    with pytest.raises(ValueError, match="quadrilateral"):
+        TrimmedSerendipityFace(UFCHexahedron(), 1)
+
+
+@pytest.mark.parametrize("family", [TrimmedSerendipityCurl, TrimmedSerendipityEdge, BrezziDouglasMariniCubeEdge])
+def test_tangential_edge_moments(family):
+    cell = UFCQuadrilateral()
+    element = family(cell, 3)
+    vertices = np.array(cell.get_vertices())
+    for e, ids in element.entity_dofs()[1].items():
+        a, b = vertices[list(cell.get_topology()[1][e])]
+        tangent = b - a
+        # Integrate the constant tangential moment of a quadratic trace.
+        moment = element.dual_basis()[ids[0]]
+        assert np.isclose(moment(lambda x: tangent * np.dot(x - a, tangent)**2), 1/3)
+
+
+@pytest.mark.parametrize("family", [TrimmedSerendipityDiv, TrimmedSerendipityFace, BrezziDouglasMariniCubeFace])
+def test_normal_edge_moments(family):
+    cell = UFCQuadrilateral()
+    element = family(cell, 3)
+    vertices = np.array(cell.get_vertices())
+    for e, ids in element.entity_dofs()[1].items():
+        a, b = vertices[list(cell.get_topology()[1][e])]
+        dx, dy = b - a
+        normal = np.array([-dy, dx])
+        moment = element.dual_basis()[ids[0]]
+        assert np.isclose(moment(lambda x: normal), 1)
+
+
+def test_normal_face_moments_follow_facet_orientation():
+    cell = UFCHexahedron()
+    element = TrimmedSerendipityDiv(cell, 1)
+    vertices = np.array(cell.get_vertices())
+    for f, ids in element.entity_dofs()[2].items():
+        a, b, c, _ = vertices[list(cell.get_topology()[2][f])]
+        normal = np.cross(c - a, b - a)
+        moment = element.dual_basis()[ids[0]]
+        assert np.isclose(moment(lambda x: normal), 1)
+
+
+@pytest.mark.parametrize("degree", [4, 5, 6, 7])
+def test_trimmed_serendipity_curl_interior_dimension(degree):
+    element = TrimmedSerendipityCurl(UFCHexahedron(), degree)
+    # Count [P_{r-5}]^3 plus curl [H_{r-3}]^3 modulo the gradients of H_{r-2}.
+    expected = 3*comb(degree-2, 3) + 3*comb(degree-1, 2) - comb(degree, 2)
+    assert len(element.entity_dofs()[3][0]) == expected
+
+
+def test_trimmed_serendipity_curl_interior_tangential_trace():
+    cell = UFCHexahedron()
+    element = TrimmedSerendipityCurl(cell, 6)
+    interior = element.entity_dofs()[3][0]
+    points = create_quadrature(cell.construct_subelement(2), 2*element.degree()).get_points()
+    for f in cell.get_topology()[2]:
+        normal = cell.compute_reference_normal(2, f)
+        values = element.tabulate(0, points, entity=(2, f))[0, 0, 0]
+        np.testing.assert_allclose(np.cross(values[interior], normal, axisa=1), 0, atol=1e-13)
+
+
+@pytest.mark.parametrize("family", [TrimmedSerendipityEdge, TrimmedSerendipityDiv,
+                                    BrezziDouglasMariniCubeEdge, BrezziDouglasMariniCubeFace])
+def test_moment_element_product_cell_tabulation(family):
+    cell = TensorProductCell(UFCInterval(), UFCInterval())
+    points = [[0.2, 0.3], [0.4, 0.5]]
+    expected = family(UFCQuadrilateral(), 3).tabulate(1, points)
+    for alpha, values in family(cell, 3).tabulate(1, points).items():
+        np.testing.assert_allclose(values, expected[alpha])
+
+
+@pytest.mark.parametrize("family", [Serendipity, TrimmedSerendipityEdge, BrezziDouglasMariniCubeEdge])
+def test_split_cell_is_rejected(family):
+    interval = IsoSplit(UFCInterval())
+    with pytest.raises(ValueError):
+        family(TensorProductCell(interval, interval), 2)

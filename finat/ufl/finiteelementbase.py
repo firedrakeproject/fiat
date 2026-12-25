@@ -13,11 +13,30 @@
 
 from abc import abstractmethod, abstractproperty
 from hashlib import md5
+from typing import Sequence, Union
 
 from ufl import pullback
 from ufl.cell import AbstractCell, as_cell
 from ufl.finiteelement import AbstractFiniteElement
 from ufl.utils.sequences import product
+
+
+def flat_max_degree(degree: Union[int, tuple]) -> int:
+    """Return the maximum degree out of a possibly tuple-valued polynomial degree."""
+    return max(degree) if isinstance(degree, tuple) else degree
+
+
+def shifted_sub_degrees(elements: Sequence["FiniteElementBase"], degree: int) -> list:
+    """Return the per-sub-element degree needed to reconstruct ``elements`` at ``degree``.
+
+    ``degree`` is the target maximum degree of the composite element made up of
+    ``elements``. Every sub-element's own degree is shifted by the same amount, so that
+    reconstructing a composite element with heterogeneous sub-element degrees (e.g. a
+    Taylor-Hood pair, or NCF(k) x DQ(k-1)) preserves the relative degree offsets rather
+    than clobbering every sub-element to the same absolute degree.
+    """
+    shift = degree - max(flat_max_degree(e.degree()) for e in elements)
+    return [flat_max_degree(e.degree()) + shift for e in elements]
 
 
 # Dict of supported pullback names and their ufl representation
@@ -133,7 +152,7 @@ class FiniteElementBase(AbstractFiniteElement):
 
     def is_cellwise_constant(self, component=None):
         """Return whether the basis functions of this element is spatially constant over each cell."""
-        return self._is_globally_constant() or self.degree() == 0
+        return self._is_globally_constant() or self.embedded_superdegree == 0
 
     def value_shape(self, domain=None):
         """Return the shape of the value space on a physical domain."""

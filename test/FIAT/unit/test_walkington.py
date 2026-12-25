@@ -8,6 +8,8 @@ from FIAT.quadrature import FacetQuadratureRule
 from FIAT.quadrature_schemes import create_quadrature
 from FIAT.reference_element import ufc_simplex
 
+from ..utils import span_greater_equal
+
 
 @pytest.fixture(params=[0, 1], ids=["K1", "K2"])
 def cell(request):
@@ -69,13 +71,6 @@ def test_walkington_basis_functions(cell):
         assert numpy.allclose(P4_moments, 0)
 
 
-def span_greater_equal(A, B):
-    # span(A) >= span(B)
-    _, residual, *_ = numpy.linalg.lstsq(A.reshape(A.shape[0], -1).T,
-                                         B.reshape(B.shape[0], -1).T)
-    return numpy.allclose(residual, 0)
-
-
 def test_walkington_space(cell):
     degree = 5
     fe = Walkington(cell, degree)
@@ -100,3 +95,21 @@ def test_walkington_space(cell):
     # Test that the reduced space includes all quartics
     dimP4 = polynomial_dimension(cell, degree-1)
     assert span_greater_equal(V_tab[(0,)*sd][:space_dim], P_tab[(0,)*sd][:dimP4])
+
+
+def test_reduced_walkington_space(cell):
+    fe = Walkington(cell, 5, reduced=True)
+    V = fe.get_nodal_basis()
+    ref_complex = V.ref_el
+    pts = []
+    top = ref_complex.topology
+    for dim in top:
+        for entity in top[dim]:
+            pts.extend(ref_complex.make_points(dim, entity, 5))
+    V_tab = V.tabulate(pts)
+
+    P = ONPolynomialSet(cell, 3)
+    P_tab = P.tabulate(pts)
+
+    sd = cell.get_spatial_dimension()
+    assert span_greater_equal(V_tab[(0,)*sd][:40], P_tab[(0,)*sd])

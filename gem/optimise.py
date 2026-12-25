@@ -4,6 +4,7 @@ expressions."""
 from collections import OrderedDict, defaultdict
 from functools import singledispatch, partial
 from itertools import combinations, permutations, zip_longest
+from math import prod
 from numbers import Integral
 
 import numpy
@@ -169,6 +170,32 @@ def replace_indices_flexiblyindexed(node, self, subst):
         return FlexiblyIndexed(child, dim2idxs)
 
 
+@replace_indices.register(IndexSum)
+def replace_indices_indexsum(node, self, subst):
+    targets = set()
+    for _, replacement in subst:
+        if isinstance(replacement, Index):
+            targets.add(replacement)
+        elif isinstance(replacement, VariableIndex):
+            targets.update(replacement.expression.free_indices)
+
+    # Rename each summed index that a replacement brings in as a free index,
+    # so that the sum does not capture it.
+    renames = {i: Index(extent=i.extent) for i in node.multiindex if i in targets}
+    indices = tuple(renames.get(i, i) for i in node.multiindex)
+    child, = node.children
+    summand = self(child, tuple(sorted((*subst, *renames.items()))))
+    if not renames and summand == child:
+        return node
+
+    # The replacement can remove a summed index from the summand, for
+    # example when it selects an entry of a ListTensor.  Each such index
+    # multiplies the sum by its extent.
+    active = tuple(i for i in indices if i in summand.free_indices)
+    extent = prod(i.extent for i in indices if i not in summand.free_indices)
+    return Product(Literal(extent, dtype=summand.dtype), IndexSum(summand, active))
+
+
 def filtered_replace_indices(node, self, subst):
     """Wrapper for :func:`replace_indices`.  At each call removes
     substitution rules that do not apply."""
@@ -194,9 +221,9 @@ _constant_fold_zero.register(Node)(reuse_if_untouched)
 
 @_constant_fold_zero.register(Literal)
 def _constant_fold_zero_literal(node, self):
-    if numpy.array_equal(node.array, 0):
-        # All zeros, make symbolic zero
-        return Zero(node.shape)
+    if not node.array.any():
+        # A table of any shape that holds only zeros is a symbolic zero.
+        return Zero(node.shape, dtype=node.dtype)
     else:
         return node
 
@@ -228,22 +255,94 @@ def constant_fold_zero(exprs):
     return list(map(mapper, exprs))
 
 
-def _select_expression(expressions, index):
+def factorise_list_tensors(expressions):
+    r"""Factor out the common factors of the entries of each ListTensor.
+
+    This rewrites :math:`[c x_0, \dots, c x_{n-1}]` as
+    :math:`c [x_0, \dots, x_{n-1}]`.  Zero entries are ignored.
+
+    For example, all derivatives of a basis function of a
+    TensorFiniteElement contain the same Delta.  After the rewrite, this
+    Delta is outside the ListTensor of derivatives, where IndexSum-Delta
+    cancellation can eliminate it.
+
+    Parameters
+    ----------
+    expressions : collections.abc.Iterable
+        The roots of a multi-root GEM expression DAG.
+
+    Returns
+    -------
+    list
+        The roots of an equivalent DAG.
+    """
+    index_replacer = MemoizerArg(filtered_replace_indices)
+
+    def factorise(node, self):
+        node = reuse_if_untouched(node, self)
+        if not isinstance(node, ListTensor):
+            return node
+        # Stop at each IndexSum to keep the sum factorisation of the entries.
+        shape = node.array.flat[0].shape
+        shape_indices = tuple(Index(extent=extent) for extent in shape)
+        entries = [traverse_product(index_replacer(Indexed(child, shape_indices), ()),
+                                    stop_at=lambda e: isinstance(e, IndexSum))[1]
+                   for child in node.array.flat]
+        nonzero = [factors for factors in entries if not any(isinstance(f, Zero) for f in factors)]
+        if not nonzero:
+            return node
+        common = [f for f in dict.fromkeys(nonzero[0]) if all(f in factors for factors in nonzero[1:])]
+        if not common:
+            return node
+
+        children = []
+        for factors in entries:
+            if factors in nonzero:
+                factors = list(factors)
+                for f in common:
+                    factors.remove(f)
+                children.append(ComponentTensor(Product(*factors), shape_indices))
+            else:
+                children.append(Zero(shape))
+        indices = tuple(Index(extent=extent) for extent in node.array.shape) + shape_indices
+        tensor = ListTensor(numpy.array(children).reshape(node.array.shape))
+        return ComponentTensor(Product(*common, Indexed(tensor, indices)), indices)
+
+    mapper = Memoizer(factorise)
+    return list(map(mapper, expressions))
+
+
+def _select_expression(expressions, index, cache):
     """Helper function to select an expression from a list of
     expressions with an index.  This function expect sanitised input,
     one should normally call :py:func:`select_expression` instead.
 
-    :arg expressions: a list of expressions
+    :arg expressions: a tuple of expressions
     :arg index: an index (free, fixed or variable)
+    :arg cache: a dict from the tuples of expressions already selected
+        with this index to their selection, so that subexpressions shared
+        within the DAGs are selected once
     :returns: an expression
     """
+    try:
+        return cache[expressions]
+    except KeyError:
+        return cache.setdefault(expressions, _select_expression_uncached(expressions, index, cache))
+
+
+def _select_expression_uncached(expressions, index, cache):
     expr = expressions[0]
     if all(e == expr for e in expressions):
         return expr
 
     types = set(map(type, expressions))
     if types <= {Indexed, Zero}:
-        multiindex, = set(e.multiindex for e in expressions if isinstance(e, Indexed))
+        multiindices = set(e.multiindex for e in expressions if isinstance(e, Indexed))
+        if len(multiindices) > 1:
+            # Each expression is indexed by a different multiindex.
+            # Select the indexed expressions, not the tensors they index.
+            return Indexed(ListTensor(expressions), (index,))
+        multiindex, = multiindices
         # Shape only determined by free indices
         shape = tuple(i.extent for i in multiindex if isinstance(i, Index))
 
@@ -252,7 +351,7 @@ def _select_expression(expressions, index):
                 return expression.children[0]
             elif isinstance(expression, Zero):
                 return Zero(shape)
-        return Indexed(_select_expression(list(map(child, expressions)), index), multiindex)
+        return Indexed(_select_expression(tuple(map(child, expressions)), index, cache), multiindex)
 
     if types <= {Literal, Zero, Failure}:
         return partial_indexed(ListTensor(expressions), (index,))
@@ -261,7 +360,7 @@ def _select_expression(expressions, index):
         shape, = set(e.shape for e in expressions)
         multiindex = tuple(Index(extent=d) for d in shape)
         children = remove_componenttensors([Indexed(e, multiindex) for e in expressions])
-        return ComponentTensor(_select_expression(children, index), multiindex)
+        return ComponentTensor(_select_expression(tuple(children), index, cache), multiindex)
 
     if types == {Delta}:
         if all(e.i == k and e.j == expr.j for k, e in enumerate(expressions)):
@@ -276,7 +375,7 @@ def _select_expression(expressions, index):
         assert all(len(e.children) == len(expr.children) for e in expressions)
         assert len(expr.children) > 0
 
-        return expr.reconstruct(*(_select_expression(nth_children, index)
+        return expr.reconstruct(*(_select_expression(nth_children, index, cache)
                                   for nth_children in zip(*(e.children
                                                             for e in expressions))))
 
@@ -304,8 +403,33 @@ def select_expression(expressions, index):
     exprs = remove_componenttensors([Indexed(e, alpha) for e in expressions])
 
     # Factor the expressions recursively and convert result
-    selected = _select_expression(exprs, index)
+    selected = _select_expression(tuple(exprs), index, {})
     return ComponentTensor(selected, alpha)
+
+
+def replace_unit_vectors(sum_indices, factors):
+    """Rewrite e_k[i] as Delta(i, k) for unit vectors e_k and summed indices i.
+
+    :func:`delta_elimination` can then eliminate i.  Each i must be summed.
+    If i were a free index of the result, its elimination would leave the
+    entries of the result at i != k unwritten.
+
+    :arg sum_indices: free indices for contractions
+    :arg factors: product factors
+
+    :returns: the factors, with each unit vector replaced
+    """
+    factors = list(factors)
+    for k, factor in enumerate(factors):
+        if not isinstance(factor, Indexed) or len(factor.multiindex) != 1:
+            continue
+        index, = factor.multiindex
+        table, = factor.children
+        if index in sum_indices and isinstance(table, Literal):
+            entries = numpy.flatnonzero(table.array)
+            if len(entries) == 1 and table.array[entries[0]] == 1:
+                factors[k] = Delta(index, int(entries[0]), dtype=factor.dtype)
+    return factors
 
 
 def delta_elimination(sum_indices, factors, index_replacer=None):
@@ -382,6 +506,135 @@ def associate(operator, operands):
     return result, flops
 
 
+def _independent_contractions(sum_indices, groups):
+    """Split a contraction into independent subproblems.
+
+    Two contraction indices only interact if some factor carries both of
+    them, so the factors and the indices form a graph whose connected
+    components can be contracted separately.
+
+    :arg sum_indices: free indices for contractions
+    :arg groups: product factors, grouped by free indices
+    :returns: a pair of the list of (indices, groups) subproblems and the
+              list of groups carrying no contraction index
+    """
+    # Union-find over the contraction indices
+    parent = {index: index for index in sum_indices}
+
+    def find(index):
+        if parent[index] == index:
+            return index
+
+        parent[index] = find(parent[index])
+        return parent[index]
+
+    index_set = set(sum_indices)
+    shared = [[i for i in group.free_indices if i in index_set] for group in groups]
+    for indices in shared:
+        for index in indices[1:]:
+            root, other = find(indices[0]), find(index)
+            if root != other:
+                parent[other] = root
+
+    subproblems = OrderedDict((find(index), ([], [])) for index in sum_indices)
+    for index in sum_indices:
+        subproblems[find(index)][0].append(index)
+
+    rest = []
+    for group, indices in zip(groups, shared):
+        if indices:
+            subproblems[find(indices[0])][1].append(group)
+        else:
+            rest.append(group)
+    return list(subproblems.values()), rest
+
+
+def _contract(terms, sum_index):
+    """Sum one index out of a list of product terms.
+
+    :arg terms: list of product terms
+    :arg sum_index: the index to contract
+    :returns: (terms after the contraction, its flop count)
+    """
+    # Select terms that need to be part of the contraction
+    contract = [t for t in terms if sum_index in t.free_indices]
+    deferred = [t for t in terms if sum_index not in t.free_indices]
+
+    # Optimise associativity
+    # If no term depends on sum_index, the sum multiplies the terms by its extent.
+    if contract:
+        product, flops = associate(Product, contract)
+        term = IndexSum(product, (sum_index,))
+        flops += numpy.prod([i.extent for i in product.free_indices], dtype=int)
+    else:
+        term, flops = Literal(sum_index.extent), 0
+
+    # Replace the contracted terms with the result of the contraction.
+    return deferred + [term], flops
+
+
+def _contract_in_order(sum_indices, groups):
+    """Contract indices in the given order.
+
+    :returns: (GEM expression, its flop count)
+    """
+    terms = groups[:]
+    flops = 0
+    for sum_index in sum_indices:
+        terms, flops_ = _contract(terms, sum_index)
+        flops += flops_
+
+    # If some contraction indices were independent, then we may still
+    # have several terms at this point.
+    expression, flops_ = associate(Product, terms)
+    return expression, flops + flops_
+
+
+def _contract_greedily(sum_indices, groups):
+    """Contract indices cheapest first.
+
+    :returns: (GEM expression, its flop count)
+    """
+    remaining = list(sum_indices)
+    ordering = []
+    terms = groups[:]
+    while remaining:
+        sum_index = min(remaining, key=lambda index: _contract(terms, index)[1])
+        remaining.remove(sum_index)
+        ordering.append(sum_index)
+        terms, _ = _contract(terms, sum_index)
+    return _contract_in_order(ordering, groups)
+
+
+def _sum_factorise_connected(sum_indices, groups):
+    """Sum factorise a single connected contraction.
+
+    Contraction orderings are searched exhaustively while that is
+    affordable, and chosen greedily when it is not.
+
+    :arg sum_indices: free indices for contractions, which must not split
+                      into independent subproblems
+    :arg groups: product factors, grouped by free indices
+    :returns: optimised GEM expression
+    """
+    if len(sum_indices) > 6:
+        # Exhaustive search costs a factorial in the number of indices.
+        expression, _ = _contract_greedily(sum_indices, groups)
+        return expression
+
+    expression = None
+    best_flops = numpy.inf
+
+    # Consider all orderings of contraction indices
+    for ordering in permutations(sum_indices):
+        expr, flops = _contract_in_order(ordering, groups)
+        if flops < best_flops:
+            expression = expr
+            best_flops = flops
+
+    return expression
+
+
 def sum_factorise(sum_indices, factors):
     """Optimise a tensor product through sum factorisation.
 
@@ -393,45 +646,19 @@ def sum_factorise(sum_indices, factors):
         # Empty product
         return one
 
-    if len(sum_indices) > 6:
-        raise NotImplementedError("Too many indices for sum factorisation!")
-
     # Form groups by free indices
     groups = groupby(factors, key=lambda f: f.free_indices)
     groups = [Product(*terms) for _, terms in groups]
 
-    # Sum factorisation
-    expression = None
-    best_flops = numpy.inf
-
-    # Consider all orderings of contraction indices
-    for ordering in permutations(sum_indices):
-        terms = groups[:]
-        flops = 0
-        # Apply contraction index by index
-        for sum_index in ordering:
-            # Select terms that need to be part of the contraction
-            contract = [t for t in terms if sum_index in t.free_indices]
-            deferred = [t for t in terms if sum_index not in t.free_indices]
-
-            # Optimise associativity
-            product, flops_ = associate(Product, contract)
-            term = IndexSum(product, (sum_index,))
-            flops += flops_ + numpy.prod([i.extent for i in product.free_indices], dtype=int)
-
-            # Replace the contracted terms with the result of the
-            # contraction.
-            terms = deferred + [term]
-
-        # If some contraction indices were independent, then we may
-        # still have several terms at this point.
-        expr, flops_ = associate(Product, terms)
-        flops += flops_
-
-        if flops < best_flops:
-            expression = expr
-            best_flops = flops
-
+    # Contractions that share no factor are independent of each other, so
+    # factorise them separately rather than searching the orderings that
+    # interleave them.
+    subproblems, terms = _independent_contractions(sum_indices, groups)
+    terms = terms + [_sum_factorise_connected(indices, subgroups)
+                     for indices, subgroups in subproblems]
+    if not terms:
+        return one
+    expression, _ = associate(Product, terms)
     return expression
 
 
@@ -494,7 +721,7 @@ def make_renamer(rename_map):
     return partial(_renamer, rename_map, set())
 
 
-def traverse_product(expression, stop_at=None, rename_map=None, index_replacer=None):
+def traverse_product(expression, stop_at=None, renamer=None, index_replacer=None):
     """Traverses a product tree and collects factors, also descending into
     tensor contractions (IndexSum).  The numerators of divisions are
     also broken up, but not the denominators.
@@ -504,16 +731,20 @@ def traverse_product(expression, stop_at=None, rename_map=None, index_replacer=N
                   and returns true for some subexpression, that
                   subexpression is not broken into further factors
                   even if it is a product-like expression.
-    :arg rename_map: an rename map for consistent index renaming
+    :arg renamer: Optional renamer from :py:func:`make_renamer`.  Pass one
+                  that has already seen the indices bound outside
+                  ``expression``, so that the contracted indices hoisted
+                  out of it stay distinct from those.
     :kwarg index_replacer: MemoizerArg(filtered_replace_indices)
 
     :returns: (sum_indices, terms)
               - sum_indices: list of indices to sum over
               - terms: list of product terms
     """
-    if rename_map is None:
-        rename_map = make_rename_map()
-    renamer = make_renamer(rename_map)
+    if renamer is None:
+        renamer = make_renamer(make_rename_map())
+        # Reserve the free indices, so that the renamed sum indices differ from them.
+        renamer(expression.free_indices)
     if index_replacer is None:
         index_replacer = MemoizerArg(filtered_replace_indices)
 
@@ -568,17 +799,12 @@ def traverse_sum(expression, stop_at=None):
     return result
 
 
-def contraction(expression, ignore=None):
+def contraction(expression):
     """Optimise the contractions of the tensor product at the root of
     the expression, including:
 
     - IndexSum-Delta cancellation
     - Sum factorisation
-
-    :arg ignore: Optional set of indices to ignore when applying sum
-        factorisation (otherwise all summation indices will be
-        considered). Use this if your expression has many contraction
-        indices.
 
     This routine was designed with finite element coefficient
     evaluation in mind.
@@ -593,17 +819,10 @@ def contraction(expression, ignore=None):
     # Flatten product tree, eliminate deltas, sum factorise
     def rebuild(expression):
         sum_indices, factors = traverse_product(expression, index_replacer=index_replacer)
+        factors = replace_unit_vectors(sum_indices, factors)
         sum_indices, factors = delta_elimination(sum_indices, factors, index_replacer=index_replacer)
         factors = [index_replacer(f, ()) for f in factors]
-        if ignore is not None:
-            # TODO: This is a really blunt instrument and one might
-            # plausibly want the ignored indices to be contracted on
-            # the inside rather than the outside.
-            extra = tuple(i for i in sum_indices if i in ignore)
-            to_factor = tuple(i for i in sum_indices if i not in ignore)
-            return IndexSum(sum_factorise(to_factor, factors), extra)
-        else:
-            return sum_factorise(sum_indices, factors)
+        return sum_factorise(sum_indices, factors)
 
     # Sometimes the value shape is composed as a ListTensor, which
     # could get in the way of decomposing factors.  In particular,

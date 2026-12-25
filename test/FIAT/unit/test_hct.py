@@ -6,19 +6,14 @@ from FIAT.reference_element import ufc_simplex
 from FIAT.functional import PointEvaluation
 from FIAT.macro import CkPolynomialSet
 
+from ..utils import span_greater_equal
+
 
 @pytest.fixture
 def cell():
     K = ufc_simplex(2)
     K.vertices = ((0.0, 0.1), (1.17, -0.09), (0.15, 1.84))
     return K
-
-
-def span_greater_equal(A, B):
-    # span(A) >= span(B)
-    _, residual, *_ = numpy.linalg.lstsq(A.reshape(A.shape[0], -1).T,
-                                         B.reshape(B.shape[0], -1).T)
-    return numpy.allclose(residual, 0)
 
 
 def make_points(K, degree):
@@ -74,3 +69,9 @@ def test_full_polynomials(cell, reduced):
     C1 = CkPolynomialSet(ref_complex, degree, order=1, variant="bubble")
     C1_tab = C1.tabulate(pts)[(0, 0)]
     assert span_greater_equal(tab, C1_tab)
+
+
+@pytest.mark.parametrize("degree, space_dimension", [(13, 127), (14, 144)])
+def test_hct_high_order_degree(degree: int, space_dimension: int) -> None:
+    fe = HCT(ufc_simplex(2), degree)
+    assert fe.space_dimension() == space_dimension

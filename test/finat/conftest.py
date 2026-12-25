@@ -20,15 +20,14 @@ class MyMapping(PhysicalGeometry):
         return np.ones((len(self.ref_cell.vertices),))
 
     def detJ_at(self, point):
-        shape = self.A.shape
-        if shape[0] == shape[1]:
-            detA = np.linalg.det(self.A)
-        else:
-            detA = np.linalg.det(self.A.T @ self.A)**0.5
-        return gem.Literal(detA)
+        return gem.Literal(np.linalg.det(self.A))
 
     def jacobian_at(self, point):
-        return gem.Literal(self.A)
+        A = self.A
+        if self.ref_cell.get_spatial_dimension() == 1:
+            # The manifold tangent is unsigned; detJ_at carries orientation.
+            A = np.abs(A)
+        return gem.Literal(A)
 
     def normalized_reference_edge_tangents(self):
         top = self.ref_cell.get_topology()
@@ -37,14 +36,14 @@ class MyMapping(PhysicalGeometry):
                         for i in sorted(top[1])]))
 
     def reference_normals(self):
-        sd = self.phys_cell.get_topological_dimension()
+        sd = self.ref_cell.get_spatial_dimension()
         top = self.ref_cell.get_topology()
         return gem.Literal(
             np.asarray([self.ref_cell.compute_normal(i)
                         for i in sorted(top[sd-1])]))
 
     def physical_normals(self):
-        sd = self.phys_cell.get_topological_dimension()
+        sd = self.phys_cell.get_spatial_dimension()
         top = self.phys_cell.get_topology()
         return gem.Literal(
             np.asarray([self.phys_cell.compute_normal(i)
@@ -75,28 +74,13 @@ class ScaledMapping(MyMapping):
 
     def cell_size(self):
         # Firedrake interprets this as 2x the circumradius
-        sd = self.phys_cell.get_spatial_dimension()
-        top = self.phys_cell.get_topology()
-        vol = self.phys_cell.volume()
-        edges = [self.phys_cell.volume_of_subcomplex(1, i)
-                 for i in sorted(top[1])]
-
-        if sd == 1:
-            cs = vol
-        elif sd == 2:
-            cs = np.prod(edges) / (2 * vol)
-        elif sd == 3:
-            edge_pairs = [edges[i] * edges[j] for i in top[1] for j in top[1]
-                          if len(set(top[1][i] + top[1][j])) == len(top[0])]
-            cs = 1.0 / (12 * vol)
-            for k in range(4):
-                s = [1]*len(edge_pairs)
-                if k > 0:
-                    s[k-1] = -1
-                cs *= np.dot(s, edge_pairs) ** 0.5
-        else:
-            raise NotImplementedError(f"Cell size not implemented in {sd} dimensions")
-        return np.asarray([cs for _ in sorted(top[0])])
+        verts = np.asarray(self.phys_cell.get_vertices())
+        # The circumcenter is equidistant from all vertices
+        A = 2 * (verts[1:] - verts[0])
+        b = np.sum(verts[1:]**2 - verts[0]**2, axis=1)
+        center = np.linalg.solve(A, b)
+        cs = 2 * np.linalg.norm(verts[0] - center)
+        return np.full((len(verts),), cs)
 
 
 def scaled_simplex(dim, scale):
@@ -107,25 +91,25 @@ def scaled_simplex(dim, scale):
 
 @pytest.fixture
 def ref_el():
-    K = {dim: FIAT.ufc_simplex(dim) for dim in (2, 3)}
+    K = {dim: FIAT.ufc_simplex(dim) for dim in (1, 2, 3)}
     return K
 
 
 @pytest.fixture
 def phys_el():
-    K = {dim: FIAT.ufc_simplex(int(dim)) for dim in (2, 2.5, 3)}
+    K = {dim: FIAT.ufc_simplex(dim) for dim in (1, 2, 3)}
+    K[1].vertices = ((0.1,), (1.27,))
     K[2].vertices = ((0.0, 0.1), (1.17, -0.09), (0.15, 1.84))
     K[3].vertices = ((0, 0, 0),
                      (1., 0.1, -0.37),
                      (0.01, 0.987, -.23),
                      (-0.1, -0.2, 1.38))
-    K[2.5].vertices = K[3].vertices[:-1]
     return K
 
 
 @pytest.fixture
 def ref_to_phys(ref_el, phys_el):
-    return {dim: MyMapping(ref_el[int(dim)], phys_el[dim]) for dim in phys_el}
+    return {dim: MyMapping(ref_el[dim], phys_el[dim]) for dim in ref_el}
 
 
 @pytest.fixture

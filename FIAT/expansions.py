@@ -10,6 +10,7 @@ to allow users to get coordinates that they want."""
 import numpy
 import math
 from FIAT import reference_element, jacobi
+from FIAT.precision import calibrate_tolerance
 
 
 def morton_index2(p, q=0):
@@ -20,8 +21,147 @@ def morton_index3(p, q=0, r=0):
     return (p + q + r)*(p + q + r + 1)*(p + q + r + 2)//6 + (q + r)*(q + r + 1)//2 + r
 
 
+def _dubiner_ids(dim, degree):
+    """Number the modes of degree p in the first dim-1 coordinates, and their extensions to dim, for each p."""
+    from FIAT.polynomial_set import mis
+
+    morton = (lambda: 0, lambda p: p, morton_index2, morton_index3)
+    indices = [mis(dim-1, p) for p in range(degree+1 if dim > 1 else 1)]
+    X_ids = [numpy.array([morton[dim-1](*index) for index in group]) for group in indices]
+    Y_ids = [numpy.array([morton[dim](*index, q) for index in group for q in range(degree-p+1)])
+             for p, group in enumerate(indices)]
+    return (X_ids, Y_ids)
+
+
+def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
+    """Return coordinate multiplication on the UFC simplex.
+
+    Parameters
+    ----------
+    dim : int
+        Simplex dimension.
+    degree : int
+        Maximum degree of the output modes.
+
+    Returns
+    -------
+    numpy.ndarray
+        Symmetric matrices of coordinate products truncated to the output space.
+    """
+    X = numpy.zeros((0, 1, 1))
+    for d in range(1, dim+1):
+        # Each mode is a mode of degree p in the first d-1 coordinates times
+        # a Jacobi polynomial of degree q in the last one. Group modes by p.
+        X_ids, Y_ids = _dubiner_ids(d, degree)
+        R = [jacobi.alpha_raising_matrix(2*p+d-1, degree-p+1) for p in range(len(X_ids))]
+
+        size = math.comb(degree+d, d)
+        Y = numpy.zeros((d, size, size))
+        for p, (i, j) in enumerate(zip(X_ids, Y_ids)):
+            # Use the adjoint to lower alpha and multiply by (1-y).
+            weight = R[p].T @ R[p]
+            Y[-1, j[:, None], j] = numpy.kron(numpy.eye(len(i)), numpy.eye(len(weight)) - weight)
+
+            # Multiply the first d-1 coordinates by (1-y). By orthogonality,
+            # they change p by at most one.
+            Y[:-1, j[:, None], j] = numpy.kron(X[:, i[:, None], i], weight)
+            if p > 0:
+                # Raise alpha by two when p increases by one.
+                raise_twice = (jacobi.alpha_raising_matrix(2*p+d-2, degree-p+2) @ R[p-1])[:-1]
+                block = numpy.kron(X[:, i[:, None], X_ids[p-1]], raise_twice)
+                Y[:-1, j[:, None], Y_ids[p-1]] = block
+                Y[:-1, Y_ids[p-1][:, None], j] = block.transpose(0, 2, 1)
+        X = Y
+    return X
+
+
+def _dubiner_dmats(dim, degree):
+    """Return D such that d/dx_i phi_k = sum_j D[i, j, k] phi_j on the UFC simplex.
+
+    Add one coordinate y at a time. Each mode is X_p(x, y) R_q(y), where
+    X_p = (1-y)**p phi_p(x/(1-y)) extends a mode phi_p of degree p, and R_q is
+    the orthonormal Jacobi polynomial with weight (1-y)**alpha, alpha = 2p+d-1.
+    The chain rule gives the gradient of X_p in terms of the modes with r < p,
+
+        grad X_p = sum_r C[r, p] (1-y)**(p-1-r) X_r.
+
+    The modes with X_r have alpha = 2r+d-1. To expand (1-y)**(p-1-r) R_q in
+    them, lower alpha by two p-r times, and multiply by (1-y) all but one time.
+    """
+    D = numpy.zeros((0, 1, 1))
+    for d in range(1, dim+1):
+        X_ids, Y_ids = _dubiner_ids(d, degree)
+        # The y-derivative of X_p is (1-y)**(p-1) (x . grad(phi_p) - p phi_p).
+        # The modes of degree p cancel.
+        euler = (_dubiner_xmats(d-1, degree) @ D).sum(axis=0)
+        C = numpy.concatenate([D, euler[None]])
+        S = [jacobi.alpha_lowering_isometry(2*p+d-1, degree-p) for p in range(len(X_ids)-1)]
+
+        size = math.comb(degree+d, d)
+        Y = numpy.zeros((d, size, size))
+        for r, i in enumerate(Y_ids):
+            alpha = 2*r + d - 1
+            num_modes = degree - r + 1
+            # Differentiate R_q.
+            dR = jacobi.derivative_matrix(alpha, num_modes)
+            Y[-1, i[:, None], i] = numpy.kron(numpy.eye(len(X_ids[r])), dR)
+            # Lower alpha by two without multiplying by (1-y).
+            W = jacobi.alpha_lowering_matrix(alpha, num_modes)
+            W = W @ jacobi.alpha_lowering_matrix(alpha+1, num_modes)[:, :-1]
+            # Differentiate X_p.
+            for p in range(r+1, len(X_ids)):
+                if p > r+1:
+                    W = W @ S[p-1]
+                Y[:, i[:, None], Y_ids[p]] = numpy.kron(C[:, X_ids[r][:, None], X_ids[p]], W)
+        D = Y
+    return D
+
+
+def _dubiner_variant_coefficients(dim, degree, variant):
+    """Return V such that phi_k = sum_j V[j, k] psi_j, with psi_j in the orthogonal basis.
+
+    Add one coordinate y at a time, as in _dubiner_dmats. A mode of the variant
+    with index p in the first d-1 coordinates has components of degree r <= p.
+    To extend them by (1-y)**(p-r), lower alpha by two and multiply by (1-y)
+    p-r times.
+    """
+    coefficients = integrated_jrc if variant == "bubble" else jrc
+    V = numpy.ones((1, 1))
+    for d in range(1, dim+1):
+        X_ids, Y_ids = _dubiner_ids(d, degree)
+        S = [jacobi.alpha_lowering_isometry(2*p+d-1, degree-p) for p in range(len(X_ids)-1)]
+        # Expand the Jacobi polynomials of the variant in the orthonormal ones.
+        F = []
+        for p in range(len(X_ids)):
+            num_modes = degree - p + 1
+            R = jacobi.alpha_raising_matrix(2*p+d-1, num_modes)
+            x = numpy.eye(num_modes) - 2 * R.T @ R
+            alpha, beta = dubiner_weights(d-1, p, variant)
+            f = numpy.zeros((num_modes, num_modes))
+            f[0, 0] = 1 / math.sqrt(2*p + d)
+            for q in range(num_modes-1):
+                a, b, c = coefficients(alpha, beta, q)
+                f[:, q+1] = a * (x @ f[:, q]) + b * f[:, q]
+                if q > 0:
+                    f[:, q+1] -= c * f[:, q-1]
+            F.append(f * [math.sqrt(dubiner_norm2(d-1, p, q, variant)) for q in range(num_modes)])
+
+        size = math.comb(degree+d, d)
+        Y = numpy.zeros((size, size))
+        for r, i in enumerate(Y_ids):
+            W = numpy.eye(degree-r+1)
+            for p in range(r, len(X_ids)):
+                if p > r:
+                    W = W @ S[p-1]
+                Y[i[:, None], Y_ids[p]] = numpy.kron(V[X_ids[r][:, None], X_ids[p]], W @ F[p])
+        V = Y
+    return V
+
+
 def jrc(a, b, n):
     """Jacobi recurrence coefficients"""
+    if n == 0:
+        return 0.5 * (a + b) + 1.0, 0.5 * (a - b), 0.0
     an = (2*n+1+a+b)*(2*n+2+a+b) / (2*(n+1)*(n+1+a+b))
     bn = (a+b)*(a-b)*(2*n+1+a+b) / (2*(n+1)*(n+1+a+b)*(2*n+a+b))
     cn = (n+a)*(n+b)*(2*n+2+a+b) / ((n+1)*(n+1+a+b)*(2*n+a+b))
@@ -30,13 +170,72 @@ def jrc(a, b, n):
 
 def integrated_jrc(a, b, n):
     """Integrated Jacobi recurrence coefficients"""
-    if n == 1:
+    if n == 0:
+        an = bn = -0.5
+        cn = 0.0
+    elif n == 1:
         an = (a + b + 2) / 2
         bn = (a - 3*b - 2) / 2
         cn = 0.0
     else:
         an, bn, cn = jrc(a-1, b+1, n-1)
     return an, bn, cn
+
+
+def dubiner_weights(axis: int, degree_shift: int, variant: str | None) -> tuple[int, int]:
+    """Return the Jacobi weights for the shifted Dubiner recurrence.
+
+    Parameters
+    ----------
+    axis : int
+        Zero-based coordinate index.
+    degree_shift : int
+        Total degree on the preceding axes.
+    variant : str or None
+        Expansion variant.
+
+    Returns
+    -------
+    tuple[int, int]
+        Jacobi exponents (alpha, beta).
+    """
+    if variant == "bubble":
+        return 2 * degree_shift, 0
+    elif variant == "dual":
+        return 2 * degree_shift + 2 * axis + 1, 1
+    else:
+        return 2 * degree_shift + axis, 0
+
+
+def dubiner_norm2(axis: int, degree_shift: int, i: int, variant: str | None) -> float:
+    """Return the squared normalization of a shifted Dubiner mode.
+
+    Parameters
+    ----------
+    axis : int
+        Zero-based coordinate index.
+    degree_shift : int
+        Total degree on the preceding axes.
+    i : int
+        Mode index on this axis.
+    variant : str or None
+        Expansion variant.
+
+    Returns
+    -------
+    float
+        Squared scale of the Jacobi factor.
+    """
+    d = axis + 1
+    if variant is None:
+        return (2 * (degree_shift + i) + d) / d
+    shift = 1 if variant == "dual" else 0
+    p = i + shift
+    alpha = 2 * (degree_shift + d * shift) - 1
+    norm2 = (0.5 + d) / d
+    if p > 0 and p + alpha > 0:
+        norm2 *= (p + alpha) * (2*p + alpha) / p
+    return norm2
 
 
 def pad_coordinates(ref_pts, embedded_dim):
@@ -62,23 +261,114 @@ def jacobi_factors(x, y, z, dx, dy, dz):
     return fa, fb, fc, dfa, dfb, dfc
 
 
-def dubiner_recurrence(dim, n, order, ref_pts, Jinv, scale, variant=None):
+def _product_derivative(factor: numpy.ndarray,
+                        dfactor: numpy.ndarray | None,
+                        ddfactor: numpy.ndarray | None,
+                        operands: list[numpy.ndarray],
+                        order: int) -> numpy.ndarray:
+    """Differentiate a recurrence factor times a basis derivative tensor.
+
+    Parameters
+    ----------
+    factor : numpy.ndarray
+        The recurrence factor.
+    dfactor : numpy.ndarray, optional
+        The first derivative of the recurrence factor.
+    ddfactor : numpy.ndarray, optional
+        The second derivative of the recurrence factor.
+    operands : list[numpy.ndarray]
+        List of basis derivative tensors up to order rank.
+    order : int
+        The derivative order of the output.
+
+    Returns
+    -------
+    numpy.ndarray
+        The differentiated product tensor of shape (len(mis(dim, rank)), num_points).
+
+    """
+    from FIAT.polynomial_set import mis
+
+    dim = dfactor.shape[0] if dfactor is not None else 0
+    alphas = mis(dim, order)
+
+    # result = F * D^alpha G
+    result = factor * operands[order]
+    dtype = result.dtype
+
+    if dfactor is not None and order >= 1:
+        alpha_minus1 = mis(dim, order - 1)
+        idx_of_minus1 = {alpha: j for j, alpha in enumerate(alpha_minus1)}
+        DF = numpy.zeros((len(alphas), len(alpha_minus1), *dfactor.shape[1:]), dtype=dtype)
+        for i, alpha in enumerate(alphas):
+            for d in range(dim):
+                if alpha[d] < 1:
+                    continue
+                alpha_minus = list(alpha)
+                alpha_minus[d] -= 1
+                j = idx_of_minus1[tuple(alpha_minus)]
+                DF[i, j] += alpha[d] * dfactor[d]
+        # result += alpha * D F * D^(alpha-1) G
+        result += numpy.einsum("ij...,j...->i...", DF, operands[order-1])
+
+    if ddfactor is not None and order >= 2:
+        alpha_minus2 = mis(dim, order - 2)
+        idx_of_minus2 = {alpha: j for j, alpha in enumerate(alpha_minus2)}
+        DDF = numpy.zeros((len(alphas), len(alpha_minus2), *ddfactor.shape[2:]), dtype=dtype)
+        for i, alpha in enumerate(alphas):
+            for d1 in range(dim):
+                for d2 in range(d1, dim):
+                    if alpha[d1] < 1 + (d1 == d2) or alpha[d2] < 1 + (d1 == d2):
+                        continue
+                    alpha_minus = list(alpha)
+                    alpha_minus[d1] -= 1
+                    alpha_minus[d2] -= 1
+                    j = idx_of_minus2[tuple(alpha_minus)]
+                    if d1 == d2:
+                        a2 = alpha[d1] * (alpha[d1] - 1) // 2
+                    else:
+                        a2 = alpha[d1] * alpha[d2]
+                    DDF[i, j] += a2 * ddfactor[d1, d2]
+        # result += alpha*(alpha-1) * D^2 F * D^(alpha-2) G
+        result += numpy.einsum("ij...,j...->i...", DDF, operands[order-2])
+
+    return result
+
+
+def dubiner_recurrence(dim: int,
+                       n: int,
+                       order: int,
+                       ref_pts: numpy.ndarray,
+                       Jinv: numpy.ndarray,
+                       scale: float,
+                       variant: str | None = None) -> list[numpy.ndarray]:
     """Tabulate a Dubiner expansion set using the recurrence from (Kirby 2010).
 
-    :arg dim: The spatial dimension of the simplex.
-    :arg n: The polynomial degree.
-    :arg order: The maximum order of differentiation.
-    :arg ref_pts: An ``ndarray`` with the coordinates on the default (-1, 1)^d simplex.
-    :arg Jinv: The inverse of the Jacobian of the coordinate mapping from the default simplex.
-    :arg scale: A scale factor that sets the first member of expansion set.
-    :arg variant: Choose between the default (None) orthogonal basis,
-                  'bubble' for integrated Jacobi polynomials,
-                  or 'dual' for the L2-duals of the integrated Jacobi polynomials.
+    Parameters
+    ----------
+    dim : int
+        The spatial dimension of the simplex.
+    n : int
+        The polynomial degree.
+    order : int
+        The maximum order of differentiation.
+    ref_pts : numpy.ndarray
+        An ``ndarray`` with the coordinates on the default (-1, 1)^d simplex.
+    Jinv : numpy.ndarray
+        The inverse of the Jacobian of the coordinate mapping from the default simplex.
+    scale : float
+        A scale factor that sets the first member of expansion set.
+    variant : str, optional
+        Choose between the default (None) orthogonal basis,
+        'bubble' for integrated Jacobi polynomials,
+        or 'dual' for the L2-duals of the integrated Jacobi polynomials.
 
-    :returns: A tuple with tabulations of the expansion set and its derivatives.
+    Returns
+    -------
+    list[numpy.ndarray]
+        A list of numpy arrays with tabulations of the expansion set and its derivatives.
+
     """
-    if order > 2:
-        raise ValueError("Higher order derivatives not supported")
     if variant not in [None, "bubble", "dual"]:
         raise ValueError(f"Invalid variant {variant}")
     if variant == "bubble":
@@ -86,55 +376,47 @@ def dubiner_recurrence(dim, n, order, ref_pts, Jinv, scale, variant=None):
 
     num_members = math.comb(n + dim, dim)
 
-    outer = lambda x, y: x[:, None, ...] * y[None, ...]
-
     pad_dim = dim + 2
     dX = pad_jacobian(Jinv, pad_dim)
 
     phi0 = numpy.array([sum((ref_pts[i] - ref_pts[i] for i in range(dim)), 0.0)])
-    results = [numpy.zeros((num_members,) + (len(dX[0]),)*k + phi0.shape[1:], dtype=phi0.dtype)
-               for k in range(order+1)]
+    dtype = phi0.dtype
+    results = [
+        numpy.zeros((num_members, math.comb(dim+k-1, k), *phi0.shape[1:]), dtype=dtype)
+        for k in range(order+1)
+    ]
 
-    phi, dphi, ddphi = results + [None] * (2-order)
+    phi = results[0]
     phi[0] = scale
     if dim == 0 or n == 0:
+        phi[0] *= math.sqrt(math.prod(dubiner_norm2(axis, 0, 0, variant) for axis in range(dim)))
         return results
     if dim > 3 or dim < 0:
         raise ValueError("Invalid number of spatial dimensions")
 
-    beta = 1 if variant == "dual" else 0
     coefficients = integrated_jrc if variant == "bubble" else jrc
     X = pad_coordinates(ref_pts, pad_dim)
     idx = (lambda p: p, morton_index2, morton_index3)[dim-1]
     for codim in range(dim):
         # Extend the basis from codim to codim + 1
         fa, fb, fc, dfa, dfb, dfc = jacobi_factors(*X[codim:codim+3], *dX[codim:codim+3])
-        ddfc = 2 * outer(dfb, dfb)
+        ddfc = 2 * numpy.outer(dfb, dfb)
         for sub_index in reference_element.lattice_iter(0, n, codim):
-            # handle i = 1
+            # handle i = 0
             icur = idx(*sub_index, 0)
             inext = idx(*sub_index, 1)
 
-            if variant == "bubble":
-                alpha = 2 * sum(sub_index)
-                a = b = -0.5
-            else:
-                alpha = 2 * sum(sub_index) + len(sub_index)
-                if variant == "dual":
-                    alpha += 1 + len(sub_index)
-                a = 0.5 * (alpha + beta) + 1.0
-                b = 0.5 * (alpha - beta)
+            alpha, beta = dubiner_weights(codim, sum(sub_index), variant)
+            a, b, _ = coefficients(alpha, beta, 0)
 
             fcur = a * fa - b * fb
-            phi[inext] = fcur * phi[icur]
-            if dphi is not None:
+            phi[inext] = phi[icur] * fcur
+            if order:
                 dfcur = a * dfa - b * dfb
-                dphi[inext] = phi[icur] * dfcur
-                dphi[inext] += fcur * dphi[icur]
-                if ddphi is not None:
-                    ddphi[inext] = outer(dphi[icur], dfcur)
-                    ddphi[inext] += outer(dfcur, dphi[icur])
-                    ddphi[inext] += fcur * ddphi[icur]
+                cur = [result[icur] for result in results]
+                deg = sum(sub_index) + 1
+                for k in range(1, min(order, deg)+1):
+                    results[k][inext] = _product_derivative(fcur, dfcur, None, cur, k)
 
             # general i by recurrence
             for i in range(1, n - sum(sub_index)):
@@ -143,57 +425,40 @@ def dubiner_recurrence(dim, n, order, ref_pts, Jinv, scale, variant=None):
 
                 fcur = a * fa - b * fb
                 fprev = -c * fc
-                phi[inext] = fcur * phi[icur]
-                phi[inext] += fprev * phi[iprev]
-                if dphi is None:
-                    continue
+                phi[inext] = phi[icur] * fcur
+                phi[inext] += phi[iprev] * fprev
 
                 dfcur = a * dfa - b * dfb
                 dfprev = -c * dfc
-                dphi[inext] = phi[icur] * dfcur
-                dphi[inext] += phi[iprev] * dfprev
-                dphi[inext] += fcur * dphi[icur]
-                dphi[inext] += fprev * dphi[iprev]
-                if ddphi is None:
-                    continue
-
                 ddfprev = -c * ddfc
-                ddphi[inext] = phi[iprev] * ddfprev
-                ddphi[inext] += outer(dphi[icur], dfcur)
-                ddphi[inext] += outer(dfcur, dphi[icur])
-                ddphi[inext] += outer(dphi[iprev], dfprev)
-                ddphi[inext] += outer(dfprev, dphi[iprev])
-                ddphi[inext] += fcur * ddphi[icur]
-                ddphi[inext] += fprev * ddphi[iprev]
+
+                cur = [result[icur] for result in results]
+                prev = [result[iprev] for result in results]
+                deg = sum(sub_index) + 1 + i
+                for k in range(1, min(order, deg)+1):
+                    results[k][inext] = _product_derivative(fcur, dfcur, None, cur, k)
+                    results[k][inext] += _product_derivative(fprev, dfprev, ddfprev, prev, k)
 
         # normalize
-        d = codim + 1
-        shift = 1 if variant == "dual" else 0
-        for index in reference_element.lattice_iter(0, n+1, d):
+        for index in reference_element.lattice_iter(0, n+1, codim + 1):
             icur = idx(*index)
-            if variant is not None:
-                p = index[-1] + shift
-                alpha = 2 * (sum(index[:-1]) + d * shift) - 1
-                norm2 = (0.5 + d) / d
-                if p > 0 and p + alpha > 0:
-                    norm2 *= (p + alpha) * (2*p + alpha) / p
-            else:
-                norm2 = (2*sum(index) + d) / d
-            scale = math.sqrt(norm2)
+            scale = math.sqrt(dubiner_norm2(codim, sum(index[:-1]), index[-1], variant))
             for result in results:
                 result[icur] *= scale
     return results
 
 
-def C0_basis(dim, n, tabulations):
-    """Modify a tabulation of a hierarchical basis to enforce C0-continuity.
+def C0_basis(top, n, tabulations):
+    """Modify a tabulation of an expansion set to enforce C0-continuity.
 
-    :arg dim: The spatial dimension of the simplex.
+    :arg top: The topology of the simplex.
     :arg n: The polynomial degree.
-    :arg tabulations: An iterable tabulations of the hierarchical basis.
+    :arg tabulations: An iterable of tabulations of the expansion set in
+        lexicographical order.
 
-    :returns: A tuple of tabulations of the C0 basis.
+    :returns: A tuple of tabulations of the C0 basis in hierarchical order.
     """
+    dim = max(top)
     idx = (lambda p: p, morton_index2, morton_index3)[dim-1]
     # Recover facet bubbles
     for phi in tabulations:
@@ -212,32 +477,24 @@ def C0_basis(dim, n, tabulations):
                 phi[icur] -= phi[idx(0, 1, i-1)]
                 phi[icur] -= phi[idx(1, 0, i-1)]
 
-    # Reorder by dimension and entity on the reference simplex
-    dofs = list(range(dim+1))
-    if dim == 1:
-        dofs.extend(range(2, n+1))
-    elif dim == 2:
-        dofs.extend(idx(1, i-1) for i in range(2, n+1))
-        dofs.extend(idx(0, i) for i in range(2, n+1))
-        dofs.extend(idx(i, 0) for i in range(2, n+1))
+    # Order the basis by entity, and hierarchically by degree on each entity.
+    # Number the vertex functions first
+    dofs = list(top[0])
+    for entity_dim in range(1, min(dim, n-1) + 1):
+        # Barycentric multi-indices of the entity bubbles added at each degree
+        betas = [(1, *beta) for k in range(entity_dim+1, n+1)
+                 for beta in reference_element.multiindex_equal(entity_dim, k-1, imin=1)]
+        for entity in sorted(top[entity_dim]):
+            verts = list(top[entity_dim][entity])
+            for beta in betas:
+                alpha = numpy.zeros(dim+1, dtype=int)
+                alpha[verts] = beta
+                # The hierarchical index has no component for vertex 0,
+                # so the next vertex takes its exponent
+                alpha[verts[1]] += alpha[0]
+                dofs.append(idx(*alpha[1:]))
 
-        dofs.extend(idx(i, j) for j in range(1, n+1) for i in range(2, n-j+1))
-    else:
-        dofs.extend(idx(0, 1, i-1) for i in range(2, n+1))
-        dofs.extend(idx(1, 0, i-1) for i in range(2, n+1))
-        dofs.extend(idx(1, i-1, 0) for i in range(2, n+1))
-        dofs.extend(idx(0, 0, i) for i in range(2, n+1))
-        dofs.extend(idx(0, i, 0) for i in range(2, n+1))
-        dofs.extend(idx(i, 0, 0) for i in range(2, n+1))
-
-        dofs.extend(idx(1, i-1, j) for j in range(1, n+1) for i in range(2, n-j+1))
-        dofs.extend(idx(0, i, j) for j in range(1, n+1) for i in range(2, n-j+1))
-        dofs.extend(idx(i, 0, j) for j in range(1, n+1) for i in range(2, n-j+1))
-        dofs.extend(idx(i, j, 0) for j in range(1, n+1) for i in range(2, n-j+1))
-
-        dofs.extend(idx(i, j, k) for k in range(1, n+1) for j in range(1, n-k+1) for i in range(2, n-j-k+1))
-
-    return tuple([phi[i] for i in dofs] for phi in tabulations)
+    return tuple(phi[dofs] for phi in tabulations)
 
 
 def xi_triangle(eta):
@@ -263,36 +520,35 @@ class ExpansionSet(object):
         reference element."""
         if cls is not ExpansionSet:
             return super().__new__(cls)
-        ref_el = args[0]
-        shape = ref_el.get_shape()
         try:
+            ref_el = args[0]
             expansion_set = {
                 reference_element.POINT: PointExpansionSet,
                 reference_element.LINE: LineExpansionSet,
                 reference_element.TRIANGLE: TriangleExpansionSet,
                 reference_element.TETRAHEDRON: TetrahedronExpansionSet,
-            }[shape]
+            }[ref_el.get_shape()]
+            return expansion_set(*args, **kwargs)
         except KeyError:
-            raise ValueError(f"Invalid reference element type {type(ref_el).__name__}.")
-        return expansion_set(*args, **kwargs)
+            raise ValueError("Invalid reference element type.")
 
     def __init__(self, ref_el, scale=None, variant=None):
         self.ref_el = ref_el
-        self.variant = variant
-        sd = ref_el.get_topological_dimension()
+        sd = ref_el.get_spatial_dimension()
         top = ref_el.get_topology()
-        base_ref_el = reference_element.default_simplex(sd)
-        base_verts = base_ref_el.get_vertices()
+        # Map the UFC simplex onto [-1, 1]
+        self.base_ref_el = reference_element.default_simplex(sd)
+        base_verts = self.base_ref_el.get_vertices()
 
         self.affine_mappings = [reference_element.make_affine_mapping(
                                 ref_el.get_vertices_of_subcomplex(top[sd][cell]),
                                 base_verts) for cell in top[sd]]
         if scale is None:
-            scale = math.sqrt(1.0 / base_ref_el.volume())
+            scale = math.sqrt(1.0 / self.base_ref_el.volume())
         self.scale = scale
         self.variant = variant
         self.continuity = "C0" if variant == "bubble" else None
-        self.recurrence_order = 2
+        self.recurrence_order = math.inf
         self._dmats_cache = {}
         self._cell_node_map_cache = {}
 
@@ -302,9 +558,9 @@ class ExpansionSet(object):
                             scale=scale or self.scale,
                             variant=variant or self.variant)
 
-    def get_scale(self, n, cell=0):
+    def get_scale(self, cell=0):
         scale = self.scale
-        sd = self.ref_el.get_topological_dimension()
+        sd = self.ref_el.get_spatial_dimension()
         if isinstance(scale, str):
             vol = self.ref_el.volume_of_subcomplex(sd, cell)
             scale = scale.lower()
@@ -312,9 +568,9 @@ class ExpansionSet(object):
                 scale = math.sqrt(1.0 / vol)
             elif scale == "l2 piola":
                 scale = 1.0 / vol
-        elif n == 0 and sd > 1 and len(self.affine_mappings) == 1:
-            # return 1 for n=0 to make regression tests pass
-            scale = 1
+        if self.variant in ("bubble", "dual"):
+            numerator = 2**sd if self.variant == "bubble" else (-1)**sd
+            scale *= numerator / math.sqrt(math.prod(range(3, 2*sd + 2, 2)))
         return scale
 
     def get_num_members(self, n):
@@ -336,26 +592,24 @@ class ExpansionSet(object):
         ref_pts = numpy.add(numpy.dot(pts, A.T), b).T
         Jinv = A if direction is None else numpy.dot(A, direction)[:, None]
         sd = self.ref_el.get_spatial_dimension()
-        tdim = self.ref_el.get_topological_dimension()
-        scale = self.get_scale(n, cell=cell)
-        phi = dubiner_recurrence(tdim, n, lorder, ref_pts, Jinv,
+        scale = self.get_scale(cell=cell)
+        phi = dubiner_recurrence(sd, n, lorder, ref_pts, Jinv,
                                  scale, variant=self.variant)
         if self.continuity == "C0":
-            phi = C0_basis(tdim, n, phi)
+            phi = C0_basis(self.base_ref_el.get_topology(), n, phi)
 
         # Pack linearly independent components into a dictionary
-        result = {(0,) * sd: numpy.asarray(phi[0])}
-        for r in range(1, len(phi)):
-            vr = numpy.transpose(phi[r], tuple(range(1, r+1)) + (0, r+1))
-            for indices in numpy.ndindex(vr.shape[:r]):
-                alpha = tuple(map(indices.count, range(sd)))
-                if alpha not in result:
-                    result[alpha] = vr[indices]
+        result = {}
+        for r in range(len(phi)):
+            vr = numpy.asarray(phi[r])
+            vr = vr.transpose(1, 0, *range(2, vr.ndim))
+            for j, alpha in enumerate(mis(sd, r)):
+                result[alpha] = vr[j]
 
         def distance(alpha, beta):
             return sum(ai != bi for ai, bi in zip(alpha, beta))
 
-        # Only use dmats if tabulate failed
+        # Use dmats only for derivatives above the configured recurrence order.
         for i in range(len(phi), order + 1):
             dmats = self.get_dmats(n, cell=cell)
             for alpha in mis(sd, i):
@@ -380,7 +634,8 @@ class ExpansionSet(object):
 
         if pts.dtype == object:
             # If binning is undefined, scale by the characteristic function of each subcell
-            Xi = compute_partition_of_unity(self.ref_el, pts, unique=unique)
+            tol = calibrate_tolerance(1E-12, numpy.array(self.ref_el.vertices).dtype)
+            Xi = compute_partition_of_unity(self.ref_el, pts, unique=unique, tol=tol)
             for cell, phi in phis.items():
                 for alpha in phi:
                     phi[alpha] *= Xi[cell]
@@ -420,8 +675,7 @@ class ExpansionSet(object):
         :returns: a numpy array of tabulations of normal derivative jumps.
         """
         sd = self.ref_el.get_spatial_dimension()
-        tdim = self.ref_el.get_topological_dimension()
-        transform = self.ref_el.get_entity_transform(tdim-1, facet)
+        transform = self.ref_el.get_entity_transform(sd-1, facet)
         pts = transform(ref_pts)
         cell_point_map = compute_cell_point_map(self.ref_el, pts, unique=False)
         cell_node_map = self.get_cell_node_map(n)
@@ -495,12 +749,56 @@ class ExpansionSet(object):
                     cur += len(ipts)
         return jumps
 
-    def get_dmats(self, degree, cell=0):
-        """Returns a numpy array with the expansion coefficients dmat[k, j, i]
-        of the gradient of each member of the expansion set:
-            d/dx_k phi_j = sum_i dmat[k, j, i] phi_i.
+    def get_embedding(self, degree: int, embedded_degree: int) -> list[int]:
+        """Return the indices of the modes of one degree in a higher-degree expansion.
+
+        Parameters
+        ----------
+        degree : int
+            Degree of the source expansion.
+        embedded_degree : int
+            Degree of the target expansion.
+
+        Returns
+        -------
+        list[int]
+            Index of each source mode in the target expansion.
         """
-        from FIAT.polynomial_set import mis
+        if degree < (1 if self.continuity == "C0" else 0):
+            raise NotImplementedError(f"The expansion has no basis of degree {degree}")
+        source = polynomial_entity_ids(self.ref_el, degree, self.continuity)
+        target = polynomial_entity_ids(self.ref_el, embedded_degree, self.continuity)
+        # The modes on each entity are hierarchical by degree.
+        return [j for dim in source for entity, modes in source[dim].items()
+                for j in target[dim][entity][:len(modes)]]
+
+    def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
+        """Return the matrices of multiplication by each coordinate.
+
+        Parameters
+        ----------
+        degree : int
+            Degree of the input expansion.
+        cell : int
+            Index of the simplex in the reference complex.
+
+        Returns
+        -------
+        numpy.ndarray
+            X such that x_i phi_k = sum_j X[i, j, k] phi_j, with phi_j in P_{degree+1}.
+        """
+        if self.variant is not None:
+            raise NotImplementedError("Coordinate multiplication requires the orthogonal expansion")
+        dim = self.ref_el.get_spatial_dimension()
+        X = _dubiner_xmats(dim, degree+1)[:, :, :polynomial_dimension(self.base_ref_el, degree)]
+        # Map UFC coordinates to the vertices of this simplex.
+        top = self.ref_el.get_topology()
+        verts = self.ref_el.get_vertices_of_subcomplex(top[dim][cell])
+        A, b = reference_element.make_affine_mapping(reference_element.ufc_simplex(dim).get_vertices(), verts)
+        return numpy.tensordot(A, X, axes=1) + numpy.multiply.outer(b, numpy.eye(*X.shape[1:]))
+
+    def get_dmats(self, degree, cell=0):
+        """Return D such that d/dx_i phi_k = sum_j D[i, j, k] phi_j."""
         key = (degree, cell)
         cache = self._dmats_cache
         try:
@@ -510,14 +808,19 @@ class ExpansionSet(object):
         if degree == 0:
             return cache.setdefault(key, numpy.zeros((self.ref_el.get_spatial_dimension(), 1, 1), "d"))
 
-        D = self.ref_el.get_topological_dimension()
+        # Map the gradient from the UFC simplex to this simplex.
+        dim = self.ref_el.get_spatial_dimension()
         top = self.ref_el.get_topology()
-        verts = self.ref_el.get_vertices_of_subcomplex(top[D][cell])
-        pts = reference_element.make_lattice(verts, degree, variant="gl")
-        v = self._tabulate_on_cell(degree, pts, order=1, cell=cell)
-        dv = [numpy.transpose(v[alpha]) for alpha in mis(D, 1)]
-        dmats = numpy.linalg.solve(numpy.transpose(v[(0,) * D]), dv)
-        return cache.setdefault(key, dmats)
+        verts = self.ref_el.get_vertices_of_subcomplex(top[dim][cell])
+        A, _ = reference_element.make_affine_mapping(verts, reference_element.ufc_simplex(dim).get_vertices())
+        D = numpy.tensordot(A.T, _dubiner_dmats(dim, degree), axes=1)
+        if self.variant is not None:
+            # Change from the orthogonal basis to this basis.
+            V = _dubiner_variant_coefficients(dim, degree, self.variant)
+            if self.continuity == "C0":
+                V = C0_basis(self.base_ref_el.get_topology(), degree, (V.T,))[0].T
+            D = numpy.linalg.solve(V, D @ V)
+        return cache.setdefault(key, D)
 
     def tabulate(self, n, pts):
         if len(pts) == 0:
@@ -553,13 +856,14 @@ class ExpansionSet(object):
     def __eq__(self, other):
         return (type(self) is type(other) and
                 self.ref_el == other.ref_el and
+                self.variant == other.variant and
                 self.continuity == other.continuity)
 
 
 class PointExpansionSet(ExpansionSet):
     """Evaluates the point basis on a point reference element."""
     def __init__(self, ref_el, **kwargs):
-        if ref_el.get_topological_dimension() != 0:
+        if ref_el.get_spatial_dimension() != 0:
             raise ValueError("Must have a point")
         super().__init__(ref_el, **kwargs)
 
@@ -573,8 +877,8 @@ class PointExpansionSet(ExpansionSet):
 class LineExpansionSet(ExpansionSet):
     """Evaluates the Legendre basis on a line reference element."""
     def __init__(self, ref_el, **kwargs):
-        if ref_el.get_topological_dimension() != 1:
-            raise ValueError("Must have a line")
+        if ref_el.get_spatial_dimension() != 1:
+            raise Exception("Must have a line")
         super().__init__(ref_el, **kwargs)
 
     def _tabulate_on_cell(self, n, pts, order=0, cell=0, direction=None):
@@ -587,7 +891,7 @@ class LineExpansionSet(ExpansionSet):
         Jinv = A[0, 0] if direction is None else numpy.dot(A, direction)
         xs = numpy.add(numpy.dot(pts, A.T), b)
         results = {}
-        scale = self.get_scale(n, cell=cell) * numpy.sqrt(2 * numpy.arange(n+1) + 1)
+        scale = self.get_scale(cell=cell) * numpy.sqrt(2 * numpy.arange(n+1) + 1)
         for k in range(order+1):
             v = numpy.zeros((n + 1, *xs.shape[:-1]), xs.dtype)
             if n >= k:
@@ -599,26 +903,142 @@ class LineExpansionSet(ExpansionSet):
         return results
 
 
+class HypercubeExpansionSet(ExpansionSet):
+    """Products of shifted Legendre polynomials of bounded total degree."""
+
+    def __init__(self, ref_el: reference_element.Cell) -> None:
+        if not reference_element.is_hypercube(ref_el) or ref_el.is_macrocell():
+            raise ValueError("Legendre products require a hypercube")
+        self.ref_el = reference_element.flatten_reference_cube(ref_el)
+        self.continuity = None
+        vertices = numpy.asarray(self.ref_el.get_vertices())
+        # Map the reference box to [-1, 1]^d.
+        A = numpy.diag(2 / (vertices[-1] - vertices[0]))
+        self.affine_mappings = [(A, -1 - A @ vertices[0])]
+        self.scale = 1.0
+        self.variant = None
+
+    def reconstruct(self, ref_el: reference_element.Cell | None = None, scale: float | str | None = None,
+                    variant: str | None = None) -> "HypercubeExpansionSet":
+        """Reconstruct the Legendre products on a reference hypercube."""
+        if scale not in (None, 1) or variant is not None:
+            raise NotImplementedError("Legendre products support only unit scaling and the default variant")
+        return type(self)(ref_el or self.ref_el)
+
+    def _tabulate_on_cell(self, n: int, pts: numpy.ndarray, order: int = 0,
+                          cell: int = 0, direction: numpy.ndarray | None = None) -> dict:
+        """Tabulate products of univariate Legendre derivatives."""
+        if direction is not None:
+            raise NotImplementedError("Directional derivatives of Legendre products are not implemented")
+        dim = self.ref_el.get_spatial_dimension()
+        shape = numpy.shape(pts)[:-1]
+        A, b = self.affine_mappings[cell]
+        x = numpy.reshape(pts, (-1, dim)) @ A.T + b
+        degrees = numpy.array(self._indices(n)).T
+        values = [[A[i, i]**k * jacobi.eval_jacobi_deriv_batch(0, 0, n, x[:, i:i+1], k)
+                   for k in range(order + 1)] for i in range(dim)]
+        result = {}
+        for r in range(order + 1):
+            for alpha in reference_element.multiindex_equal(dim, r):
+                factors = [values[i][k][degrees[i]] for i, k in enumerate(alpha)]
+                result[alpha] = numpy.prod(factors, axis=0).reshape((degrees.shape[1], *shape))
+        return result
+
+    def get_cell_node_map(self, n: int) -> numpy.ndarray:
+        """Return the expansion indices on the single reference cell."""
+        return numpy.arange(self.get_num_members(n))[None, :]
+
+    def _indices(self, degree: int) -> list[tuple[int, ...]]:
+        """Enumerate the multi-indices of the Legendre products.
+
+        Parameters
+        ----------
+        degree : int
+            Maximum total degree.
+
+        Returns
+        -------
+        list[tuple[int, ...]]
+            Multi-indices in expansion order.
+        """
+        dim = self.ref_el.get_spatial_dimension()
+        return [a for r in range(degree + 1) for a in reference_element.multiindex_equal(dim, r)]
+
+    def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
+        """Return coordinate multiplication for shifted Legendre products.
+
+        Parameters
+        ----------
+        degree : int
+            Degree of the input expansion.
+        cell : int
+            Reference cell index.
+
+        Returns
+        -------
+        numpy.ndarray
+            Matrices with one column per input mode and one row per mode
+            of the expansion of degree one higher.
+        """
+        if degree < 0:
+            raise ValueError("Coordinate multiplication requires a nonnegative degree")
+        A, b = self.affine_mappings[cell]
+        modes = self._indices(degree+1)
+        positions = {alpha: j for j, alpha in enumerate(modes)}
+        size = self.get_num_members(degree)
+        X = numpy.zeros((len(A), len(modes), size))
+        # Use (2n+1) t P_n = (n+1) P_{n+1} + n P_{n-1} with t = A_ii x_i + b_i.
+        for col, alpha in enumerate(modes[:size]):
+            for i, n in enumerate(alpha):
+                beta = list(alpha)
+                X[i, col, col] = -b[i] / A[i, i]
+                scale = 1 / ((2*n+1) * A[i, i])
+                beta[i] = n+1
+                X[i, positions[tuple(beta)], col] = (n+1) * scale
+                if n:
+                    beta[i] = n-1
+                    X[i, positions[tuple(beta)], col] = n * scale
+        return X
+
+    def get_dmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
+        """Return the derivative matrices of the Legendre products."""
+        dim = self.ref_el.get_spatial_dimension()
+        A, _ = self.affine_mappings[cell]
+        degrees = self._indices(degree)
+        positions = {a: j for j, a in enumerate(degrees)}
+        dmats = numpy.zeros((dim, len(degrees), len(degrees)))
+        # Use P_n' = sum_{j=n-1,n-3,...} (2j+1) P_j.
+        for col, alpha in enumerate(degrees):
+            for i, n in enumerate(alpha):
+                beta = list(alpha)
+                for j in range(n - 1, -1, -2):
+                    beta[i] = j
+                    dmats[i, positions[tuple(beta)], col] = A[i, i] * (2*j + 1)
+        return dmats
+
+
 class TriangleExpansionSet(ExpansionSet):
     """Evaluates the orthonormal Dubiner basis on a triangular
     reference element."""
     def __init__(self, ref_el, **kwargs):
-        if ref_el.get_topological_dimension() != 2:
-            raise ValueError("Must have a triangle")
+        if ref_el.get_spatial_dimension() != 2:
+            raise Exception("Must have a triangle")
         super().__init__(ref_el, **kwargs)
 
 
 class TetrahedronExpansionSet(ExpansionSet):
     """Collapsed orthonormal polynomial expansion on a tetrahedron."""
     def __init__(self, ref_el, **kwargs):
-        if ref_el.get_topological_dimension() != 3:
-            raise ValueError("Must be a tetrahedron")
+        if ref_el.get_spatial_dimension() != 3:
+            raise Exception("Must be a tetrahedron")
         super().__init__(ref_el, **kwargs)
 
 
 def polynomial_dimension(ref_el, n, continuity=None):
     """Returns the dimension of the space of polynomials of degree no
     greater than n on the reference complex."""
+    if n < 0:
+        return 0
     if ref_el.get_shape() == reference_element.POINT:
         if n > 0:
             raise ValueError("Only degree zero polynomials supported on point elements.")
@@ -630,7 +1050,7 @@ def polynomial_dimension(ref_el, n, continuity=None):
     elif continuity == "C0":
         space_dimension = sum(math.comb(n - 1, dim) * len(top[dim]) for dim in top)
     else:
-        dim = ref_el.get_topological_dimension()
+        dim = ref_el.get_spatial_dimension()
         space_dimension = math.comb(n + dim, dim) * len(top[dim])
     return space_dimension
 
@@ -644,7 +1064,7 @@ def polynomial_entity_ids(ref_el, n, continuity=None):
     :returns: a dict of dicts mapping dimension and entity id to basis functions.
     """
     top = ref_el.get_topology()
-    sd = ref_el.get_topological_dimension()
+    sd = ref_el.get_spatial_dimension()
     entity_ids = {}
     cur = 0
     for dim in sorted(top):
@@ -671,7 +1091,7 @@ def polynomial_cell_node_map(ref_el, n, continuity=None):
     :returns: a numpy array mapping cell id to basis functions supported on that cell.
     """
     top = ref_el.get_topology()
-    sd = ref_el.get_topological_dimension()
+    sd = ref_el.get_spatial_dimension()
 
     entity_ids = polynomial_entity_ids(ref_el, n, continuity)
     ref_entity_ids = polynomial_entity_ids(ref_el.construct_subelement(sd), n, continuity)
@@ -700,7 +1120,7 @@ def compute_cell_point_map(ref_el, pts, unique=True, tol=1E-12):
     :returns: a dict mapping cell id to the point ids nearest to that cell.
     """
     top = ref_el.get_topology()
-    sd = ref_el.get_topological_dimension()
+    sd = ref_el.get_spatial_dimension()
     if len(top[sd]) == 1:
         return {0: Ellipsis}
 
@@ -738,7 +1158,8 @@ def compute_partition_of_unity(ref_el, pt, unique=True, tol=1E-12):
     :arg ref_el: a SimplicialComplex.
     :arg pt: a physical point on the complex.
     :kwarg unique: Are we assigning a unique cell to points on facets?
-    :kwarg tol: the absolute tolerance.
+    :kwarg tol: the absolute tolerance, already adjusted for the caller's
+        working precision (see `FIAT.precision.calibrate_tolerance`).
     :returns: a list of (weighted) characteristic functions for each subcell.
     """
     import gem

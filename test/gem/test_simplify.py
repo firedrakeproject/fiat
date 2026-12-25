@@ -1,6 +1,7 @@
 import pytest
 import gem
 import numpy
+from gem.interpreter import evaluate
 
 
 @pytest.fixture
@@ -55,6 +56,22 @@ def test_componenttensor_from_indexed(A):
     assert A == gem.ComponentTensor(Aij, (i, j))
 
 
+def test_componenttensor_from_diagonal():
+    i, = gem.indices(1)
+    a = gem.Variable("a", (2,))
+    b = gem.Variable("b", (2,))
+    rows = gem.ListTensor([gem.Indexed(a, (i,)), gem.Indexed(b, (i,))])
+    # Indexing rows on its diagonal, the index is bound by the ComponentTensor
+    diagonal = gem.Indexed(rows, (i,))
+    assert gem.ComponentTensor(diagonal, (i,)).free_indices == ()
+
+    # Unrolling the trace substitutes the index in both slots
+    expr, = gem.optimise.unroll_indexsum([gem.IndexSum(diagonal, (i,))],
+                                         predicate=lambda index: True)
+    result, = gem.optimise.remove_componenttensors([expr])
+    assert result == gem.Sum(gem.Indexed(a, (0,)), gem.Indexed(b, (1,)))
+
+
 def test_indexed_transpose(A):
     i, j = gem.indices(2)
     ATij = gem.Indexed(A.T, (i, j))
@@ -84,3 +101,44 @@ def test_flatten_indexsum(A):
     result = gem.IndexSum(gem.IndexSum(Aij, (i,)), (j,))
     expected = gem.IndexSum(Aij, (i, j))
     assert result == expected
+
+
+@pytest.mark.parametrize("shape", [(), (3,), (7, 2), (2, 3, 4)])
+def test_constant_fold_zero_table(shape):
+    """A Literal of any shape that holds only zeros folds to a Zero."""
+    zeros = gem.Literal(numpy.zeros(shape))
+    folded, = gem.optimise.constant_fold_zero([zeros])
+    assert isinstance(folded, gem.Zero)
+    assert folded.shape == shape
+
+
+def test_constant_fold_zero_keeps_nonzero_table():
+    """A Literal that holds a nonzero entry stays a Literal."""
+    array = numpy.zeros((7, 2))
+    array[3, 1] = 1.0
+    literal = gem.Literal(array)
+    folded, = gem.optimise.constant_fold_zero([literal])
+    assert folded == literal
+
+
+def test_constant_fold_zero_removes_product():
+    """Folding a zero table removes the expression that it multiplies."""
+    i, j = gem.indices(2)
+    zeros = gem.Indexed(gem.Literal(numpy.zeros((7, 2))), (i, j))
+    other = gem.Indexed(gem.Variable("v", (7, 2)), (i, j))
+    folded, = gem.optimise.constant_fold_zero([gem.Product(zeros, other)])
+    assert isinstance(folded, gem.Zero)
+
+
+def test_factorise_list_tensors_preserves_value():
+    i = gem.Index(extent=3)
+    k = gem.Index(extent=2)
+    c = gem.Indexed(gem.Literal([2.0, 3.0]), (k,))
+    x = gem.Variable("x", (2,))
+    table = gem.ListTensor([c * x[0], gem.Zero(), c * x[1]])
+    expression = gem.Indexed(table, (i,))
+    factorised, = gem.optimise.factorise_list_tensors([expression])
+
+    bindings = {x: numpy.array([5.0, 7.0])}
+    expected, actual = evaluate([expression, factorised], bindings=bindings)
+    numpy.testing.assert_array_equal(actual.broadcast(expected.fids), expected.arr)

@@ -28,17 +28,6 @@ from gem.node import Node as NodeBase, traversal
 from FIAT.orientation_utils import Orientation as FIATOrientation
 
 
-__all__ = ['Node', 'Identity', 'Literal', 'Zero', 'Failure',
-           'Variable', 'Sum', 'Product', 'Division', 'FloorDiv', 'Remainder', 'Power',
-           'MathFunction', 'MinValue', 'MaxValue', 'Comparison',
-           'LogicalNot', 'LogicalAnd', 'LogicalOr', 'Conditional',
-           'Index', 'VariableIndex', 'Indexed', 'ComponentTensor',
-           'IndexSum', 'ListTensor', 'Concatenate', 'Delta', 'OrientationVariableIndex',
-           'index_sum', 'partial_indexed', 'reshape', 'view',
-           'indices', 'as_gem', 'FlexiblyIndexed',
-           'Inverse', 'Solve', 'extract_type', 'uint_type', 'Piecewise']
-
-
 uint_type = numpy.dtype(numpy.uintc)
 
 
@@ -81,6 +70,12 @@ class Node(NodeBase, metaclass=NodeMeta):
             self.children = other.children
         return result
 
+    def __str__(self, /) -> str:
+        import gem.pprint
+
+        ctx = gem.pprint.Context()
+        return gem.pprint.to_str(self, ctx)
+
     def __getitem__(self, indices):
         try:
             indices = tuple(indices)
@@ -89,28 +84,28 @@ class Node(NodeBase, metaclass=NodeMeta):
         return Indexed(self, indices)
 
     def __neg__(self):
-        return componentwise(Product, minus, self)
+        return componentwise(Product, as_gem(-1, dtype=self.dtype), self)
 
     def __add__(self, other):
-        return componentwise(Sum, self, as_gem(other))
+        return componentwise(Sum, self, as_gem(other, dtype=self.dtype))
 
     def __radd__(self, other):
-        return as_gem(other).__add__(self)
+        return as_gem(other, dtype=self.dtype).__add__(self)
 
     def __sub__(self, other):
-        return componentwise(Sum, self, -as_gem(other))
+        return componentwise(Sum, self, -as_gem(other, dtype=self.dtype))
 
     def __rsub__(self, other):
-        return as_gem(other).__sub__(self)
+        return as_gem(other, dtype=self.dtype).__sub__(self)
 
     def __mul__(self, other):
-        return componentwise(Product, self, as_gem(other))
+        return componentwise(Product, self, as_gem(other, dtype=self.dtype))
 
     def __rmul__(self, other):
-        return as_gem(other).__mul__(self)
+        return as_gem(other, dtype=self.dtype).__mul__(self)
 
     def __matmul__(self, other):
-        other = as_gem(other)
+        other = as_gem(other, dtype=self.dtype)
         if not self.shape and not other.shape:
             return Product(self, other)
         elif not (self.shape and other.shape):
@@ -123,7 +118,7 @@ class Node(NodeBase, metaclass=NodeMeta):
         return ComponentTensor(IndexSum(expr, (k, )), (*i, *j))
 
     def __rmatmul__(self, other):
-        return as_gem(other).__matmul__(self)
+        return as_gem(other, dtype=self.dtype).__matmul__(self)
 
     def __abs__(self):
         return componentwise(partial(MathFunction, "abs"), self)
@@ -132,16 +127,16 @@ class Node(NodeBase, metaclass=NodeMeta):
         return componentwise(Power, self, as_gem(other))
 
     def __lt__(self, other):
-        return componentwise(partial(Comparison, "<"), self, as_gem(other))
+        return componentwise(partial(Comparison, "<"), self, as_gem(other, dtype=self.dtype))
 
     def __gt__(self, other):
-        return componentwise(partial(Comparison, ">"), self, as_gem(other))
+        return componentwise(partial(Comparison, ">"), self, as_gem(other, dtype=self.dtype))
 
     def __le__(self, other):
-        return componentwise(partial(Comparison, "<="), self, as_gem(other))
+        return componentwise(partial(Comparison, "<="), self, as_gem(other, dtype=self.dtype))
 
     def __ge__(self, other):
-        return componentwise(partial(Comparison, ">="), self, as_gem(other))
+        return componentwise(partial(Comparison, ">="), self, as_gem(other, dtype=self.dtype))
 
     @property
     def T(self):
@@ -178,9 +173,7 @@ class Node(NodeBase, metaclass=NodeMeta):
     @staticmethod
     def inherit_dtype_from_children(children):
         if any(c.dtype is None for c in children):
-            # Set dtype = None will let _assign_dtype()
-            # assign the default dtype for this node later.
-            return
+            return None
         else:
             return numpy.result_type(*(c.dtype for c in children))
 
@@ -241,7 +234,7 @@ class Constant(Terminal):
 
     Convention:
      - array: numpy array of values
-     - value: float or complex value (scalars only)
+     - value: int, float or complex value (scalars only)
     """
     pass
 
@@ -260,7 +253,10 @@ class Zero(Constant):
     @property
     def value(self):
         assert not self.shape
-        return numpy.array(0, dtype=self.dtype or float).item()
+        if self.dtype:
+            return numpy.array(0, dtype=self.dtype).item()
+        else:
+            return 0.0
 
 
 class Identity(Constant):
@@ -295,31 +291,28 @@ class Literal(Constant):
 
     def __init__(self, array, dtype=None):
         array = asarray(array)
-        if dtype is None:
-            # Assume float or complex.
-            try:
-                self.array = array.astype(float, casting="safe")
-            except TypeError:
-                self.array = array.astype(complex)
-        else:
-            # Can be int, etc.
-            self.array = array.astype(dtype)
-        self._dtype = self.array.dtype
+        if dtype is not None:
+            array = array.astype(dtype)
+        self.array = array
+
+    @property
+    def _dtype(self):
+        return self.array.dtype
 
     def is_equal(self, other):
         if type(self) is not type(other):
             return False
-        if self.shape != other.shape:
+        if self.shape != other.shape or self.dtype != other.dtype:
             return False
         return numpy.array_equal(self.array, other.array)
 
     def get_hash(self):
-        return hash((type(self), self.shape, tuple(self.array.flat)))
+        return hash((type(self), self.shape, self.dtype, tuple(self.array.flat)))
 
     @property
     def value(self):
         assert self.shape == ()
-        return self.array.dtype.type(self.array)
+        return self.array.item()
 
     @property
     def shape(self):
@@ -329,9 +322,7 @@ class Literal(Constant):
         return bool(self.value)
 
 
-class Variable(Terminal):
-    """Symbolic variable tensor"""
-
+class Tensor(Terminal):
     __slots__ = ('name', 'shape')
     __front__ = ('name', 'shape')
     __back__ = ('dtype',)
@@ -340,6 +331,14 @@ class Variable(Terminal):
         self.name = name
         self.shape = shape
         self._dtype = dtype
+
+
+class Variable(Tensor):
+    """Symbolic tensor that is a kernel argument."""
+
+
+class Temporary(Tensor):
+    """Symbolic tensor that only exists inside a kernel."""
 
 
 class Sum(Scalar):
@@ -384,9 +383,9 @@ class Product(Scalar):
         if isinstance(a, Zero) or isinstance(b, Zero):
             return Zero()
 
-        if a == one:
+        if isinstance(a, Literal) and a.value == 1:
             return b
-        if b == one:
+        if isinstance(b, Literal) and b.value == 1:
             return a
 
         if isinstance(a, Constant) and isinstance(b, Constant):
@@ -414,7 +413,9 @@ class Division(Scalar):
             return a
 
         if isinstance(a, Constant) and isinstance(b, Constant):
-            return Literal(a.value / b.value, dtype=Node.inherit_dtype_from_children((a, b)))
+            # Let NumPy infer the dtype from the quotient. Inheriting the
+            # dtype of integer operands would truncate the result.
+            return Literal(a.value / b.value)
 
         self = super(Division, cls).__new__(cls)
         self.children = a, b
@@ -609,6 +610,9 @@ class Index(IndexBase):
     __slots__ = ('name', 'extent', 'count')
 
     def __init__(self, name=None, extent=None):
+        if name is not None and not isinstance(name, str):
+            raise TypeError("Index name must be a string")
+
         self.name = name
         Index._count += 1
         self.count = Index._count
@@ -622,18 +626,14 @@ class Index(IndexBase):
             raise ValueError("Inconsistent index extents!")
 
     def __str__(self):
-        if self.name is None:
-            return "i_%d" % self.count
-        return self.name
+        return f"i_{self.count}" if self.name is None else self.name
 
     def __repr__(self):
-        if self.name is None:
-            return "Index(%r)" % self.count
-        return "Index(%r)" % self.name
+        return f"Index({self.count})" if self.name is None else f"Index({self.name})"
 
     def __lt__(self, other):
         # Allow sorting of free indices in Python 3
-        return id(self) < id(other)
+        return self.count < other.count
 
     def __getstate__(self):
         return self.name, self.extent, self.count
@@ -744,6 +744,11 @@ class Indexed(Scalar):
 
         return self
 
+    @property
+    def aggregate(self):
+        agg, = self.children
+        return agg
+
     def index_ordering(self):
         """Running indices in the order of indexing in this node."""
         free_indices = []
@@ -806,11 +811,6 @@ class FlexiblyIndexed(Scalar):
                     idxs_.append((index, stride))
                     # last += (unknown_extent - 1) * stride
                 elif isinstance(index, int):
-                    # TODO: Attach dtype to each Node.
-                    # Here, we should simply be able to do:
-                    # >>> offset_ += index * stride
-                    # but "+" and "*" are not currently correctly overloaded
-                    # for indices (integers); they assume floats.
                     if not isinstance(offset, Integral):
                         raise NotImplementedError(f"Found non-Integral offset : {offset}")
                     if isinstance(stride, Constant):
@@ -837,6 +837,11 @@ class FlexiblyIndexed(Scalar):
                 if isinstance(stride, Node):
                     indirect_children.append(stride)
         self.indirect_children = tuple(indirect_children)
+
+    @property
+    def variable(self):
+        var, = self.children
+        return var
 
     def index_ordering(self):
         """Running indices in the order of indexing in this node."""
@@ -875,8 +880,11 @@ class ComponentTensor(Node):
 
         # Index folding
         if isinstance(expression, Indexed):
-            if multiindex == expression.multiindex:
-                return expression.children[0]
+            child, = expression.children
+            # Simplify ComponentTensor(Indexed(child, i), i) -> child
+            # Only fold if the child does not depend on the multiindex
+            if multiindex == expression.multiindex and not (set(multiindex) & set(child.free_indices)):
+                return child
 
         self = super(ComponentTensor, cls).__new__(cls)
         self.children = (expression,)
@@ -888,6 +896,11 @@ class ComponentTensor(Node):
         self.free_indices = unique(set(expression.free_indices) - set(multiindex))
 
         return self
+
+    @property
+    def expression(self):
+        expr, = self.children
+        return expr
 
 
 class IndexSum(Scalar):
@@ -928,6 +941,11 @@ class IndexSum(Scalar):
         self.free_indices = unique(set(summand.free_indices) - set(multiindex))
 
         return self
+
+    @property
+    def summand(self):
+        s, = self.children
+        return s
 
 
 class ListTensor(Node):
@@ -1095,6 +1113,11 @@ class Inverse(Node):
 
         return self
 
+    @property
+    def tensor(self):
+        ten, = self.children
+        return ten
+
 
 class Solve(Node):
     """Solution of a square matrix equation with (potentially) multiple right hand sides.
@@ -1112,6 +1135,16 @@ class Solve(Node):
 
         self.children = (A, B)
         self.shape = A.shape[1:] + B.shape[1:]
+
+    @property
+    def A(self):
+        a, _ = self.children
+        return a
+
+    @property
+    def B(self):
+        _, b = self.children
+        return b
 
 
 class OrientationVariableIndex(VariableIndex, FIATOrientation):
@@ -1148,7 +1181,7 @@ def unique(indices):
     :arg indices: iterable of indices
     :returns: sorted tuple of unique free indices
     """
-    return tuple(sorted(set(indices), key=id))
+    return tuple(sorted(set(indices), key=lambda index: index.count))
 
 
 def index_sum(expression, indices):
@@ -1288,8 +1321,7 @@ def view(expression, *slices):
 
 
 # Static one object for quicker constant folding
-one = Literal(1)
-minus = Literal(-1)
+one = Literal(1.0)
 
 
 # Syntax sugar
@@ -1313,8 +1345,11 @@ def componentwise(op, *exprs):
     Each expression must either have the same shape, or else be
     scalar. Shaped expressions are indexed, the op is applied to the
     scalar expressions and the result is wrapped up in a ComponentTensor.
+    If every expression is scalar, the op is applied to them directly.
 
     """
+    if not any(e.shape for e in exprs):
+        return op(*exprs)
     shapes = set(e.shape for e in exprs)
     if len(shapes - {()}) > 1:
         raise ValueError("expressions must have matching shape (or else be scalar)")
@@ -1324,13 +1359,17 @@ def componentwise(op, *exprs):
     return ComponentTensor(op(*exprs), i)
 
 
-def as_gem(expr):
+def as_gem(expr, dtype=None):
     """Attempt to convert an expression into GEM of scalar type.
 
     Parameters
     ----------
     expr : Node or Number
         The expression.
+    dtype : numpy.dtype, optional
+        The dtype of the node that ``expr`` combines with. A number then
+        converts to the smallest dtype that holds both its value and
+        ``dtype``. Without ``dtype``, numpy infers the dtype from the number.
 
     Returns
     -------
@@ -1346,7 +1385,9 @@ def as_gem(expr):
     if isinstance(expr, Node):
         return expr
     elif isinstance(expr, Number):
-        return Literal(expr)
+        if dtype is not None:
+            dtype = numpy.result_type(dtype, numpy.min_scalar_type(expr))
+        return Literal(expr, dtype=dtype)
     elif isinstance(expr, (bool, numpy.bool)):
         return Literal(bool(expr))
     elif isinstance(expr, numpy.ndarray):
@@ -1357,6 +1398,14 @@ def as_gem(expr):
             return Literal(expr)
     else:
         raise ValueError("Do not know how to convert %r to GEM" % expr)
+
+
+def sqrt(x):
+    """The square root of a GEM scalar, which compiles to a call of sqrt instead of pow."""
+    x = as_gem(x)
+    if isinstance(x, Constant):
+        return Literal(numpy.sqrt(x.value))
+    return MathFunction("sqrt", x)
 
 
 def as_gem_uint(expr):

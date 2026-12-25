@@ -6,10 +6,13 @@ from functools import singledispatch
 from itertools import product
 from sys import intern
 
-from gem.node import Memoizer, traversal
-from gem.gem import (Node, Conditional, Zero, Product, Sum, Indexed,
-                     ListTensor, one, MathFunction)
-from gem.optimise import (remove_componenttensors, sum_factorise,
+import numpy
+
+from gem.node import Memoizer, MemoizerArg, traversal
+from gem.gem import (Node, Conditional, Delta, IndexSum, Zero, Product, Sum,
+                     Indexed, ListTensor, VariableIndex, one, MathFunction)
+from gem.optimise import (delta_elimination, filtered_replace_indices, replace_unit_vectors,
+                          remove_componenttensors, sum_factorise,
                           traverse_product, traverse_sum, unroll_indexsum,
                           make_rename_map, make_renamer)
 
@@ -112,6 +115,11 @@ class MonomialSum(object):
         result = MonomialSum()
         for monomials in product(*args):
             renamer = make_renamer(rename_map)
+            # Reserve the free indices of each monomial, so that the
+            # renamed sum indices of the other monomials differ from them.
+            free = dict.fromkeys(i for s, a, r in monomials for factor in (*a, r)
+                                 for i in factor.free_indices if i not in s)
+            renamer(free)
             sum_indices = []
             atomics = []
             rest = one
@@ -127,6 +135,63 @@ class MonomialSum(object):
 class FactorisationError(Exception):
     """Raised when factorisation fails to achieve some desired form."""
     pass
+
+
+def _cancel_deltas(sum_indices, atomics, rest_factors, index_replacer):
+    """IndexSum-Delta cancellation for a monomial under construction.
+
+    ``rest_factors`` are flattened first, which exposes the Deltas that
+    expansion has buried inside a product.  Contractions are left unbroken, as
+    their indices are bound and ``sum_indices`` does not cover them.
+
+    :arg sum_indices: indices contracted by the monomial
+    :arg atomics: the monomial's factors classified as ``ATOMIC``
+    :arg rest_factors: the monomial's other factors
+    :kwarg index_replacer: MemoizerArg(filtered_replace_indices)
+
+    :returns: rebound (sum_indices, atomics, rest_factors), or the arguments
+              as they came if no Delta cancels.
+    """
+    _, flat_factors = traverse_product(
+        Product(*rest_factors), stop_at=lambda expr: isinstance(expr, IndexSum))
+    factors = replace_unit_vectors(sum_indices, list(atomics) + flat_factors)
+    cancelled, factors = delta_elimination(sum_indices, factors,
+                                           index_replacer=index_replacer)
+    if len(cancelled) == len(sum_indices):
+        return sum_indices, atomics, rest_factors
+
+    factors = [index_replacer(f, ()) for f in factors]
+    atomic_factors = factors[:len(atomics)]
+    return (cancelled,
+            tuple(f for f in atomic_factors if f != one),
+            factors[len(atomics):])
+
+
+def select_entries(expression):
+    r"""Write an indexed ListTensor as a sum over its entries.
+
+    .. math::
+        [x_0, \dots, x_{n-1}]_i = \sum_{k=0}^{n-1} \delta_{ik} x_k
+
+    Each summand is the product of one entry with the Deltas that select
+    it.  The Deltas let argument factorisation break up a ListTensor
+    whose entries depend on the arguments in different ways, for example
+    through different component selectors.
+
+    Parameters
+    ----------
+    expression : gem.gem.Indexed
+        A ListTensor indexed by its multiindex.
+
+    Returns
+    -------
+    list
+        The nonzero summands.
+    """
+    tensor, = expression.children
+    summands = (Product(Delta(expression.multiindex, zeta), tensor.array[zeta])
+                for zeta in numpy.ndindex(tensor.shape))
+    return [summand for summand in summands if not isinstance(summand, Zero)]
 
 
 @singledispatch
@@ -168,7 +233,14 @@ def _collect_monomials(expression, self):
     # Phase 2: Attempt to break up compound terms into summands
     sums = []
     for expr in compounds:
-        summands = traverse_sum(expr, stop_at=stop_at)
+        # Split only the ListTensors indexed by free indices, because
+        # IndexSum-Delta cancellation cannot eliminate the Delta of a
+        # VariableIndex, such as the facet number.
+        if (isinstance(expr, Indexed) and isinstance(expr.children[0], ListTensor)
+                and not any(isinstance(i, VariableIndex) for i in expr.multiindex)):
+            summands = select_entries(expr)
+        else:
+            summands = traverse_sum(expr, stop_at=stop_at)
         if len(summands) <= 1 and not isinstance(expr, (Conditional, MathFunction)):
             # Compound term is not an addition, avoid infinite
             # recursion and fail gracefully raising an exception.
@@ -183,29 +255,34 @@ def _collect_monomials(expression, self):
     result = MonomialSum()
     for s, a, r in MonomialSum.product(*sums, rename_map=self.rename_map):
         renamer = make_renamer(self.rename_map)
-        renamer(common_indices)  # update current_set
+        # Reserve the free indices too, so that the renamed sum indices differ from them.
+        renamer((*expression.free_indices, *common_indices))
         s_, applier = renamer(s)
 
         all_indices = common_indices + s_
         atomics = common_atomics + tuple(map(applier, a))
 
+        rest_factors = common_others + [applier(r)]
+        all_indices, atomics, rest_factors = _cancel_deltas(
+            all_indices, atomics, rest_factors, self.index_replacer)
+
         # All free indices that appear in atomic terms
-        atomic_indices = set().union(*[atomic.free_indices
-                                       for atomic in atomics])
+        atomic_indices = {index for atomic in atomics
+                          for index in atomic.free_indices}
 
         # Sum indices that appear in atomic terms
         # (will go to the result :py:class:`Monomial`)
         sum_indices = tuple(index for index in all_indices
                             if index in atomic_indices)
 
-        # Sum indices that do not appear in atomic terms
-        # (can factorise them over atomic terms immediately)
+        # Sum out the other indices immediately.  This includes the indices
+        # on which no factor depends after Delta cancellation.
         rest_indices = tuple(index for index in all_indices
                              if index not in atomic_indices)
 
         # Not really sum factorisation, but rather just an optimised
         # way of building a product.
-        rest = sum_factorise(rest_indices, common_others + [applier(r)])
+        rest = sum_factorise(rest_indices, rest_factors)
 
         result.add(sum_indices, atomics, rest)
     return result
@@ -227,10 +304,18 @@ def _collect_monomials_mathfunction(expression, self):
         child_ms, = map(self, expression.children)
         result = MonomialSum()
         for k, v in child_ms.monomials.items():
-            result.monomials[k] = MathFunction(name, v)
+            # Real Delta factors can be pulled out of conj, real and imag
+            # so that delta elimination can remove them.
+            _, factors = traverse_product(v, stop_at=lambda e: not isinstance(e, Product))
+            deltas = [f for f in factors if isinstance(f, Delta)]
+            if deltas:
+                v = Product(*(f for f in factors if not isinstance(f, Delta)))
+            result.monomials[k] = Product(*deltas, MathFunction(name, v))
         result.ordering = child_ms.ordering.copy()
         return result
     else:
+        if self.classifier(expression) == COMPOUND:
+            raise FactorisationError(expression)
         return _collect_monomials.dispatch(MathFunction.mro()[1])(expression, self)
 
 
@@ -301,4 +386,5 @@ def collect_monomials(expressions, classifier):
     mapper = Memoizer(_collect_monomials)
     mapper.classifier = classifier
     mapper.rename_map = make_rename_map()
+    mapper.index_replacer = MemoizerArg(filtered_replace_indices)
     return list(map(mapper, expressions))

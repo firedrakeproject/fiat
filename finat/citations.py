@@ -80,7 +80,16 @@ if petsctools is not None:
   volume =       46,
   number =       3,
   pages =        {177-199},
-  doi =          {10.1007/BF0025245}
+  doi =          {10.1007/BF00252458}
+}""")
+    petsctools.add_citation("Ciarlet1978", """
+@Book{Ciarlet1978,
+  author =       {P. G. Ciarlet},
+  title =        {The Finite Element Method for Elliptic Problems},
+  publisher =    {North-Holland},
+  year =         1978,
+  series =       {Studies in Mathematics and its Applications},
+  volume =       4
 }""")
     petsctools.add_citation("Morley1971", """
 @Article{Morley1971,
@@ -154,6 +163,29 @@ if petsctools is not None:
   author={Arbogast, T and Tao, Z},
   year={2017},
   institution={Tech. Rep. ICES REPORT 17-28, Institute for Computational Engineering and Sciences}
+}""")
+    petsctools.add_citation("Gillette2019", """
+@article{Gillette2019,
+  author = {Andrew Gillette and Tyler Kloefkorn and Victoria Sanders},
+  title = {{Computational Serendipity and Tensor Product Finite Element Differential Forms}},
+  journal = {The SMAI Journal of Computational Mathematics},
+  volume = {5},
+  pages = {1--21},
+  year = {2019},
+  doi = {10.5802/smai-jcm.41}
+}""")
+    petsctools.add_citation("Crum2022", """
+@article{Crum2022,
+  author = {Justin Crum and Cyrus Cheng and David A. Ham and Lawrence Mitchell
+            and Robert C. Kirby and Joshua A. Levine and Andrew Gillette},
+  title = {{Bringing Trimmed Serendipity Methods to Computational Practice in Firedrake}},
+  journal = {ACM Transactions on Mathematical Software},
+  volume = {48},
+  number = {1},
+  articleno = {8},
+  numpages = {19},
+  year = {2022},
+  doi = {10.1145/3490485}
 }""")
     petsctools.add_citation("Gopalakrishnan2024", """
 @article{gopalakrishnan2024johnson,
@@ -259,8 +291,8 @@ if petsctools is not None:
  doi={https://doi.org/10.1023/A:1004420829610},
 }
 """)
-    petsctools.add_citation("Walkington2010", """
-@article{Walkington2010,
+    petsctools.add_citation("Walkington2014", """
+@article{Walkington2014,
   author = {Walkington, Noel J.},
   title = {{A \\$C^1\\$ Tetrahedral Finite Element without Edge Degrees of Freedom}},
   journal = {SIAM Journal on Numerical Analysis},
