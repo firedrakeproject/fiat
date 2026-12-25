@@ -5,9 +5,11 @@ import numpy as np
 import pytest
 import pprint
 from math import comb
+from itertools import chain
 
 from gem.interpreter import evaluate
 from finat.fiat_elements import FiatElement
+from finat.point_set import PointSet
 from finat.physically_mapped import PhysicallyMappedElement
 from finat.physically_mapped import adjugate_and_determinant
 
@@ -307,15 +309,66 @@ def test_dual_evaluation(ref_to_phys, element, dimension):
 
 
 class SymbolicMapping:
-    def __init__(self, sd):
-        self.J = gem.Variable("J", (sd, sd))
+    def __init__(self, sd, gdim=None):
+        self.J = gem.Variable("J", (gdim or sd, sd))
+        self.detJ = gem.Variable("detJ", ())
         self.h = gem.Variable("h", (sd + 1,))
+
+    def detJ_at(self, point):
+        return self.detJ
 
     def jacobian_at(self, point):
         return self.J
 
     def cell_size(self):
         return self.h
+
+
+@pytest.mark.parametrize("element", [
+    finat.Morley, finat.MardalTaiWinther, finat.JohnsonMercier,
+])
+@pytest.mark.parametrize("frame", [
+    pytest.param(np.array([[1, 0], [0, 1], [0, 0]]), id="horizontal"),
+    pytest.param(np.array([[0, 0], [0, 1], [-1, 0]]), id="vertical"),
+    pytest.param(np.array([[1, 2], [2, 1], [-2, 2]]) / 3, id="oblique"),
+    pytest.param(np.array([[1, 0], [0, -1], [0, 0]]), id="downward"),
+])
+def test_planar_embedding(ref_to_phys, element, frame):
+    """An oriented isometry preserves the transformation in tangent coordinates."""
+    planar = ref_to_phys[2]
+    embedded = SymbolicMapping(*frame.shape[::-1])
+    fe = element(planar.ref_cell)
+    expected, = evaluate([fe.basis_transformation(planar)])
+    bindings = {embedded.J: frame @ planar.A,
+                embedded.detJ: np.array(np.linalg.det(planar.A)),
+                embedded.h: planar.cell_size()}
+    actual, = evaluate([fe.basis_transformation(embedded)], bindings)
+    np.testing.assert_allclose(actual.arr, expected.arr, atol=1e-12)
+
+
+def test_morley_conormal_derivatives(ref_to_phys):
+    """The mean co-normal derivatives of the mapped Morley basis are dual to the edge nodes."""
+    planar = ref_to_phys[2]
+    cell = planar.ref_cell
+    element = finat.Morley(cell)
+    frame = np.array([[1, 2], [2, 1], [-2, 2]]) / 3
+    J = frame @ planar.A
+    normal = np.cross(*frame.T)
+    edges = np.array(list(cell.get_topology()[1].values()))
+    endpoints = np.array(cell.get_vertices())[edges]
+    tangents = (endpoints[:, 1] - endpoints[:, 0]) @ J.T
+    conormals = np.cross(tangents, normal) / np.linalg.norm(tangents, axis=1)[:, None]
+
+    # The average of a linear derivative equals its value at the midpoint.
+    mapping = SymbolicMapping(2, 3)
+    bindings = {mapping.J: J, mapping.detJ: np.array(np.linalg.det(planar.A)),
+                mapping.h: planar.cell_size()}
+    tab = element.basis_evaluation(1, PointSet(endpoints.mean(axis=1)), coordinate_mapping=mapping)
+    dx, dy = evaluate([tab[1, 0], tab[0, 1]], bindings)
+    gradients = np.stack([dx.arr, dy.arr], axis=-1) @ np.linalg.pinv(J)
+    derivatives = np.einsum("eij,ej->ei", gradients, conormals)
+    edge_dofs = list(chain.from_iterable(element.entity_dofs()[1].values()))
+    np.testing.assert_allclose(derivatives, np.eye(element.space_dimension())[edge_dofs], atol=1e-12)
 
 
 def transformations(element, sd):

@@ -214,13 +214,19 @@ class PhysicallyMappedFunctional:
         the physical measure of the entity of the :attr:`frame`.
 
         :arg J: The Jacobian as an object array of GEM scalars.
-        :arg adjJ: The adjugate of the Jacobian.
+        :arg adjJ: The adjugate of the Jacobian, or None for an embedded cell.
         :arg detJ: The determinant of the Jacobian.
         :arg metric: The metric :math:`J^TJ`.
         :arg adj_metric: The adjugate of the metric.
         :returns: A :class:`Pullback`.
         """
         if self.frame is None:
+            # Scalar values and affine moments do not need Cartesian axes.
+            if all(mapping == "affine" for mapping in self.pullback_mappings.values()):
+                unit = LinearCombination([one], [numpy.eye(self.weights.size // self.weights.shape[-1])])
+                return Pullback(unit, unit)
+            if adjJ is None:
+                raise NotImplementedError("Cartesian components on a manifold need an oriented tangent frame.")
             pullbacks = cartesian_pullbacks(J, adjJ, detJ)
         else:
             pullbacks = frame_pullbacks(self.cell, self.frame, metric, adj_metric, detJ)
@@ -527,8 +533,12 @@ class VandermondeMatrix:
         else:
             J = self.coordinate_mapping.jacobian_at(bary)
         J = numpy.array([[J[i, k] for k in range(J.shape[1])] for i in range(J.shape[0])], dtype=object)
-        adjJ, detJ = adjugate_and_determinant(J)
         metric, adj_metric = metric_and_adjugate(J)
+        if J.shape[0] == J.shape[1]:
+            adjJ, detJ = adjugate_and_determinant(J)
+        else:
+            detJ = self.coordinate_mapping.detJ_at(bary)
+            adjJ = None
         h = self.coordinate_mapping.cell_size()
 
         columns = list(range(len(dual.functionals)))
