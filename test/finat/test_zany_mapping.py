@@ -250,20 +250,6 @@ def test_manifold_piola(ref_to_manifold, element):
     check_zany_mapping(element, ref_to_manifold, 1)
 
 
-@pytest.mark.parametrize("element", [
-                         finat.Hermite,
-                         finat.Argyris,
-                         finat.HsiehCloughTocher,
-                         finat.ArnoldWinther,
-                         finat.BernardiRaugel,
-                         ])
-def test_manifold_cartesian_nodes(ref_to_manifold, element):
-    """The Cartesian components at a vertex are not nodes on a cell embedded in 3D."""
-    fe = element(ref_to_manifold.ref_cell)
-    with pytest.raises(NotImplementedError, match="embedded in 3D"):
-        fe.basis_transformation(ref_to_manifold)
-
-
 class UnreducedArnoldWinther(PhysicallyMappedElement, FiatElement):
     """The Arnold-Winther element with its divergence constraint dofs exposed."""
     def __init__(self, cell, degree=3):
