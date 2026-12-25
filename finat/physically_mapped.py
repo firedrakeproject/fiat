@@ -232,6 +232,10 @@ class PhysicallyMappedFunctional:
             factors[:1] = [integral[mapping] for mapping in mappings[:1]] or [integral[None]]
         forward = reduce(LinearCombination.kron, (factor.forward for factor in factors), unit)
         inverse = reduce(LinearCombination.kron, (factor.inverse for factor in factors), unit)
+        _, reference_size, physical_size = forward.matrices.shape
+        if reference_size != physical_size:
+            raise NotImplementedError(f"{type(self.node).__name__} has Cartesian components, "
+                                      f"which do not define a node on a cell embedded in {len(J)}D.")
         return Pullback(forward, inverse)
 
     def scaling(self, h):
@@ -527,7 +531,8 @@ class VandermondeMatrix:
         else:
             J = self.coordinate_mapping.jacobian_at(bary)
         J = numpy.array([[J[i, k] for k in range(J.shape[1])] for i in range(J.shape[0])], dtype=object)
-        adjJ, detJ = adjugate_and_determinant(J)
+        detJ = self.coordinate_mapping.detJ_at(bary)
+        adjJ = pseudo_adjugate(J, detJ)
         metric, adj_metric = metric_and_adjugate(J)
         h = self.coordinate_mapping.cell_size()
 
@@ -799,23 +804,16 @@ def adjugate(A):
     return C
 
 
-def adjugate_and_determinant(J):
-    r"""Return the determinant-scaled inverse and volume factor of a Jacobian.
-
-    Square matrices use the signed determinant and adjugate.  For a
-    rectangular matrix the volume factor is :math:`\sqrt{\det(J^T J)}`
-    and the scaled inverse is :math:`\det J\,J^+`.
+def pseudo_adjugate(J, detJ):
+    r"""Return the adjugate :math:`\det J\,J^+` of a Jacobian.
 
     :arg J: Full-column-rank Jacobian as an object array of GEM scalars.
-    :returns: The scaled inverse (numerator) and volume factor (denominator).
-        The transpose of the scaled inverse is the cofactor matrix.
+    :arg detJ: The determinant of J, with the sign of the cell orientation if J is rectangular.
     """
     gdim, tdim = J.shape
     if gdim == tdim:
-        return (adjugate(J), determinant(J))
-    JTJ = J.T @ J
-    detJ = gem.sqrt(determinant(JTJ))
-    return (adjugate(JTJ) @ J.T / detJ, detJ)
+        return adjugate(J)
+    return adjugate(J.T @ J) @ J.T / detJ
 
 
 def metric_and_adjugate(J):
@@ -899,8 +897,7 @@ class LinearCombination:
     @classmethod
     def from_matrix(cls, A):
         """The linear combination of the entries of a matrix of GEM scalars."""
-        n = len(A)
-        units = numpy.eye(n * n).reshape(n, n, n, n)
+        units = numpy.eye(A.size).reshape(A.shape + A.shape)
         entries = [(A[a, b], units[a, b]) for a, b in numpy.ndindex(A.shape) if not isinstance(A[a, b], gem.Zero)]
         return cls(*zip(*entries))
 

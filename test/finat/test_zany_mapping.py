@@ -9,19 +9,17 @@ from math import comb
 from gem.interpreter import evaluate
 from finat.fiat_elements import FiatElement
 from finat.physically_mapped import PhysicallyMappedElement
-from finat.physically_mapped import adjugate_and_determinant
+from finat.physically_mapped import pseudo_adjugate
 
 
-def test_rectangular_adjugate_and_determinant():
-    J = gem.Literal(np.array([[3., 0.], [0., 4.], [0., 0.]]))
-    J = np.array([[J[i, k] for k in range(2)] for i in range(3)], dtype=object)
-    adjJ, detJ = adjugate_and_determinant(J)
-    assert evaluate([detJ])[0].arr == pytest.approx(12.)
-    K = evaluate([gem.ListTensor(adjJ.T)])[0].arr
-    assert np.allclose(K, [[4, 0], [0, 3], [0, 0]])
-    adjJ = evaluate([gem.ListTensor(adjJ)])[0].arr
-    assert adjJ.shape == (2, 3)
-    assert np.allclose(adjJ, [[4, 0, 0], [0, 3, 0]])
+@pytest.mark.parametrize("orientation", [1, -1])
+def test_pseudo_adjugate(orientation):
+    """The adjugate of a rectangular Jacobian is its pseudo-inverse times the signed determinant."""
+    J = np.array([[3., 1.], [0., 4.], [2., 0.]])
+    detJ = orientation * np.sqrt(np.linalg.det(J.T @ J))
+    J_gem = np.array([[gem.Literal(Jij) for Jij in row] for row in J], dtype=object)
+    adjJ, = evaluate([gem.ListTensor(pseudo_adjugate(J_gem, gem.Literal(detJ)))])
+    np.testing.assert_allclose(adjJ.arr, detJ * np.linalg.pinv(J))
 
 
 @pytest.fixture(params=["positive", "negative"])
@@ -61,6 +59,16 @@ def make_unisolvent_points(element, interior=False):
     return pts
 
 
+def push_forward(vals, K):
+    """Apply the first matrix of K to the first value axis, and the last one to the last value axis."""
+    vals = np.moveaxis(vals, -1, 1)
+    if vals.ndim == 4:
+        vals = K[0] @ vals @ K[-1].T
+    elif vals.ndim == 3:
+        vals = vals @ K[0].T
+    return np.moveaxis(vals, 1, -1)
+
+
 def check_zany_mapping(element, ref_to_phys, *args, **kwargs):
     phys_cell = ref_to_phys.phys_cell
     ref_cell = ref_to_phys.ref_cell
@@ -69,38 +77,27 @@ def check_zany_mapping(element, ref_to_phys, *args, **kwargs):
 
     ref_element = finat_element._element
     ref_cell = ref_element.get_reference_element()
-    phys_cell = phys_element.get_reference_element()
     sd = ref_cell.get_spatial_dimension()
 
-    shape = ref_element.value_shape()
     ref_pts = make_unisolvent_points(ref_element, interior=True)
     ref_vals = ref_element.tabulate(0, ref_pts)[(0,)*sd]
 
     phys_pts = make_unisolvent_points(phys_element, interior=True)
     phys_vals = phys_element.tabulate(0, phys_pts)[(0,)*sd]
+    phys_vals = push_forward(phys_vals, [ref_to_phys.Q])
 
     mapping = ref_element.mapping()[0]
     if mapping == "affine":
         ref_vals_piola = ref_vals
     else:
         # Piola map the reference elements
-        J, b = FIAT.reference_element.make_affine_mapping(ref_cell.vertices,
-                                                          phys_cell.vertices)
+        J = ref_to_phys.A
         K = []
         if "covariant" in mapping:
-            K.append(np.linalg.inv(J).T)
+            K.append(np.linalg.pinv(J).T)
         if "contravariant" in mapping:
-            K.append(J / np.linalg.det(J))
-
-        if len(shape) == 2:
-            piola_map = lambda x: K[0] @ x @ K[-1].T
-        else:
-            piola_map = lambda x: K[0] @ x
-
-        ref_vals_piola = np.zeros(ref_vals.shape)
-        for i in range(ref_vals.shape[0]):
-            for k in range(ref_vals.shape[-1]):
-                ref_vals_piola[i, ..., k] = piola_map(ref_vals[i, ..., k])
+            K.append(J / ref_to_phys.detA)
+        ref_vals_piola = push_forward(ref_vals, K)
 
     # Zany map the results
     num_bfs = phys_element.space_dimension()
@@ -230,6 +227,29 @@ def test_piola(ref_to_phys, element, dimension):
     check_zany_mapping(element, ref_to_phys[dimension])
 
 
+@pytest.mark.parametrize("element", [
+                         finat.Morley,
+                         finat.MardalTaiWinther,
+                         finat.JohnsonMercier,
+                         finat.ArnoldWintherNC,
+                         finat.BernardiRaugelBubble,
+                         finat.GuzmanNeilanBubble,
+                         ])
+def test_manifold(ref_to_manifold, element):
+    check_zany_mapping(element, ref_to_manifold)
+
+
+@pytest.mark.parametrize("element", [
+                         finat.BrezziDouglasMarini,
+                         finat.NedelecSecondKind,
+                         finat.Regge,
+                         finat.HellanHerrmannJohnson,
+                         finat.GopalakrishnanLedererSchoberlSecondKind,
+                         ])
+def test_manifold_piola(ref_to_manifold, element):
+    check_zany_mapping(element, ref_to_manifold, 1)
+
+
 class UnreducedArnoldWinther(PhysicallyMappedElement, FiatElement):
     """The Arnold-Winther element with its divergence constraint dofs exposed."""
     def __init__(self, cell, degree=3):
@@ -309,7 +329,11 @@ def test_dual_evaluation(ref_to_phys, element, dimension):
 class SymbolicMapping:
     def __init__(self, sd):
         self.J = gem.Variable("J", (sd, sd))
+        self.detJ = gem.Variable("detJ", ())
         self.h = gem.Variable("h", (sd + 1,))
+
+    def detJ_at(self, point):
+        return self.detJ
 
     def jacobian_at(self, point):
         return self.J
