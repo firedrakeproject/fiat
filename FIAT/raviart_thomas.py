@@ -44,7 +44,7 @@ class RTDualSet(dual_set.DualSet):
             # Facet nodes are \int_F v\cdot n p ds where p \in P_q
             q = degree - 1
             Q_ref = parse_quadrature_scheme(facet, interpolant_deg + q, quad_scheme)
-            Pq = polynomial_set.ONPolynomialSet(facet, q if sd > 1 else 0)
+            Pq = polynomial_set.ONPolynomialSet(facet, q if sd > 1 else 0, scale=1)
             Pq_at_qpts = Pq.tabulate(Q_ref.get_points())[(0,)*(sd - 1)]
             for f in top[sd - 1]:
                 cur = len(nodes)
@@ -59,7 +59,7 @@ class RTDualSet(dual_set.DualSet):
             if q > 0:
                 cell = ref_el.construct_subelement(sd)
                 Q_ref = parse_quadrature_scheme(cell, interpolant_deg + q - 1, quad_scheme)
-                Pqm1 = polynomial_set.ONPolynomialSet(cell, q - 1)
+                Pqm1 = polynomial_set.ONPolynomialSet(cell, q - 1, scale=1)
                 Pqm1_at_qpts = Pqm1.tabulate(Q_ref.get_points())[(0,) * sd]
 
                 for entity in top[sd]:

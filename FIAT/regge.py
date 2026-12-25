@@ -41,7 +41,7 @@ class ReggeDual(dual_set.DualSet):
                     continue
                 facet = ref_el.construct_subelement(dim)
                 Q = parse_quadrature_scheme(facet, qdegree + k, quad_scheme)
-                P = polynomial_set.ONPolynomialSet(facet, k)
+                P = polynomial_set.ONPolynomialSet(facet, k, scale=1)
                 phis = P.tabulate(Q.get_points())[(0,)*dim]
                 for entity in sorted(top[dim]):
                     cur = len(nodes)

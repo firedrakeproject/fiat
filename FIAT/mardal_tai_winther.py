@@ -82,7 +82,7 @@ class MardalTaiWintherDual(dual_set.DualSet):
         ref_facet = ref_el.get_facet_element()
         Q = parse_quadrature_scheme(ref_facet, degree+order, quad_scheme)
 
-        P1 = polynomial_set.ONPolynomialSet(ref_facet, order)
+        P1 = polynomial_set.ONPolynomialSet(ref_facet, order, scale=1)
         P1_at_qpts = P1.tabulate(Q.get_points())[(0,)*(sd - 1)]
         if sd == 2:
             # For 2D just take the constant

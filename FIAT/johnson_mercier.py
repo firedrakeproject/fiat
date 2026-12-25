@@ -22,7 +22,7 @@ class JohnsonMercierDualSet(dual_set.DualSet):
         R = numpy.array([[0, 1], [-1, 0]])
         ref_facet = ref_el.construct_subelement(dim)
         Qref = parse_quadrature_scheme(ref_facet, 2*degree, quad_scheme)
-        P = polynomial_set.ONPolynomialSet(ref_facet, degree)
+        P = polynomial_set.ONPolynomialSet(ref_facet, degree, scale=1)
         phis = P.tabulate(Qref.get_points())[(0,) * dim]
         for f in sorted(top[dim]):
             cur = len(nodes)

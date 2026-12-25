@@ -12,7 +12,7 @@ def test_dofs():
 
     Qline = create_quadrature(line, 2*MTW.degree())
 
-    linebfs = expansions.LineExpansionSet(line)
+    linebfs = expansions.LineExpansionSet(line, scale=1)
     linevals = linebfs.tabulate(1, Qline.pts)
 
     for ed in range(3):
