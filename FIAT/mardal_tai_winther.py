@@ -8,154 +8,137 @@
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
 
-from FIAT.finite_element import CiarletElement
-from FIAT.dual_set import DualSet
-from FIAT.polynomial_set import ONPolynomialSet
-from FIAT.functional import (IntegralMomentOfNormalEvaluation,
-                             IntegralMomentOfTangentialEvaluation,
-                             IntegralLegendreNormalMoment,
-                             IntegralMomentOfDivergence)
-
-from FIAT.quadrature import make_quadrature
+import numpy
+from FIAT import dual_set, expansions, finite_element, polynomial_set
+from FIAT.check_format_variant import parse_quadrature_scheme
+from FIAT.functional import FrobeniusIntegralMoment
+from FIAT.nedelec import Nedelec, contravariant_piola_dual
+from FIAT.quadrature import FacetQuadratureRule
+from FIAT.quadrature_schemes import create_quadrature
 
 
-def DivergenceDubinerMoments(cell, start_deg, stop_deg, comp_deg):
-    onp = ONPolynomialSet(cell, stop_deg)
-    Q = make_quadrature(cell, comp_deg)
+def curl(tabulation):
+    """
+    Compute the curl of a vector (the skew-symmetric part of the gradient) or the rot of scalar in 2D.
 
-    pts = Q.get_points()
-    onp = onp.tabulate(pts, 0)[0, 0]
+    :arg tabulation: a dictionary with at least the first order tabulation.
+    :returns: a numpy.ndarray with the curl.
+    """
+    grad_u = {alpha.index(1): tabulation[alpha] for alpha in tabulation if sum(alpha) == 1}
+    shp = grad_u[0].shape[1:-1]
+    if shp == ():
+        curl_u = [grad_u[1], -grad_u[0]]
+    else:
+        d = len(grad_u)
+        indices = ((i, j) for i in reversed(range(d)) for j in reversed(range(i+1, d)))
+        curl_u = [((-1)**k) * (grad_u[j][:, i, :] - grad_u[i][:, j, :]) for k, (i, j) in enumerate(indices)]
+    return numpy.transpose(curl_u, (1, 0, 2))
 
-    ells = []
 
-    for ii in range((start_deg)*(start_deg+1)//2,
-                    (stop_deg+1)*(stop_deg+2)//2):
-        ells.append(IntegralMomentOfDivergence(cell, Q, onp[ii, :]))
+def MardalTaiWintherSpace(ref_el, order=1):
+    """Construct the MTW space BDM(order) + curl(B [P1]^d)."""
+    sd = ref_el.get_spatial_dimension()
+    k = sd + 1
+    assert order < k
+    # [Pk]^d = vector polynomials of degree k = sd+1
+    Pk = polynomial_set.ONPolynomialSet(ref_el, k, shape=(sd,), scale="orthonormal")
 
-    return ells
+    # Grab BDM(order) = [P_order]^d from [Pk]^d
+    dimP1 = expansions.polynomial_dimension(ref_el, order)
+    dimPk = expansions.polynomial_dimension(ref_el, k)
+    ids = [i+dimPk*j for i in range(dimP1) for j in range(sd)]
+    BDM = Pk.take(ids)
+
+    # Project curl(B [P1]^d) into [Pk]^d
+    shape = () if sd == 2 else ((sd*(sd-1))//2,)
+    BP1 = polynomial_set.make_bubbles(ref_el, k+1, shape=shape)
+
+    Q = create_quadrature(ref_el, 2*k)
+    qpts = Q.get_points()
+    qwts = Q.get_weights()
+    Pk_at_qpts = Pk.tabulate(qpts)
+    BP1_at_qpts = BP1.tabulate(qpts, 1)
+
+    inner = lambda u, v, qwts: numpy.tensordot(u, numpy.multiply(v, qwts), axes=(range(1, u.ndim),)*2)
+    C = inner(curl(BP1_at_qpts), Pk_at_qpts[(0,)*sd], qwts)
+    coeffs = numpy.tensordot(C, Pk.get_coeffs(), axes=(1, 0))
+    curlBP1 = polynomial_set.PolynomialSet(ref_el, k, k, Pk.get_expansion_set(), coeffs)
+
+    return polynomial_set.polynomial_set_union_normalized(BDM, curlBP1)
 
 
-class MardalTaiWintherDual(DualSet):
+class MardalTaiWintherDual(dual_set.DualSet):
     """Degrees of freedom for Mardal-Tai-Winther elements."""
-    def __init__(self, cell, degree):
-        dim = cell.get_spatial_dimension()
-        if not dim == 2:
-            raise ValueError("Mardal-Tai-Winther elements are only"
-                             "defined in dimension 2.")
+    def __init__(self, ref_el, order, quad_scheme):
+        sd = ref_el.get_spatial_dimension()
+        top = ref_el.get_topology()
+        entity_ids = {dim: {entity: [] for entity in top[dim]} for dim in top}
+        nodes = []
+        degree = sd + 1
 
-        if not degree == 3:
-            raise ValueError("Mardal-Tai-Winther elements are only defined"
-                             "for degree 3.")
+        # On each facet, let n be its normal.  We need to integrate
+        # u.n against a Dubiner basis for P1
+        # and u x n against a basis for lowest-order RT.
+        ref_facet = ref_el.get_facet_element()
+        Q = parse_quadrature_scheme(ref_facet, degree+order, quad_scheme)
 
-        # construct the degrees of freedoms
-        dofs = []               # list of functionals
+        P1 = polynomial_set.ONPolynomialSet(ref_facet, order, scale=1)
+        P1_at_qpts = P1.tabulate(Q.get_points())[(0,)*(sd - 1)]
+        if sd == 2:
+            # For 2D just take the constant
+            RT_at_qpts = P1_at_qpts[:1, None, :]
+        else:
+            # Basis for lowest-order RT [(1, 0), (0, 1), (x, y)]
+            RT_at_qpts = numpy.zeros((3, sd-1, P1_at_qpts.shape[-1]))
+            RT_at_qpts[0, 0, :] = P1_at_qpts[0, None, :]
+            RT_at_qpts[1, 1, :] = P1_at_qpts[0, None, :]
+            RT_at_qpts[2, 0, :] = P1_at_qpts[1, None, :]
+            RT_at_qpts[2, 1, :] = P1_at_qpts[2, None, :]
 
-        # dof_ids[i][j] contains the indices of dofs that are associated with
-        # entity j in dim i
-        dof_ids = {}
+        for f in sorted(top[sd-1]):
+            cur = len(nodes)
+            n = ref_el.compute_scaled_normal(f)
+            Qf = FacetQuadratureRule(ref_el, sd-1, f, Q, avg=True)
+            # Normal moments against P_{order}
+            nodes.extend(FrobeniusIntegralMoment(ref_el, Qf, numpy.outer(n, phi)) for phi in P1_at_qpts)
+            # Map the RT basis into the facet
+            Jf = Qf.jacobian()
+            phis = numpy.tensordot(Jf, RT_at_qpts.transpose(1, 0, 2), (1, 0)).transpose(1, 0, 2)
+            if sd == 3:
+                # Moments against cross(n, RT)
+                phis = numpy.cross(n[None, :, None], phis, axis=1)
+            nodes.extend(FrobeniusIntegralMoment(ref_el, Qf, phi) for phi in phis)
+            entity_ids[sd-1][f].extend(range(cur, len(nodes)))
 
-        # no vertex dof
-        dof_ids[0] = {i: [] for i in range(dim + 1)}
+        # Interior nodes: moments against Nedelec(order-1)
+        if order > 1:
+            cell = ref_el.construct_subelement(sd)
+            Q_ref = parse_quadrature_scheme(cell, degree+order-1, quad_scheme)
+            Ned = Nedelec(cell, order-1)
+            Ned_at_qpts = Ned.tabulate(0, Q_ref.get_points())[(0,) * sd]
+            Q = FacetQuadratureRule(ref_el, sd, 0, Q_ref, avg=True)
+            phis = contravariant_piola_dual(Q.jacobian(), Ned_at_qpts, avg=True)
+            cur = len(nodes)
+            nodes.extend(FrobeniusIntegralMoment(ref_el, Q, phi) for phi in phis)
+            entity_ids[sd][0] = list(range(cur, len(nodes)))
 
-        # edge dofs
-        (_dofs, _dof_ids) = self._generate_edge_dofs(cell, degree)
-        dofs.extend(_dofs)
-        dof_ids[1] = _dof_ids
-
-        # no cell dofs
-        dof_ids[2] = {}
-        dof_ids[2][0] = []
-
-        # extra dofs for enforcing div(v) constant over the cell and
-        # v.n linear on edges
-        (_dofs, _edge_dof_ids, _cell_dof_ids) = self._generate_constraint_dofs(cell, degree, len(dofs))
-        dofs.extend(_dofs)
-
-        for entity_id in range(3):
-            dof_ids[1][entity_id] = dof_ids[1][entity_id] + _edge_dof_ids[entity_id]
-
-        dof_ids[2][0] = dof_ids[2][0] + _cell_dof_ids
-
-        super(MardalTaiWintherDual, self).__init__(dofs, cell, dof_ids)
-
-    @staticmethod
-    def _generate_edge_dofs(cell, degree):
-        """Generate dofs on edges.
-        On each edge, let n be its normal.  We need to integrate
-        u.n and u.t against the first Legendre polynomial (constant)
-        and u.n against the second (linear).
-        """
-        dofs = []
-        dof_ids = {}
-        offset = 0
-        sd = 2
-
-        facet = cell.get_facet_element()
-        # Facet nodes are \int_F v\cdot n p ds where p \in P_{q-1}
-        # degree is q - 1
-        Q = make_quadrature(facet, 6)
-        Pq = ONPolynomialSet(facet, 1)
-        Pq_at_qpts = Pq.tabulate(Q.get_points())[tuple([0]*(sd - 1))]
-        for f in range(3):
-            phi0 = Pq_at_qpts[0, :]
-            dofs.append(IntegralMomentOfNormalEvaluation(cell, Q, phi0, f))
-            dofs.append(IntegralMomentOfTangentialEvaluation(cell, Q, phi0, f))
-            phi1 = Pq_at_qpts[1, :]
-            dofs.append(IntegralMomentOfNormalEvaluation(cell, Q, phi1, f))
-
-            num_new_dofs = 3
-            dof_ids[f] = list(range(offset, offset + num_new_dofs))
-            offset += num_new_dofs
-
-        return (dofs, dof_ids)
-
-    @staticmethod
-    def _generate_constraint_dofs(cell, degree, offset):
-        """
-        Generate constraint dofs on the cell and edges
-        * div(v) must be constant on the cell.  Since v is a cubic and
-          div(v) is quadratic, we need the integral of div(v) against the
-          linear and quadratic Dubiner polynomials to vanish.
-          There are two linear and three quadratics, so these are five
-          constraints
-        * v.n must be linear on each edge.  Since v.n is cubic, we need
-          the integral of v.n against the cubic and quadratic Legendre
-          polynomial to vanish on each edge.
-
-        So we introduce functionals whose kernel describes this property,
-        as described in the FIAT paper.
-        """
-        dofs = []
-
-        edge_dof_ids = {}
-        for entity_id in range(3):
-            dofs += [IntegralLegendreNormalMoment(cell, entity_id, 2, 6),
-                     IntegralLegendreNormalMoment(cell, entity_id, 3, 6)]
-
-            edge_dof_ids[entity_id] = [offset, offset+1]
-            offset += 2
-
-        cell_dofs = DivergenceDubinerMoments(cell, 1, 2, 6)
-        dofs.extend(cell_dofs)
-        cell_dof_ids = list(range(offset, offset+len(cell_dofs)))
-
-        return (dofs, edge_dof_ids, cell_dof_ids)
+        super().__init__(nodes, ref_el, entity_ids)
 
 
-class MardalTaiWinther(CiarletElement):
+class MardalTaiWinther(finite_element.CiarletElement):
     """The definition of the Mardal-Tai-Winther element.
     """
-    def __init__(self, cell, degree=3):
-        assert degree == 3, "Only defined for degree 3"
-        assert cell.get_spatial_dimension() == 2, "Only defined for dimension 2"
-        # polynomial space
-        Ps = ONPolynomialSet(cell, degree, (2,))
+    def __init__(self, ref_el, order=1, quad_scheme=None):
+        sd = ref_el.get_spatial_dimension()
+        if sd not in (2, 3):
+            raise ValueError(f"{type(self).__name__} only defined in dimension 2 and 3.")
+        if not ref_el.is_simplex():
+            raise ValueError(f"{type(self).__name__} only defined on simplices.")
+        if order >= sd:
+            raise ValueError(f"{type(self).__name__} only defined for 1 <= order < dim. "
+                             "The order is defined as the embedded sub-degree, with 1 for lowest-order case.")
 
-        # degrees of freedom
-        Ls = MardalTaiWintherDual(cell, degree)
-
-        # mapping under affine transformation
-        mapping = "contravariant piola"
-
-        super(MardalTaiWinther, self).__init__(Ps, Ls, degree,
-                                               mapping=mapping)
+        dual = MardalTaiWintherDual(ref_el, order, quad_scheme)
+        poly_set = MardalTaiWintherSpace(ref_el, order)
+        formdegree = sd - 1
+        super().__init__(poly_set, dual, order, formdegree, mapping="contravariant piola")

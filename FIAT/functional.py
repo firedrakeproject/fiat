@@ -12,24 +12,15 @@
 # - a reference element domain
 # - type information
 
-from collections import OrderedDict
-from itertools import chain
+from itertools import chain, permutations, repeat
+from collections import defaultdict
+from functools import cached_property
 import numpy
-import sympy
 
-from FIAT import polynomial_set
-from FIAT.quadrature import GaussLegendreQuadratureLineRule, QuadratureRule
-from FIAT.reference_element import UFCInterval as interval
+from FIAT import polynomial_set, jacobi, quadrature, quadrature_schemes
 
 
-def index_iterator(shp):
-    """Constructs a generator iterating over all indices in
-    shp in generalized column-major order  So if shp = (2,2), then we
-    construct the sequence (0,0),(0,1),(1,0),(1,1)"""
-    return numpy.ndindex(shp)
-
-
-class Functional(object):
+class Functional:
     r"""Abstract class representing a linear functional.
     All FIAT functionals are discrete in the sense that
     they are written as a weighted sum of (derivatives of components of) their
@@ -61,11 +52,73 @@ class Functional(object):
         self.deriv_dict = deriv_dict
         self.functional_type = functional_type
         if len(deriv_dict) > 0:
-            per_point = list(chain(*deriv_dict.values()))
-            alphas = [tuple(foo[1]) for foo in per_point]
-            self.max_deriv_order = max([sum(foo) for foo in alphas])
+            self.max_deriv_order = max(sum(wac[1]) for wac in chain(*deriv_dict.values()))
         else:
             self.max_deriv_order = 0
+
+    @cached_property
+    def _order_tensors(self):
+        r"""Represent the functional using points and weights for each order.
+
+        For derivative order :math:`k`, the weights :math:`W^k` satisfy
+        :math:`\ell(f) = \sum_k \sum_q W^k_q : D^k f(x_q)`. The axes of
+        :math:`W^k` are the value axes of ``target_shape``, then :math:`k`
+        symmetric derivative axes, then the point axis.
+        """
+        sd = self.ref_el.get_spatial_dimension()
+        order_dict = defaultdict(lambda: defaultdict(list))
+        for pt, wc_list in self.pt_dict.items():
+            order_dict[0][pt].extend((w, (0,) * sd, c) for w, c in wc_list)
+        for pt, wac_list in self.deriv_dict.items():
+            for w, alpha, c in wac_list:
+                order_dict[sum(alpha)][pt].append((w, alpha, c))
+
+        order_tensors = {}
+        for order, pt_dict in sorted(order_dict.items()):
+            W = numpy.zeros((*self.target_shape, *(sd,) * order, len(pt_dict)))
+            for q, wac_list in enumerate(pt_dict.values()):
+                for w, alpha, c in wac_list:
+                    c = c if isinstance(c, tuple) else (c,)
+                    indices = set(permutations(sum(([k] * a for k, a in enumerate(alpha)), [])))
+                    for index in indices:
+                        W[(*c, *index, q)] += w / len(indices)
+            pts = tuple(pt_dict)
+            order_tensors[order] = (pts, W)
+        return order_tensors
+
+    @cached_property
+    def orders(self):
+        """Derivative orders encoded by this functional.
+
+        Returns
+        -------
+        tuple of int
+            Orders present in the functional's point and derivative data.
+        """
+        return tuple(sorted(self._order_tensors))
+
+    def get_order_tensors(self, order):
+        """Return the points and weights for one derivative order.
+
+        Parameters
+        ----------
+        order : int
+            Derivative order of the requested tensors.
+
+        Returns
+        -------
+        points : tuple of tuple of float
+            Points at which the functional samples derivatives of ``order``.
+        weights : numpy.ndarray
+            Weights are indexed first by component, then by spatial
+            direction for each derivative, and finally by sampling point.
+
+        Raises
+        ------
+        KeyError
+            If this functional has no terms of the requested order.
+        """
+        return self._order_tensors[order]
 
     def evaluate(self, f):
         """Obsolete and broken functional evaluation.
@@ -139,7 +192,8 @@ class Functional(object):
             # loop over expansion functions
             for i in range(nexp):
                 for (w, c) in wc_list:
-                    result[c][i] += w * bfs[i, j]
+                    c = c if isinstance(c, tuple) else (c,)
+                    result[(*c, i)] += w * bfs[i, j]
 
         if self.deriv_dict:
             dpt_dict = self.deriv_dict
@@ -170,8 +224,8 @@ class PointEvaluation(Functional):
     particular point x."""
 
     def __init__(self, ref_el, x):
-        pt_dict = {x: [(1.0, tuple())]}
-        Functional.__init__(self, ref_el, tuple(), pt_dict, {}, "PointEval")
+        pt_dict = {tuple(x): [(1.0, tuple())]}
+        super().__init__(ref_el, tuple(), pt_dict, {}, "PointEval")
 
     def __call__(self, fn):
         """Evaluate the functional on the function fn."""
@@ -184,17 +238,18 @@ class PointEvaluation(Functional):
 
 class ComponentPointEvaluation(Functional):
     """Class representing point evaluation of a particular component
-    of a vector function at a particular point x."""
+    of a vector/tensor function at a particular point x."""
 
     def __init__(self, ref_el, comp, shp, x):
-        if len(shp) != 1:
-            raise Exception("Illegal shape")
-        if comp < 0 or comp >= shp[0]:
-            raise Exception("Illegal component")
+        if not isinstance(comp, tuple):
+            comp = (comp,)
+        if len(shp) != len(comp):
+            raise ValueError("Component and shape are incompatible")
+        if any(i < 0 or i >= n for i, n in zip(comp, shp)):
+            raise ValueError("Illegal component")
         self.comp = comp
-        pt_dict = {x: [(1.0, (comp,))]}
-        Functional.__init__(self, ref_el, shp, pt_dict, {},
-                            "ComponentPointEval")
+        pt_dict = {tuple(x): [(1.0, comp)]}
+        super().__init__(ref_el, shp, pt_dict, {}, "ComponentPointEval")
 
     def tostr(self):
         x = list(map(str, list(self.pt_dict.keys())[0]))
@@ -210,63 +265,88 @@ class PointDerivative(Functional):
         self.alpha = tuple(alpha)
         self.order = sum(self.alpha)
 
-        Functional.__init__(self, ref_el, tuple(), {}, dpt_dict, "PointDeriv")
+        super().__init__(ref_el, tuple(), {}, dpt_dict, "PointDeriv")
 
     def __call__(self, fn):
         """Evaluate the functional on the function fn. Note that this depends
         on sympy being able to differentiate fn."""
-        x = list(self.deriv_dict.keys())[0]
+        import sympy
+        x, = self.deriv_dict
 
-        X = sympy.DeferredVector('x')
-        dX = numpy.asarray([X[i] for i in range(len(x))])
+        X = tuple(sympy.Symbol(f"X[{i}]") for i in range(len(x)))
 
-        dvars = tuple(d for d, a in zip(dX, self.alpha)
+        dvars = tuple(d for d, a in zip(X, self.alpha)
                       for count in range(a))
 
-        return sympy.diff(fn(X), *dvars).evalf(subs=dict(zip(dX, x)))
+        df = sympy.lambdify(X, sympy.diff(fn(X), *dvars))
+        return df(*x)
 
 
-class PointNormalDerivative(Functional):
+class PointDirectionalDerivative(Functional):
+    """Represents d/ds at a point."""
+    def __init__(self, ref_el, s, pt, comp=(), shp=(), nm=None):
+        sd = ref_el.get_spatial_dimension()
+        alphas = tuple(map(tuple, numpy.eye(sd, dtype=int)))
+        dpt_dict = {pt: [(s[i], tuple(alphas[i]), comp) for i in range(sd)]}
+
+        super().__init__(ref_el, shp, {}, dpt_dict, nm or "PointDirectionalDeriv")
+
+
+class PointNormalDerivative(PointDirectionalDerivative):
     """Represents d/dn at a point on a facet."""
-    def __init__(self, ref_el, facet_no, pt):
+    def __init__(self, ref_el, facet_no, pt, comp=(), shp=()):
         n = ref_el.compute_normal(facet_no)
-        self.n = n
-        sd = ref_el.get_spatial_dimension()
+        super().__init__(ref_el, n, pt, comp=comp, shp=shp, nm="PointNormalDeriv")
 
-        alphas = []
-        for i in range(sd):
+
+class PointTangentialDerivative(PointDirectionalDerivative):
+    """Represents d/dt at a point on an edge."""
+    def __init__(self, ref_el, edge_no, pt, comp=(), shp=()):
+        t = ref_el.compute_edge_tangent(edge_no)
+        super().__init__(ref_el, t, pt, comp=comp, shp=shp, nm="PointTangentialDeriv")
+
+
+class PointSecondDerivative(Functional):
+    """Represents d/ds1 d/ds2 at a point."""
+    def __init__(self, ref_el, s1, s2, pt, comp=(), shp=(), nm=None):
+        S = numpy.outer(s1, s2)
+        sd = ref_el.get_spatial_dimension()
+        tau = defaultdict(float)
+        for index in numpy.ndindex(S.shape):
             alpha = [0] * sd
-            alpha[i] = 1
-            alphas.append(alpha)
-        dpt_dict = {pt: [(n[i], tuple(alphas[i]), tuple()) for i in range(sd)]}
-
-        Functional.__init__(self, ref_el, tuple(), {}, dpt_dict, "PointNormalDeriv")
-
-
-class PointNormalSecondDerivative(Functional):
-    """Represents d^/dn^2 at a point on a facet."""
-    def __init__(self, ref_el, facet_no, pt):
-        n = ref_el.compute_normal(facet_no)
-        self.n = n
-        sd = ref_el.get_spatial_dimension()
-        tau = numpy.zeros((sd*(sd+1)//2,))
-
-        alphas = []
-        cur = 0
-        for i in range(sd):
-            for j in range(i, sd):
-                alpha = [0] * sd
+            for i in index:
                 alpha[i] += 1
-                alpha[j] += 1
-                alphas.append(tuple(alpha))
-                tau[cur] = n[i]*n[j]
-                cur += 1
+            tau[tuple(alpha)] += S[index]
 
-        self.tau = tau
-        self.alphas = alphas
-        dpt_dict = {pt: [(n[i], alphas[i], tuple()) for i in range(sd)]}
+        dpt_dict = {tuple(pt): [(tau[alpha], alpha, comp) for alpha in tau]}
 
-        Functional.__init__(self, ref_el, tuple(), {}, dpt_dict, "PointNormalDeriv")
+        super().__init__(ref_el, shp, {}, dpt_dict, nm or "PointSecondDeriv")
+
+
+class PointNormalSecondDerivative(PointSecondDerivative):
+    """Represents d^/dn^2 at a point on a facet."""
+    def __init__(self, ref_el, facet_no, pt, comp=(), shp=()):
+        n = ref_el.compute_normal(facet_no)
+        super().__init__(ref_el, n, n, pt, comp=comp, shp=shp, nm="PointNormalSecondDeriv")
+
+
+class PointTangentialSecondDerivative(PointSecondDerivative):
+    """Represents d^/dt^2 at a point on an edge."""
+    def __init__(self, ref_el, edge_no, pt, comp=(), shp=()):
+        t = ref_el.compute_edge_tangent(edge_no)
+        super().__init__(ref_el, t, t, pt, comp=comp, shp=shp, nm="PointTangentialSecondDeriv")
+
+
+class PointDivergence(Functional):
+    """Class representing point divergence of vector
+    functions at a particular point x."""
+
+    def __init__(self, ref_el, x):
+        sd = ref_el.get_spatial_dimension()
+        alphas = tuple(map(tuple, numpy.eye(sd, dtype=int)))
+        dpt_dict = {x: [(1.0, alpha, (alpha.index(1),)) for alpha in alphas]}
+
+        super().__init__(ref_el, (len(x),), {}, dpt_dict, "PointDiv")
 
 
 class IntegralMoment(Functional):
@@ -281,78 +361,143 @@ class IntegralMoment(Functional):
     :arg shp: Optional argument giving the value shape of input functions.
     """
 
-    def __init__(self, ref_el, Q, f_at_qpts, comp=tuple(), shp=tuple()):
-        self.Q = Q
+    def __init__(self, ref_el, Q, f_at_qpts, comp=(), shp=(), nm=""):
+        f_at_qpts = numpy.asarray(f_at_qpts)
+        points = Q.get_points()
+        if f_at_qpts.ndim == 0 or f_at_qpts.shape[-1] != len(points):
+            raise ValueError("Mismatch in number of quadrature points and values")
+
+        target_shape = tuple(shp) or f_at_qpts.shape[:-1]
+        if comp == ():
+            comp = (slice(None),) * len(target_shape)
+        elif not isinstance(comp, tuple):
+            comp = (comp,)
+        # f is integrated against the components of the input selected by comp
+        if f_at_qpts.shape[:-1] != numpy.zeros(target_shape)[comp].shape:
+            raise ValueError("Coefficient shape does not match the selected components")
+        weights = numpy.moveaxis(numpy.multiply(f_at_qpts, Q.get_weights()), -1, 0)
+        pt_dict = {tuple(pt): [(wt, comp)] for pt, wt in zip(points, weights)}
+
         self.f_at_qpts = f_at_qpts
-        qpts, qwts = Q.get_points(), Q.get_weights()
         self.comp = comp
-        weights = numpy.multiply(f_at_qpts, qwts)
-        pt_dict = {tuple(pt): [(wt, comp)] for pt, wt in zip(qpts, weights)}
-        Functional.__init__(self, ref_el, shp, pt_dict, {}, "IntegralMoment")
+        self.Q = Q
+        super().__init__(ref_el, target_shape, pt_dict, {}, nm or "IntegralMoment")
+
+    @cached_property
+    def _order_tensors(self):
+        """Represent this moment using points and weights for each order."""
+        sd = self.ref_el.get_spatial_dimension()
+        order = self.max_deriv_order
+        W = numpy.zeros((*self.target_shape, *(sd,) * order, len(self.Q.pts)))
+        W[self.comp] = numpy.multiply(self.f_at_qpts, self.Q.get_weights())
+        if order > 1:
+            # Only the symmetric part pairs with D^k f.
+            rank = len(self.target_shape)
+            W = numpy.mean([W.transpose((*range(rank), *axes, W.ndim - 1))
+                            for axes in permutations(range(rank, rank + order))], axis=0)
+        pts = tuple(self.deriv_dict or self.pt_dict)
+        return {order: (pts, W)}
 
     def __call__(self, fn):
         """Evaluate the functional on the function fn."""
-        pts = list(self.pt_dict.keys())
-        wts = numpy.array([foo[0][0] for foo in list(self.pt_dict.values())])
-        result = numpy.dot([fn(p) for p in pts], wts)
-
-        if self.comp:
-            result = result[self.comp]
-        return result
+        if self.deriv_dict:
+            raise NotImplementedError("Evaluation is not yet implemented for %s" % type(self))
+        pts, W = self.get_order_tensors(0)
+        values = numpy.asarray([fn(pt) for pt in pts])
+        return numpy.tensordot(W, values, axes=(range(W.ndim), (*range(1, W.ndim), 0)))
 
 
-class IntegralMomentOfNormalDerivative(Functional):
+class IntegralMomentOfDerivative(IntegralMoment):
+    """Functional integrating derivatives against component-shaped coefficients.
+
+    :arg ref_el: a :class:`Cell`.
+    :arg Q: a :class:`QuadratureRule`.
+    :arg f_at_qpts: an array tabulating the function f at the quadrature
+         points.
+    :arg *directions: Optional directions of differentiation. The last axis
+         of each direction is a derivative axis, and any leading axes index
+         components of the input.
+    :arg comp: Optional argument indicating that only a particular
+         component of the input function should be integrated against f.
+         Without it, the leading axes of f index all components of the input.
+    :arg shp: Optional argument giving the value shape of input functions.
+    """
+
+    def __init__(self, ref_el, Q, f_at_qpts, *directions, comp=(), shp=(), nm=""):
+        sd = ref_el.get_spatial_dimension()
+        f_at_qpts = numpy.asarray(f_at_qpts)
+        S = numpy.ones(())
+        for direction in directions:
+            S = numpy.multiply.outer(S, direction)
+        # Components of f, then the directions, then the points
+        shape = (*f_at_qpts.shape[:-1], *(1,) * S.ndim, f_at_qpts.shape[-1])
+        f_at_qpts = f_at_qpts.reshape(shape) * S[..., None]
+
+        if comp == ():
+            comp = (slice(None),) * len(shp)
+        elif not isinstance(comp, tuple):
+            comp = (comp,)
+        # f is integrated against the components of the input selected by comp
+        comp_shape = numpy.zeros(shp)[comp].shape
+        order = f_at_qpts.ndim - len(comp_shape) - 1
+        expected_shape = comp_shape + (sd,) * order + (len(Q.pts),)
+        if order < 1 or f_at_qpts.shape != expected_shape:
+            raise ValueError("Expected component axes, derivative axes, and quadrature points")
+
+        alphas = polynomial_set.mis(sd, order)
+        alpha_rows = {alpha: row for row, alpha in enumerate(alphas)}
+        sym_tensor = numpy.zeros((len(alphas), sd**order))
+        for column, index in enumerate(numpy.ndindex((sd,) * order)):
+            alpha = tuple(map(index.count, range(sd)))
+            sym_tensor[alpha_rows[alpha], column] = 1
+
+        weights = numpy.multiply(f_at_qpts, Q.get_weights())
+        weights = weights.reshape((*comp_shape, -1, len(Q.pts)))
+        weights = numpy.tensordot(sym_tensor, weights, axes=(1, len(comp_shape)))
+        dpt_dict = {
+            tuple(pt): list(zip(wt, alphas, repeat(comp)))
+            for pt, wt in zip(Q.get_points(), numpy.moveaxis(weights, -1, 0))
+        }
+
+        self.Q = Q
+        self.f_at_qpts = f_at_qpts
+        self.comp = comp
+        Functional.__init__(self, ref_el, shp, {}, dpt_dict, nm or "IntegralMomentOfDerivative")
+
+
+class IntegralMomentOfNormalDerivative(IntegralMomentOfDerivative):
     """Functional giving normal derivative integrated against some function on a facet."""
 
-    def __init__(self, ref_el, facet_no, Q, f_at_qpts):
+    def __init__(self, ref_el, facet_no, Q_face, f_at_qpts):
         n = ref_el.compute_normal(facet_no)
-        self.n = n
-        self.f_at_qpts = f_at_qpts
-        self.Q = Q
-
-        sd = ref_el.get_spatial_dimension()
-
         # map points onto facet
-
-        fmap = ref_el.get_entity_transform(sd-1, facet_no)
-        qpts, qwts = Q.get_points(), Q.get_weights()
-        dpts = [fmap(pt) for pt in qpts]
-        self.dpts = dpts
-
-        dpt_dict = OrderedDict()
-
-        alphas = [tuple(1 if j == i else 0 for j in range(sd)) for i in range(sd)]
-        for j, pt in enumerate(dpts):
-            dpt_dict[tuple(pt)] = [(qwts[j]*n[i]*f_at_qpts[j], alphas[i], tuple()) for i in range(sd)]
-
-        Functional.__init__(self, ref_el, tuple(),
-                            {}, dpt_dict, "IntegralMomentOfNormalDerivative")
+        sd = ref_el.get_spatial_dimension()
+        Q = quadrature.FacetQuadratureRule(ref_el, sd-1, facet_no, Q_face, avg=True)
+        super().__init__(ref_el, Q, f_at_qpts, n, nm="IntegralMomentOfNormalDerivative")
 
 
-class IntegralLegendreDirectionalMoment(Functional):
+class FrobeniusIntegralMoment(IntegralMoment):
+
+    def __init__(self, ref_el, Q, f_at_qpts, nm=None):
+        super().__init__(ref_el, Q, f_at_qpts, nm=nm or "FrobeniusIntegralMoment")
+
+
+class IntegralLegendreDirectionalMoment(FrobeniusIntegralMoment):
     """Moment of v.s against a Legendre polynomial over an edge"""
-    def __init__(self, cell, s, entity, mom_deg, comp_deg, nm=""):
-        sd = cell.get_spatial_dimension()
-        assert sd == 2
-        shp = (sd,)
-        quadpoints = comp_deg + 1
-        Q = GaussLegendreQuadratureLineRule(interval(), quadpoints)
-        legendre = numpy.polynomial.legendre.legval(2*Q.get_points()-1, [0]*mom_deg + [1])
-        f_at_qpts = numpy.array([s*legendre[i] for i in range(quadpoints)])
-        fmap = cell.get_entity_transform(sd-1, entity)
-        mappedqpts = [fmap(pt) for pt in Q.get_points()]
-        mappedQ = QuadratureRule(cell, mappedqpts, Q.get_weights())
-        qwts = mappedQ.wts
-        qpts = mappedQ.pts
+    def __init__(self, cell, s, entity, mom_deg, quad_deg, nm=""):
+        # mom_deg is degree of moment, quad_deg is the total degree of
+        # polynomial you might need to integrate (or something like that)
+        assert cell.get_spatial_dimension() == 2
+        entity = (1, entity)
 
-        pt_dict = OrderedDict()
+        Q = quadrature_schemes.create_quadrature(cell, quad_deg, entity=entity)
+        x = cell.compute_barycentric_coordinates(Q.get_points(), entity=entity)
 
-        for k in range(len(qpts)):
-            pt_cur = tuple(qpts[k])
-            pt_dict[pt_cur] = [(qwts[k] * f_at_qpts[k, i], (i,))
-                               for i in range(2)]
+        f_at_qpts = jacobi.eval_jacobi(0, 0, mom_deg, x[:, 1] - x[:, 0])
+        f_at_qpts /= Q.jacobian_determinant()
 
-        super().__init__(cell, shp, pt_dict, {}, nm)
+        f_at_qpts = numpy.multiply(s[..., None], f_at_qpts)
+        super().__init__(cell, Q, f_at_qpts, nm=nm)
 
 
 class IntegralLegendreNormalMoment(IntegralLegendreDirectionalMoment):
@@ -371,46 +516,17 @@ class IntegralLegendreTangentialMoment(IntegralLegendreDirectionalMoment):
                          "IntegralLegendreTangentialMoment")
 
 
-class IntegralLegendreBidirectionalMoment(Functional):
+class IntegralLegendreBidirectionalMoment(IntegralLegendreDirectionalMoment):
     """Moment of dot(s1, dot(tau, s2)) against Legendre on entity, multiplied by the size of the reference facet"""
     def __init__(self, cell, s1, s2, entity, mom_deg, comp_deg, nm=""):
-        # mom_deg is degree of moment, comp_deg is the total degree of
-        # polynomial you might need to integrate (or something like that)
-        sd = cell.get_spatial_dimension()
-        shp = (sd, sd)
-
         s1s2T = numpy.outer(s1, s2)
-        quadpoints = comp_deg + 1
-        Q = GaussLegendreQuadratureLineRule(interval(), quadpoints)
-
-        # The volume squared gets the Jacobian mapping from line interval
-        # and the edge length into the functional.
-        legendre = numpy.polynomial.legendre.legval(2*Q.get_points()-1, [0]*mom_deg + [1]) * numpy.abs(cell.volume_of_subcomplex(1, entity))**2
-
-        f_at_qpts = numpy.array([s1s2T*legendre[i] for i in range(quadpoints)])
-
-        # Map the quadrature points
-        fmap = cell.get_entity_transform(sd-1, entity)
-        mappedqpts = [fmap(pt) for pt in Q.get_points()]
-        mappedQ = QuadratureRule(cell, mappedqpts, Q.get_weights())
-
-        pt_dict = OrderedDict()
-
-        qpts = mappedQ.pts
-        qwts = mappedQ.wts
-
-        for k in range(len(qpts)):
-            pt_cur = tuple(qpts[k])
-            pt_dict[pt_cur] = [(qwts[k] * f_at_qpts[k, i, j], (i, j))
-                               for (i, j) in index_iterator(shp)]
-
-        super().__init__(cell, shp, pt_dict, {}, nm)
+        super().__init__(cell, s1s2T, entity, mom_deg, comp_deg, nm=nm)
 
 
 class IntegralLegendreNormalNormalMoment(IntegralLegendreBidirectionalMoment):
     """Moment of dot(n, dot(tau, n)) against Legendre on entity."""
     def __init__(self, cell, entity, mom_deg, comp_deg):
-        n = cell.compute_normal(entity)
+        n = cell.compute_scaled_normal(entity)
         super().__init__(cell, n, n, entity, mom_deg, comp_deg,
                          "IntegralNormalNormalLegendreMoment")
 
@@ -418,79 +534,34 @@ class IntegralLegendreNormalNormalMoment(IntegralLegendreBidirectionalMoment):
 class IntegralLegendreNormalTangentialMoment(IntegralLegendreBidirectionalMoment):
     """Moment of dot(n, dot(tau, t)) against Legendre on entity."""
     def __init__(self, cell, entity, mom_deg, comp_deg):
-        n = cell.compute_normal(entity)
-        t = cell.compute_normalized_edge_tangent(entity)
+        n = cell.compute_scaled_normal(entity)
+        t = cell.compute_edge_tangent(entity)
         super().__init__(cell, n, t, entity, mom_deg, comp_deg,
                          "IntegralNormalTangentialLegendreMoment")
 
 
-class IntegralMomentOfDivergence(Functional):
+class IntegralLegendreTangentialTangentialMoment(IntegralLegendreBidirectionalMoment):
+    """Moment of dot(t, dot(tau, t)) against Legendre on entity."""
+    def __init__(self, cell, entity, mom_deg, comp_deg):
+        t = cell.compute_edge_tangent(entity)
+        super().__init__(cell, t, t, entity, mom_deg, comp_deg,
+                         "IntegralTangentialTangentialLegendreMoment")
+
+
+class IntegralMomentOfDivergence(IntegralMomentOfDerivative):
     """Functional representing integral of the divergence of the input
     against some tabulated function f."""
     def __init__(self, ref_el, Q, f_at_qpts):
-        self.f_at_qpts = f_at_qpts
-        self.Q = Q
-
         sd = ref_el.get_spatial_dimension()
-
-        qpts, qwts = Q.get_points(), Q.get_weights()
-        dpts = qpts
-        self.dpts = dpts
-
-        dpt_dict = OrderedDict()
-
-        alphas = [tuple([1 if j == i else 0 for j in range(sd)]) for i in range(sd)]
-        for j, pt in enumerate(dpts):
-            dpt_dict[tuple(pt)] = [(qwts[j]*f_at_qpts[j], alphas[i], (i,)) for i in range(sd)]
-
-        super().__init__(ref_el, tuple(), {}, dpt_dict,
-                         "IntegralMomentOfDivergence")
+        super().__init__(ref_el, Q, f_at_qpts, numpy.eye(sd), shp=(sd,), nm="IntegralMomentOfDivergence")
 
 
-class IntegralMomentOfTensorDivergence(Functional):
+class IntegralMomentOfTensorDivergence(IntegralMomentOfDerivative):
     """Like IntegralMomentOfDivergence, but on symmetric tensors."""
 
     def __init__(self, ref_el, Q, f_at_qpts):
-        self.f_at_qpts = f_at_qpts
-        self.Q = Q
-        qpts, qwts = Q.get_points(), Q.get_weights()
-        nqp = len(qpts)
-        dpts = qpts
-        self.dpts = dpts
-
-        assert len(f_at_qpts.shape) == 2
-        assert f_at_qpts.shape[0] == 2
-        assert f_at_qpts.shape[1] == nqp
-
         sd = ref_el.get_spatial_dimension()
-
-        dpt_dict = OrderedDict()
-
-        alphas = [tuple([1 if j == i else 0 for j in range(sd)]) for i in range(sd)]
-        for q, pt in enumerate(dpts):
-            dpt_dict[tuple(pt)] = [(qwts[q]*f_at_qpts[i, q], alphas[j], (i, j)) for i in range(2) for j in range(2)]
-
-        super().__init__(ref_el, tuple(), {}, dpt_dict,
-                         "IntegralMomentOfDivergence")
-
-
-class FrobeniusIntegralMoment(IntegralMoment):
-
-    def __init__(self, ref_el, Q, f_at_qpts):
-        # f_at_qpts is (some shape) x num_qpts
-        shp = tuple(f_at_qpts.shape[:-1])
-        if len(Q.pts) != f_at_qpts.shape[-1]:
-            raise Exception("Mismatch in number of quadrature points and values")
-
-        self.Q = Q
-        self.comp = slice(None, None)
-        self.f_at_qpts = f_at_qpts
-        qpts, qwts = Q.get_points(), Q.get_weights()
-        weights = numpy.transpose(numpy.multiply(f_at_qpts, qwts), (-1,) + tuple(range(len(shp))))
-        alphas = list(index_iterator(shp))
-
-        pt_dict = {tuple(pt): [(wt[alpha], alpha) for alpha in alphas] for pt, wt in zip(qpts, weights)}
-        Functional.__init__(self, ref_el, shp, pt_dict, {}, "FrobeniusIntegralMoment")
+        super().__init__(ref_el, Q, f_at_qpts, numpy.eye(sd), shp=(sd, sd), nm="IntegralMomentOfTensorDivergence")
 
 
 class PointNormalEvaluation(Functional):
@@ -500,11 +571,8 @@ class PointNormalEvaluation(Functional):
     def __init__(self, ref_el, facet_no, pt):
         n = ref_el.compute_normal(facet_no)
         self.n = n
-        sd = ref_el.get_spatial_dimension()
-
-        pt_dict = {pt: [(n[i], (i,)) for i in range(sd)]}
-
-        shp = (sd,)
+        shp = n.shape
+        pt_dict = {pt: [(n[i], (i,)) for i in range(shp[0])]}
         super().__init__(ref_el, shp, pt_dict, {}, "PointNormalEval")
 
 
@@ -515,9 +583,8 @@ class PointEdgeTangentEvaluation(Functional):
     def __init__(self, ref_el, edge_no, pt):
         t = ref_el.compute_edge_tangent(edge_no)
         self.t = t
-        sd = ref_el.get_spatial_dimension()
-        pt_dict = {pt: [(t[i], (i,)) for i in range(sd)]}
-        shp = (sd,)
+        shp = t.shape
+        pt_dict = {pt: [(t[i], (i,)) for i in range(shp[0])]}
         super().__init__(ref_el, shp, pt_dict, {}, "PointEdgeTangent")
 
     def tostr(self):
@@ -525,7 +592,7 @@ class PointEdgeTangentEvaluation(Functional):
         return "(u.t)(%s)" % (','.join(x),)
 
 
-class IntegralMomentOfEdgeTangentEvaluation(Functional):
+class IntegralMomentOfEdgeTangentEvaluation(FrobeniusIntegralMoment):
     r"""
     \int_e v\cdot t p ds
 
@@ -538,15 +605,9 @@ class IntegralMomentOfEdgeTangentEvaluation(Functional):
     """
     def __init__(self, ref_el, Q, P_at_qpts, edge):
         t = ref_el.compute_edge_tangent(edge)
-        sd = ref_el.get_spatial_dimension()
-        transform = ref_el.get_entity_transform(1, edge)
-        pts = tuple(map(lambda p: tuple(transform(p)), Q.get_points()))
-        weights = Q.get_weights()
-        pt_dict = OrderedDict()
-        for pt, wgt, phi in zip(pts, weights, P_at_qpts):
-            pt_dict[pt] = [(wgt*phi*t[i], (i, )) for i in range(sd)]
-        super().__init__(ref_el, (sd, ), pt_dict, {},
-                         "IntegralMomentOfEdgeTangentEvaluation")
+        Q = quadrature.FacetQuadratureRule(ref_el, 1, edge, Q, avg=True)
+        f_at_qpts = t[:, None] * P_at_qpts
+        super().__init__(ref_el, Q, f_at_qpts, "IntegralMomentOfEdgeTangentEvaluation")
 
 
 class PointFaceTangentEvaluation(Functional):
@@ -567,7 +628,7 @@ class PointFaceTangentEvaluation(Functional):
         return "(u.t%d)(%s)" % (self.tno, ','.join(x),)
 
 
-class IntegralMomentOfFaceTangentEvaluation(Functional):
+class IntegralMomentOfFaceTangentEvaluation(FrobeniusIntegralMoment):
     r"""
     \int_F v \times n \cdot p ds
 
@@ -579,46 +640,11 @@ class IntegralMomentOfFaceTangentEvaluation(Functional):
     :arg facet: which facet.
     """
     def __init__(self, ref_el, Q, P_at_qpts, facet):
-        P_at_qpts = [[P_at_qpts[0][i], P_at_qpts[1][i], P_at_qpts[2][i]]
-                     for i in range(P_at_qpts.shape[1])]
         n = ref_el.compute_scaled_normal(facet)
         sd = ref_el.get_spatial_dimension()
-        transform = ref_el.get_entity_transform(sd-1, facet)
-        pts = tuple(map(lambda p: tuple(transform(p)), Q.get_points()))
-        weights = Q.get_weights()
-        pt_dict = OrderedDict()
-        for pt, wgt, phi in zip(pts, weights, P_at_qpts):
-            phixn = [phi[1]*n[2] - phi[2]*n[1],
-                     phi[2]*n[0] - phi[0]*n[2],
-                     phi[0]*n[1] - phi[1]*n[0]]
-            pt_dict[pt] = [(wgt*(-n[2]*phixn[1]+n[1]*phixn[2]), (0, )),
-                           (wgt*(n[2]*phixn[0]-n[0]*phixn[2]), (1, )),
-                           (wgt*(-n[1]*phixn[0]+n[0]*phixn[1]), (2, ))]
-        super().__init__(ref_el, (sd, ), pt_dict, {},
-                         "IntegralMomentOfFaceTangentEvaluation")
-
-
-class MonkIntegralMoment(Functional):
-    r"""
-    face nodes are \int_F v\cdot p dA where p \in P_{q-2}(f)^3 with p \cdot n = 0
-    (cmp. Peter Monk - Finite Element Methods for Maxwell's equations p. 129)
-    Note that we don't scale by the area of the facet
-
-    :arg ref_el: reference element for which F is a codim-1 entity
-    :arg Q: quadrature rule on the face
-    :arg P_at_qpts: polynomials evaluated at quad points
-    :arg facet: which facet.
-    """
-
-    def __init__(self, ref_el, Q, P_at_qpts, facet):
-        sd = ref_el.get_spatial_dimension()
-        weights = Q.get_weights()
-        pt_dict = OrderedDict()
-        transform = ref_el.get_entity_transform(sd-1, facet)
-        pts = tuple(map(lambda p: tuple(transform(p)), Q.get_points()))
-        for pt, wgt, phi in zip(pts, weights, P_at_qpts):
-            pt_dict[pt] = [(wgt*phi[i], (i, )) for i in range(sd)]
-        super().__init__(ref_el, (sd, ), pt_dict, {}, "MonkIntegralMoment")
+        Q = quadrature.FacetQuadratureRule(ref_el, sd - 1, facet, Q, avg=True)
+        f_at_qpts = numpy.cross(n, numpy.cross(P_at_qpts.T, n)).T
+        super().__init__(ref_el, Q, f_at_qpts, "IntegralMomentOfFaceTangentEvaluation")
 
 
 class PointScaledNormalEvaluation(Functional):
@@ -627,11 +653,11 @@ class PointScaledNormalEvaluation(Functional):
     the volume of that facet."""
 
     def __init__(self, ref_el, facet_no, pt):
-        self.n = ref_el.compute_scaled_normal(facet_no)
+        n = ref_el.compute_scaled_normal(facet_no)
         sd = ref_el.get_spatial_dimension()
         shp = (sd,)
 
-        pt_dict = {pt: [(self.n[i], (i,)) for i in range(sd)]}
+        pt_dict = {pt: [(n[i], (i,)) for i in range(sd)]}
         super().__init__(ref_el, shp, pt_dict, {}, "PointScaledNormalEval")
 
     def tostr(self):
@@ -639,7 +665,7 @@ class PointScaledNormalEvaluation(Functional):
         return "(u.n)(%s)" % (','.join(x),)
 
 
-class IntegralMomentOfScaledNormalEvaluation(Functional):
+class IntegralMomentOfScaledNormalEvaluation(FrobeniusIntegralMoment):
     r"""
     \int_F v\cdot n p ds
 
@@ -653,13 +679,9 @@ class IntegralMomentOfScaledNormalEvaluation(Functional):
     def __init__(self, ref_el, Q, P_at_qpts, facet):
         n = ref_el.compute_scaled_normal(facet)
         sd = ref_el.get_spatial_dimension()
-        transform = ref_el.get_entity_transform(sd - 1, facet)
-        pts = tuple(map(lambda p: tuple(transform(p)), Q.get_points()))
-        weights = Q.get_weights()
-        pt_dict = OrderedDict()
-        for pt, wgt, phi in zip(pts, weights, P_at_qpts):
-            pt_dict[pt] = [(wgt*phi*n[i], (i, )) for i in range(sd)]
-        super().__init__(ref_el, (sd, ), pt_dict, {}, "IntegralMomentOfScaledNormalEvaluation")
+        Q = quadrature.FacetQuadratureRule(ref_el, sd - 1, facet, Q, avg=True)
+        f_at_qpts = n[:, None] * P_at_qpts
+        super().__init__(ref_el, Q, f_at_qpts, "IntegralMomentOfScaledNormalEvaluation")
 
 
 class PointwiseInnerProductEvaluation(Functional):
@@ -673,48 +695,32 @@ class PointwiseInnerProductEvaluation(Functional):
     correct weights.
     """
 
-    def __init__(self, ref_el, v, w, p):
-        sd = ref_el.get_spatial_dimension()
-
+    def __init__(self, ref_el, v, w, pt):
         wvT = numpy.outer(w, v)
+        shp = wvT.shape
 
-        pt_dict = {p: [(wvT[i][j], (i, j))
-                       for i, j in index_iterator((sd, sd))]}
+        pt_dict = {tuple(pt): [(wvT[idx], idx) for idx in numpy.ndindex(shp)]}
 
-        shp = (sd, sd)
         super().__init__(ref_el, shp, pt_dict, {}, "PointwiseInnerProductEval")
 
 
-class TensorBidirectionalMomentInnerProductEvaluation(Functional):
+class TensorBidirectionalIntegralMoment(FrobeniusIntegralMoment):
     r"""
     This is a functional on symmetric 2-tensor fields. Let u be such a
     field, f a function tabulated at points, and v,w be vectors. This implements the evaluation
     \int v^T u(x) w f(x).
-
     Clearly v^iu_{ij}w^j = u_{ij}v^iw^j. Thus the value can be computed
-    from the Frobenius inner product of u with wv^T. This gives the
+    from the Frobenius inner product of u with vw^T. This gives the
     correct weights.
     """
 
-    def __init__(self, ref_el, v, w, Q, f_at_qpts, comp_deg):
-        sd = ref_el.get_spatial_dimension()
-
-        wvT = numpy.outer(w, v)
-
-        qpts, qwts = Q.get_points(), Q.get_weights()
-
-        pt_dict = {}
-        for k, pt in enumerate(map(tuple(qpts))):
-            pt_dict[pt] = []
-            for i, j in index_iterator((sd, sd)):
-                pt_dict[pt].append((qwts[k] * wvT[i][j] * f_at_qpts[i, j, k]),
-                                   (i, j))
-
-        shp = (sd, sd)
-        super().__init__(ref_el, shp, pt_dict, {}, "TensorBidirectionalMomentInnerProductEvaluation")
+    def __init__(self, ref_el, v, w, Q, f_at_qpts):
+        vwT = numpy.outer(v, w)
+        F_at_qpts = numpy.multiply(vwT[..., None], f_at_qpts)
+        super().__init__(ref_el, Q, F_at_qpts, "TensorBidirectionalMomentInnerProductEvaluation")
 
 
-class IntegralMomentOfNormalEvaluation(Functional):
+class IntegralMomentOfNormalEvaluation(FrobeniusIntegralMoment):
     r"""
     \int_F v\cdot n p ds
     p \in Polynomials
@@ -724,20 +730,14 @@ class IntegralMomentOfNormalEvaluation(Functional):
     :arg facet: which facet.
     """
     def __init__(self, ref_el, Q, P_at_qpts, facet):
-        # scaling on the normal is ok because edge length then weights
-        # the reference element quadrature appropriately
         n = ref_el.compute_scaled_normal(facet)
         sd = ref_el.get_spatial_dimension()
-        transform = ref_el.get_entity_transform(sd - 1, facet)
-        pts = tuple(map(lambda p: tuple(transform(p)), Q.get_points()))
-        weights = Q.get_weights()
-        pt_dict = OrderedDict()
-        for pt, wgt, phi in zip(pts, weights, P_at_qpts):
-            pt_dict[pt] = [(wgt*phi*n[i], (i, )) for i in range(sd)]
-        super().__init__(ref_el, (sd, ), pt_dict, {}, "IntegralMomentOfScaledNormalEvaluation")
+        Q = quadrature.FacetQuadratureRule(ref_el, sd - 1, facet, Q, avg=True)
+        f_at_qpts = n[:, None] * P_at_qpts
+        super().__init__(ref_el, Q, f_at_qpts, "IntegralMomentOfNormalEvaluation")
 
 
-class IntegralMomentOfTangentialEvaluation(Functional):
+class IntegralMomentOfTangentialEvaluation(FrobeniusIntegralMoment):
     r"""
     \int_F v\cdot n p ds
     p \in Polynomials
@@ -747,38 +747,9 @@ class IntegralMomentOfTangentialEvaluation(Functional):
     :arg facet: which facet.
     """
     def __init__(self, ref_el, Q, P_at_qpts, facet):
-        # scaling on the tangent is ok because edge length then weights
-        # the reference element quadrature appropriately
         sd = ref_el.get_spatial_dimension()
         assert sd == 2
         t = ref_el.compute_edge_tangent(facet)
-        transform = ref_el.get_entity_transform(sd - 1, facet)
-        pts = tuple(map(lambda p: tuple(transform(p)), Q.get_points()))
-        weights = Q.get_weights()
-        pt_dict = OrderedDict()
-        for pt, wgt, phi in zip(pts, weights, P_at_qpts):
-            pt_dict[pt] = [(wgt*phi*t[i], (i, )) for i in range(sd)]
-        super().__init__(ref_el, (sd, ), pt_dict, {}, "IntegralMomentOfScaledTangentialEvaluation")
-
-
-class IntegralMomentOfNormalNormalEvaluation(Functional):
-    r"""
-    \int_F (n^T tau n) p ds
-    p \in Polynomials
-    :arg ref_el: reference element for which F is a codim-1 entity
-    :arg Q: quadrature rule on the face
-    :arg P_at_qpts: polynomials evaluated at quad points
-    :arg facet: which facet.
-    """
-    def __init__(self, ref_el, Q, P_at_qpts, facet):
-        # scaling on the normal is ok because edge length then weights
-        # the reference element quadrature appropriately
-        n = ref_el.compute_scaled_normal(facet)
-        sd = ref_el.get_spatial_dimension()
-        transform = ref_el.get_entity_transform(sd - 1, facet)
-        pts = tuple(map(lambda p: tuple(transform(p)), Q.get_points()))
-        weights = Q.get_weights()
-        pt_dict = OrderedDict()
-        for pt, wgt, phi in zip(pts, weights, P_at_qpts):
-            pt_dict[pt] = [(wgt*phi*n[i], (i, )) for i in range(sd)]
-        super().__init__(ref_el, (sd, ), pt_dict, {}, "IntegralMomentOfScaledNormalEvaluation")
+        Q = quadrature.FacetQuadratureRule(ref_el, sd - 1, facet, Q, avg=True)
+        f_at_qpts = t[:, None] * P_at_qpts
+        super().__init__(ref_el, Q, f_at_qpts, "IntegralMomentOfScaledTangentialEvaluation")

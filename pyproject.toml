@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "firedrake-fiat"
+# TODO RELEASE
+version = "2026.11.0.dev0"
+dependencies = [
+  # TODO RELEASE
+  "fenics-ufl @ git+https://github.com/FEniCS/ufl.git@main",
+  "numpy>=1.16",
+  "recursivenodes",
+  "scipy",
+  "symengine",
+  "sympy",
+]
+requires-python = ">=3.11"
+authors = [
+  {name = "Robert C. Kirby et al.", email = "fenics-dev@googlegroups.com"},
+  {name = "Imperial College London and others", email = "david.ham@imperial.ac.uk"},
+]
+description = "FInite element Automatic Tabulator"
+readme = "README.rst"
+classifiers = [
+  "Programming Language :: Python",
+]
+
+[project.urls]
+Repository = "https://github.com/firedrakeproject/fiat.git"
+
+[project.optional-dependencies]
+doc = [
+  "sphinx",
+]
+test = ["pytest"]
+
+[tool.setuptools]
+packages = ["FIAT", "finat", "finat.ufl", "gem"]
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib"

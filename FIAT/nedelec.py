@@ -5,101 +5,41 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
-from FIAT import (polynomial_set, expansions, dual_set,
-                  finite_element, functional)
-from itertools import chain
+from FIAT import (polynomial_set, dual_set,
+                  finite_element, functional, macro)
+from FIAT.reference_element import Simplex
 import numpy
-from FIAT.check_format_variant import check_format_variant
-from FIAT.quadrature_schemes import create_quadrature
+from FIAT.check_format_variant import check_format_variant, parse_quadrature_scheme
 from FIAT.quadrature import FacetQuadratureRule
 
 
-def NedelecSpace2D(ref_el, degree):
-    """Constructs a basis for the 2d H(curl) space of the first kind
-    which is (P_{degree-1})^2 + P_{degree-1} rot( x )"""
+def NedelecSpace(ref_el: Simplex, degree: int) -> polynomial_set.PolynomialSet:
+    """Construct the first-kind Nédélec space on a simplex.
+
+    Parameters
+    ----------
+    ref_el : FIAT.reference_element.Simplex
+        Reference triangle or tetrahedron.
+    degree : int
+        Order of the element.
+
+    Returns
+    -------
+    FIAT.polynomial_set.PolynomialSet
+        Gradients of scalar polynomials plus Koszul images of 2-forms.
+    """
     sd = ref_el.get_spatial_dimension()
-    if sd != 2:
-        raise Exception("NedelecSpace2D requires 2d reference element")
-
-    k = degree - 1
-    vec_Pkp1 = polynomial_set.ONPolynomialSet(ref_el, k + 1, (sd,))
-
-    dimPkp1 = expansions.polynomial_dimension(ref_el, k + 1)
-    dimPk = expansions.polynomial_dimension(ref_el, k)
-    dimPkm1 = expansions.polynomial_dimension(ref_el, k - 1)
-
-    vec_Pk_indices = list(chain(*(range(i * dimPkp1, i * dimPkp1 + dimPk)
-                                  for i in range(sd))))
-    vec_Pk_from_Pkp1 = vec_Pkp1.take(vec_Pk_indices)
-
-    Pkp1 = polynomial_set.ONPolynomialSet(ref_el, k + 1)
-    PkH = Pkp1.take(list(range(dimPkm1, dimPk)))
-
-    Q = create_quadrature(ref_el, 2 * (k + 1))
-    Qpts, Qwts = Q.get_points(), Q.get_weights()
-
-    PkH_at_Qpts = PkH.tabulate(Qpts)[(0,) * sd]
-    Pkp1_at_Qpts = Pkp1.tabulate(Qpts)[(0,) * sd]
-
-    CrossX = numpy.dot(numpy.array([[0.0, 1.0], [-1.0, 0.0]]), Qpts.T)
-    PkHCrossX_at_Qpts = PkH_at_Qpts[:, None, :] * CrossX[None, :, :]
-    PkHCrossX_coeffs = numpy.dot(numpy.multiply(PkHCrossX_at_Qpts, Qwts), Pkp1_at_Qpts.T)
-
-    PkHcrossX = polynomial_set.PolynomialSet(ref_el,
-                                             k + 1,
-                                             k + 1,
-                                             vec_Pkp1.get_expansion_set(),
-                                             PkHCrossX_coeffs)
-
-    return polynomial_set.polynomial_set_union_normalized(vec_Pk_from_Pkp1,
-                                                          PkHcrossX)
-
-
-def NedelecSpace3D(ref_el, degree):
-    """Constructs a nodal basis for the 3d first-kind Nedelec space"""
-    sd = ref_el.get_spatial_dimension()
-    if sd != 3:
-        raise Exception("NedelecSpace3D requires 3d reference element")
-
-    k = degree - 1
-    vec_Pkp1 = polynomial_set.ONPolynomialSet(ref_el, k + 1, (sd,))
-
-    dimPkp1 = expansions.polynomial_dimension(ref_el, k + 1)
-    dimPk = expansions.polynomial_dimension(ref_el, k)
-    dimPkm1 = expansions.polynomial_dimension(ref_el, k - 1)
-
-    vec_Pk_indices = list(chain(*(range(i * dimPkp1, i * dimPkp1 + dimPk)
-                                  for i in range(sd))))
-    vec_Pk = vec_Pkp1.take(vec_Pk_indices)
-
-    vec_Pke_indices = list(chain(*(range(i * dimPkp1 + dimPkm1, i * dimPkp1 + dimPk)
-                                   for i in range(sd))))
-    vec_Pke = vec_Pkp1.take(vec_Pke_indices)
-
-    Pkp1 = polynomial_set.ONPolynomialSet(ref_el, k + 1)
-
-    Q = create_quadrature(ref_el, 2 * (k + 1))
-    Qpts, Qwts = Q.get_points(), Q.get_weights()
-
-    Pke_qpts = vec_Pke.tabulate(Qpts)[(0,) * sd]
-    Pkp1_at_Qpts = Pkp1.tabulate(Qpts)[(0,) * sd]
-
-    x = Qpts.T
-    PkCrossX_at_Qpts = numpy.cross(Pke_qpts, x[None, :, :], axis=1)
-    PkCrossXcoeffs = numpy.dot(numpy.multiply(PkCrossX_at_Qpts, Qwts), Pkp1_at_Qpts.T)
-
-    PkCrossX = polynomial_set.PolynomialSet(ref_el,
-                                            k + 1,
-                                            k + 1,
-                                            vec_Pkp1.get_expansion_set(),
-                                            PkCrossXcoeffs)
-    return polynomial_set.polynomial_set_union_normalized(vec_Pk, PkCrossX)
+    if not ref_el.is_simplex() or sd not in (2, 3) or degree < 1:
+        raise ValueError("Nédélec elements require a triangle or tetrahedron and degree >= 1")
+    P = polynomial_set.ONPolynomialSet(ref_el, degree)
+    Q = polynomial_set.ONPolynomialSet(ref_el, degree - 1, shape=() if sd == 2 else (sd,))
+    return polynomial_set.grad(P) + polynomial_set.koszul(Q)
 
 
 class NedelecDual(dual_set.DualSet):
     """Dual basis for first-kind Nedelec."""
 
-    def __init__(self, ref_el, degree, variant, interpolant_deg):
+    def __init__(self, ref_el, degree, variant, interpolant_deg, quad_scheme):
         nodes = []
         sd = ref_el.get_spatial_dimension()
         top = ref_el.get_topology()
@@ -122,17 +62,16 @@ class NedelecDual(dual_set.DualSet):
                 phi_deg = degree - dim
                 if phi_deg >= 0:
                     facet = ref_el.construct_subelement(dim)
-                    Q_ref = create_quadrature(facet, interpolant_deg + phi_deg)
-                    Pqmd = polynomial_set.ONPolynomialSet(facet, phi_deg, (dim,), scale="L2 piola")
+                    Q_ref = parse_quadrature_scheme(facet, interpolant_deg + phi_deg, quad_scheme)
+                    Pqmd = polynomial_set.ONPolynomialSet(facet, phi_deg, (dim,), scale=1)
                     Phis = Pqmd.tabulate(Q_ref.get_points())[(0,) * dim]
                     Phis = numpy.transpose(Phis, (0, 2, 1))
 
                     for entity in top[dim]:
                         cur = len(nodes)
-                        Q = FacetQuadratureRule(ref_el, dim, entity, Q_ref)
-                        Jdet = Q.jacobian_determinant()
+                        Q = FacetQuadratureRule(ref_el, dim, entity, Q_ref, avg=True)
                         R = numpy.array(ref_el.compute_tangents(dim, entity))
-                        phis = numpy.dot(Phis, R / Jdet)
+                        phis = numpy.dot(Phis, R)
                         phis = numpy.transpose(phis, (0, 2, 1))
                         nodes.extend(functional.FrobeniusIntegralMoment(ref_el, Q, phi)
                                      for phi in phis)
@@ -158,20 +97,25 @@ class NedelecDual(dual_set.DualSet):
                     entity_ids[2][i] = list(range(cur, len(nodes)))
 
         # internal nodes. These are \int_T v \cdot p dx where p \in P_{q-d}^3(T)
-        dim = sd
-        phi_deg = degree - dim
+        phi_deg = degree - sd
         if phi_deg >= 0:
             if interpolant_deg is None:
                 interpolant_deg = degree
-            cur = len(nodes)
-            Q = create_quadrature(ref_el, interpolant_deg + phi_deg)
-            Pqmd = polynomial_set.ONPolynomialSet(ref_el, phi_deg, scale="L2 piola")
-            Phis = Pqmd.tabulate(Q.get_points())[(0,) * dim]
-            nodes.extend(functional.IntegralMoment(ref_el, Q, phi, (d,), (dim,))
-                         for d in range(dim) for phi in Phis)
-            entity_ids[dim][0] = list(range(cur, len(nodes)))
 
-        super(NedelecDual, self).__init__(nodes, ref_el, entity_ids)
+            cell = ref_el.construct_subelement(sd)
+            Q_ref = parse_quadrature_scheme(cell, interpolant_deg + phi_deg, quad_scheme)
+            Pqmd = polynomial_set.ONPolynomialSet(cell, phi_deg, scale=1)
+            Phis = Pqmd.tabulate(Q_ref.get_points())[(0,) * sd]
+
+            for entity in top[sd]:
+                Q = FacetQuadratureRule(ref_el, sd, entity, Q_ref)
+                cur = len(nodes)
+                nodes.extend(functional.IntegralMoment(ref_el, Q, phi, (d,), (sd,))
+                             for d in range(sd)
+                             for phi in Phis)
+                entity_ids[sd][entity] = list(range(cur, len(nodes)))
+
+        super().__init__(nodes, ref_el, entity_ids)
 
 
 class Nedelec(finite_element.CiarletElement):
@@ -194,16 +138,33 @@ class Nedelec(finite_element.CiarletElement):
     interpolation.
     """
 
-    def __init__(self, ref_el, degree, variant=None):
+    def __init__(self, ref_el, degree, variant=None, quad_scheme=None):
+        splitting, variant, interpolant_deg = check_format_variant(variant, degree)
+        if splitting is not None:
+            ref_el = splitting(ref_el)
 
-        variant, interpolant_deg = check_format_variant(variant, degree)
-        if ref_el.get_spatial_dimension() == 3:
-            poly_set = NedelecSpace3D(ref_el, degree)
-        elif ref_el.get_spatial_dimension() == 2:
-            poly_set = NedelecSpace2D(ref_el, degree)
+        if ref_el.is_macrocell():
+            base_element = type(self)(ref_el.get_parent(), degree)
+            poly_set = macro.MacroPolynomialSet(ref_el, base_element)
         else:
-            raise Exception("Not implemented")
-        dual = NedelecDual(ref_el, degree, variant, interpolant_deg)
+            poly_set = NedelecSpace(ref_el, degree)
+        dual = NedelecDual(ref_el, degree, variant, interpolant_deg, quad_scheme)
         formdegree = 1  # 1-form
-        super(Nedelec, self).__init__(poly_set, dual, degree, formdegree,
-                                      mapping="covariant piola")
+        super().__init__(poly_set, dual, degree, formdegree, mapping="covariant piola")
+
+
+def contravariant_piola_dual(J, values, avg=False):
+    r"""Map test functions so their moments commute with contravariant Piola.
+
+    With quadrature weights scaled by :math:`|\det J|`, the factor is
+    :math:`\operatorname{sign}(\det J)J^{-T}`. With averaged weights, the
+    factor is :math:`\det J J^{-T}`.
+
+    :arg J: Square Jacobian mapping reference to physical coordinates.
+    :arg values: Reference test functions, shaped ``(nbasis, dim, npoints)``.
+    :arg avg: Whether the quadrature weights omit the Jacobian measure.
+    """
+    detJ = numpy.linalg.det(J)
+    scale = detJ if avg else numpy.sign(detJ)
+    transform = scale * numpy.linalg.inv(J).T
+    return numpy.einsum("ij,bjq->biq", transform, values)

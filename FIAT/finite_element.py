@@ -17,13 +17,13 @@ from FIAT.polynomial_set import PolynomialSet
 from FIAT.quadrature_schemes import create_quadrature
 
 
-class FiniteElement(object):
+class FiniteElement:
     """Class implementing a basic abstraction template for general
     finite element families. Finite elements which inherit from
     this class are non-nodal unless they are CiarletElement subclasses.
     """
 
-    def __init__(self, ref_el, dual, order, formdegree=None, mapping="affine"):
+    def __init__(self, ref_el, dual, order, formdegree=None, mapping="affine", ref_complex=None):
         # Relevant attributes that do not necessarily depend on a PolynomialSet object:
         # The order (degree) of the polynomial basis
         self.order = order
@@ -33,12 +33,21 @@ class FiniteElement(object):
         self.ref_el = ref_el
         self.dual = dual
 
+        # when the finite element is a macro-element, the basis will be defined over
+        # a partition of the reference element into some complex.
+        self.ref_complex = ref_complex or ref_el
+
         # The appropriate mapping for the finite element space
         self._mapping = mapping
 
     def get_reference_element(self):
         """Return the reference element for the finite element."""
         return self.ref_el
+
+    def get_reference_complex(self):
+        """Return the reference element complex, which is either the reference element or
+        its subdivision in the case of a macro element."""
+        return self.ref_complex
 
     def get_dual_set(self):
         """Return the dual for the finite element."""
@@ -84,7 +93,7 @@ class FiniteElement(object):
 
     def space_dimension(self):
         """Return the dimension of the finite element space."""
-        return len(self.dual_basis())
+        return len(self.get_dual_set())
 
     def tabulate(self, order, points, entity=None):
         """Return tabulated values of derivatives up to given order of
@@ -108,6 +117,9 @@ class FiniteElement(object):
         """
         return False
 
+    def is_macroelement(self):
+        return self.ref_el is not self.ref_complex
+
 
 class CiarletElement(FiniteElement):
     """Class implementing Ciarlet's abstraction of a finite element
@@ -115,11 +127,47 @@ class CiarletElement(FiniteElement):
 
     Elements derived from this class are nodal finite elements, with a nodal
     basis generated from polynomials encoded in a `PolynomialSet`.
+
+    The polynomial basis is recombined so that it is dual to the supplied
+    functionals. When ``recombine_dual`` is true, the functionals are
+    recombined instead, leaving the polynomial basis unchanged.
+
+    Parameters
+    ----------
+    poly_set : PolynomialSet
+        Polynomial space and expansion basis used to construct the finite
+        element.
+    dual : DualSet
+        Functionals defining the degrees of freedom.
+    order : int
+        Element order, which may differ from the polynomial degree.
+    formdegree : int or None, optional
+        Degree of the associated differential form, if any.
+    mapping : str or None, optional
+        Mapping used to transform basis functions from the reference element
+        to a physical element.
+    ref_complex : Cell or None, optional
+        Reference complex on which the polynomial set is defined. Defaults to
+        the reference element of ``poly_set``.
+    recombine_dual : bool, optional
+        If true, recombine the functionals to be dual to the supplied
+        polynomial basis. Otherwise, recombine the polynomial basis to be dual
+        to the supplied functionals.
+
+    Raises
+    ------
+    ValueError
+        If the polynomial space and dual set have different dimensions.
+    numpy.linalg.LinAlgError
+        If the generalized Vandermonde matrix is singular.
     """
 
-    def __init__(self, poly_set, dual, order, formdegree=None, mapping="affine", ref_el=None):
-        ref_el = ref_el or poly_set.get_reference_element()
-        super(CiarletElement, self).__init__(ref_el, dual, order, formdegree, mapping)
+    def __init__(self, poly_set, dual, order, formdegree=None, mapping="affine",
+                 ref_complex=None, recombine_dual=False):
+        ref_el = dual.get_reference_element()
+        ref_complex = ref_complex or poly_set.get_reference_element()
+        if len(poly_set) != len(dual):
+            raise ValueError(f"Dimension of function space is {len(poly_set)}, but got {len(dual)} nodes.")
 
         # build generalized Vandermonde matrix
         old_coeffs = poly_set.get_coeffs()
@@ -131,23 +179,30 @@ class CiarletElement(FiniteElement):
         V = numpy.dot(A, numpy.transpose(B))
         self.V = V
 
-        # new_coeffs_flat = numpy.linalg.solve(V.T, B)
+        # Either recombine the nodes by V^{-1} to make them dual to the
+        # prescribed basis, or recombine the basis by V^{-T} to make it nodal.
         with warnings.catch_warnings():
             warnings.filterwarnings("error")
             try:
-                LU, piv = scipy.linalg.lu_factor(V)
-                new_coeffs_flat = scipy.linalg.lu_solve((LU, piv), B, trans=1)
-            except scipy.linalg.LinAlgWarning:
+                if recombine_dual:
+                    dual_coeffs = scipy.linalg.solve(V, numpy.eye(len(V)))
+                else:
+                    new_coeffs_flat = scipy.linalg.solve(V, B, transposed=True)
+            except (scipy.linalg.LinAlgWarning, scipy.linalg.LinAlgError):
                 raise numpy.linalg.LinAlgError("Singular Vandermonde matrix")
 
-        new_shp = new_coeffs_flat.shape[:1] + shp[1:]
-        new_coeffs = new_coeffs_flat.reshape(new_shp)
+        if recombine_dual:
+            dual = dual.recombine(dual_coeffs)
+        else:
+            new_shp = new_coeffs_flat.shape[:1] + shp[1:]
+            poly_set = PolynomialSet(poly_set.get_reference_element(),
+                                     poly_set.get_degree(),
+                                     poly_set.get_embedded_degree(),
+                                     poly_set.get_expansion_set(),
+                                     new_coeffs_flat.reshape(new_shp))
 
-        self.poly_set = PolynomialSet(ref_el,
-                                      poly_set.get_degree(),
-                                      poly_set.get_embedded_degree(),
-                                      poly_set.get_expansion_set(),
-                                      new_coeffs)
+        super().__init__(ref_el, dual, order, formdegree, mapping, ref_complex)
+        self.poly_set = poly_set
 
     def degree(self):
         "Return the degree of the (embedding) polynomial space."
@@ -175,11 +230,11 @@ class CiarletElement(FiniteElement):
                      default cell-wise tabulation is performed.
         """
         if entity is None:
-            entity = (self.ref_el.get_spatial_dimension(), 0)
+            entity = (self.ref_el.get_dimension(), 0)
 
         entity_dim, entity_id = entity
         transform = self.ref_el.get_entity_transform(entity_dim, entity_id)
-        return self.poly_set.tabulate(list(map(transform, points)), order)
+        return self.poly_set.tabulate(transform(points), order)
 
     def value_shape(self):
         "Return the value shape of the finite element functions."
@@ -231,10 +286,10 @@ def entity_support_dofs(elem, entity_dim):
     result = {}
     for f in elem.entity_dofs()[entity_dim].keys():
         entity_transform = ref_el.get_entity_transform(entity_dim, f)
-        points = list(map(entity_transform, quad.get_points()))
+        points = entity_transform(quad.get_points())
 
         # Integrate the square of the basis functions on the facet.
-        vals = numpy.double(elem.tabulate(0, points)[(0,) * dim])
+        vals = elem.tabulate(0, points)[(0,) * dim]
         # Ints contains the square of the basis functions
         # integrated over the facet.
         if elem.value_shape():

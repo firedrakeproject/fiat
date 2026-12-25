@@ -7,121 +7,128 @@
 # Written by Pablo D. Brubeck (brubeck@protonmail.com), 2022
 
 import numpy
-import scipy
 
 from FIAT import finite_element, dual_set, functional
-from FIAT.reference_element import (POINT, LINE, TRIANGLE, TETRAHEDRON,
-                                    symmetric_simplex)
-from FIAT.orientation_utils import make_entity_permutations_simplex
+from FIAT.expansions import polynomial_dimension
+from FIAT.reference_element import symmetric_simplex
 from FIAT.quadrature import FacetQuadratureRule
-from FIAT.quadrature_schemes import create_quadrature
 from FIAT.polynomial_set import ONPolynomialSet, make_bubbles
+from FIAT.check_format_variant import check_format_variant, parse_quadrature_scheme
+from FIAT.P0 import P0
+
+
+def make_projected_bubble_moments(ref_el, degree, interpolant_deg=None, quad_scheme=None, codim=0):
+    """Tabulate moments against projected bubbles of the given degree."""
+    if interpolant_deg is None:
+        interpolant_deg = degree
+    sd = ref_el.get_spatial_dimension()
+    Q = parse_quadrature_scheme(ref_el, degree + interpolant_deg, quad_scheme)
+    B = make_bubbles(ref_el, degree, codim=codim)
+    bubbles = B.tabulate(Q.get_points())[(0,) * sd]
+    if degree == 1:
+        mean = numpy.dot(bubbles, Q.get_weights()) / sum(Q.get_weights())
+        bubbles -= mean[:, None]
+        bubbles /= numpy.sqrt(numpy.dot(bubbles**2, Q.get_weights()))[:, None]
+        if codim == sd:
+            bubbles *= numpy.sqrt(sd + 2)
+        return Q, bubbles
+
+    num_cells = len(ref_el.get_topology()[sd])
+    P = ONPolynomialSet(ref_el, degree, scale="orthonormal")
+    phis = P.tabulate(Q.get_points())[(0,) * sd]
+    duals = numpy.multiply(phis, Q.get_weights())
+    coeffs = numpy.dot(duals, bubbles.T)
+    coeffs = coeffs.reshape(num_cells, len(duals)//num_cells, num_cells, -1)
+    for k in range(degree-sd):
+        dimPk0 = polynomial_dimension(ref_el, k) // num_cells
+        dimPk1 = polynomial_dimension(ref_el, k-1) // num_cells
+        dimPkd = polynomial_dimension(ref_el, k+sd) // num_cells
+        coeffs[:, :dimPkd, :, dimPk1:dimPk0] = 0
+
+    coeffs = coeffs.reshape(len(duals), -1)
+    coeffs /= numpy.linalg.norm(coeffs, axis=0)
+    return Q, numpy.dot(coeffs.T, phis)
 
 
 class LegendreDual(dual_set.DualSet):
     """The dual basis for Legendre elements."""
-    def __init__(self, ref_el, degree, poly_set):
-        entity_ids = {}
-        entity_permutations = {}
+    def __init__(self, ref_el, degree, codim=0, interpolant_deg=None, quad_scheme=None):
+        if interpolant_deg is None:
+            interpolant_deg = degree
+        sd = ref_el.get_spatial_dimension()
         top = ref_el.get_topology()
-        for dim in sorted(top):
-            entity_ids[dim] = {}
-            entity_permutations[dim] = {}
-            perms = make_entity_permutations_simplex(dim, degree + 1 if dim == len(top)-1 else -1)
-            for entity in sorted(top[dim]):
-                entity_ids[dim][entity] = []
-                entity_permutations[dim][entity] = perms
+        entity_ids = {dim: {entity: [] for entity in top[dim]} for dim in top}
+        nodes = []
 
-        dim = ref_el.get_spatial_dimension()
-        Q = create_quadrature(ref_el, 2 * degree)
-        phis = poly_set.tabulate(Q.get_points())[(0,) * dim]
-        nodes = [functional.IntegralMoment(ref_el, Q, phi) for phi in phis]
-        entity_ids[dim][0] = list(range(len(nodes)))
+        dim = sd - codim
+        ref_facet = ref_el.construct_subelement(dim)
+        poly_set = ONPolynomialSet(ref_facet, degree, scale="L2 piola")
+        Q_ref = parse_quadrature_scheme(ref_facet, degree + interpolant_deg, quad_scheme)
+        phis = poly_set.tabulate(Q_ref.get_points())[(0,) * dim]
+        for entity in sorted(top[dim]):
+            cur = len(nodes)
+            Q_facet = FacetQuadratureRule(ref_el, dim, entity, Q_ref, avg=True)
+            nodes.extend(functional.IntegralMoment(ref_el, Q_facet, phi) for phi in phis)
+            entity_ids[dim][entity].extend(range(cur, len(nodes)))
 
-        super(LegendreDual, self).__init__(nodes, ref_el, entity_ids, entity_permutations)
+        super().__init__(nodes, ref_el, entity_ids)
 
 
 class Legendre(finite_element.CiarletElement):
     """Simplicial discontinuous element with Legendre polynomials."""
+    def __new__(cls, ref_el, degree, variant=None):
+        if degree == 0:
+            splitting, variant, interpolant_deg = check_format_variant(variant, degree)
+            if splitting is None and interpolant_deg == 0:
+                # FIXME P0 on the split requires implementing SplitSimplicialComplex.symmetry_group_size()
+                return P0(ref_el)
+        return super().__new__(cls)
 
-    def __init__(self, ref_el, degree):
-        if ref_el.shape not in {POINT, LINE, TRIANGLE, TETRAHEDRON}:
-            raise ValueError("%s is only defined on simplices." % type(self))
+    def __init__(self, ref_el, degree, variant=None, quad_scheme=None):
+        splitting, variant, interpolant_deg = check_format_variant(variant, degree)
+        if splitting is not None:
+            ref_el = splitting(ref_el)
         poly_set = ONPolynomialSet(ref_el, degree)
-        dual = LegendreDual(ref_el, degree, poly_set)
+        dual = LegendreDual(ref_el, degree, interpolant_deg=interpolant_deg, quad_scheme=quad_scheme)
         formdegree = ref_el.get_spatial_dimension()  # n-form
-        super(Legendre, self).__init__(poly_set, dual, degree, formdegree)
+        super().__init__(poly_set, dual, degree, formdegree)
 
 
 class IntegratedLegendreDual(dual_set.DualSet):
     """The dual basis for integrated Legendre elements."""
-    def __init__(self, ref_el, degree):
-        duals = self._beuchler_integral_duals
-
-        nodes = []
-        entity_ids = {}
-        entity_permutations = {}
-
+    def __init__(self, ref_el, degree, interpolant_deg=None, quad_scheme=None):
+        if interpolant_deg is None:
+            interpolant_deg = degree
         top = ref_el.get_topology()
-        for dim in sorted(top):
-            perms = make_entity_permutations_simplex(dim, degree - dim)
-            entity_ids[dim] = {}
-            entity_permutations[dim] = {}
-            if dim == 0 or degree <= dim:
-                for entity in sorted(top[dim]):
-                    cur = len(nodes)
-                    pts = ref_el.make_points(dim, entity, degree)
-                    nodes.extend(functional.PointEvaluation(ref_el, pt) for pt in pts)
-                    entity_ids[dim][entity] = list(range(cur, len(nodes)))
-                    entity_permutations[dim][entity] = perms
-                continue
+        entity_ids = {dim: {entity: [] for entity in top[dim]} for dim in top}
+        nodes = []
 
+        for dim in sorted(top):
+            if degree <= dim:
+                continue
             ref_facet = symmetric_simplex(dim)
-            Q_ref, phis = duals(ref_facet, degree)
+            test_deg = degree - dim - 1 if dim > 0 else 0
+            Q_ref = parse_quadrature_scheme(ref_facet, test_deg + interpolant_deg, quad_scheme)
+            poly_set = ONPolynomialSet(ref_facet, test_deg, variant="dual")
+            phis = poly_set.tabulate(Q_ref.get_points())[(0,) * dim]
             for entity in sorted(top[dim]):
                 cur = len(nodes)
-                Q_facet = FacetQuadratureRule(ref_el, dim, entity, Q_ref)
+                Q_facet = FacetQuadratureRule(ref_el, dim, entity, Q_ref, avg=True)
+                nodes.extend(functional.IntegralMoment(ref_el, Q_facet, phi) for phi in phis)
+                entity_ids[dim][entity].extend(range(cur, len(nodes)))
 
-                # phis must transform like a d-form to undo the measure transformation
-                scale = 1 / Q_facet.jacobian_determinant()
-                Jphis = scale * phis
-
-                nodes.extend(functional.IntegralMoment(ref_el, Q_facet, phi) for phi in Jphis)
-                entity_ids[dim][entity] = list(range(cur, len(nodes)))
-                entity_permutations[dim][entity] = perms
-
-        super(IntegratedLegendreDual, self).__init__(nodes, ref_el, entity_ids, entity_permutations)
-
-    def _beuchler_integral_duals(self, ref_el, degree):
-        Q = create_quadrature(ref_el, 2 * degree)
-        qpts, qwts = Q.get_points(), Q.get_weights()
-        inner = lambda v, u: numpy.dot(numpy.multiply(v, qwts), u.T)
-        dim = ref_el.get_spatial_dimension()
-
-        B = make_bubbles(ref_el, degree)
-        B_table = B.expansion_set.tabulate(degree, qpts)
-
-        P = ONPolynomialSet(ref_el, degree)
-        P_table = P.tabulate(qpts, 0)[(0,) * dim]
-
-        # TODO sparse LU
-        V = inner(P_table, B_table)
-        PLU = scipy.linalg.lu_factor(V)
-        phis = scipy.linalg.lu_solve(PLU, P_table)
-        phis = numpy.dot(B.get_coeffs(), phis)
-        return Q, phis
+        super().__init__(nodes, ref_el, entity_ids)
 
 
 class IntegratedLegendre(finite_element.CiarletElement):
     """Simplicial continuous element with integrated Legendre polynomials."""
-
-    def __init__(self, ref_el, degree, variant=None):
-        if ref_el.shape not in {POINT, LINE, TRIANGLE, TETRAHEDRON}:
-            raise ValueError("%s is only defined on simplices." % type(self))
+    def __init__(self, ref_el, degree, variant=None, quad_scheme=None):
+        splitting, variant, interpolant_deg = check_format_variant(variant, degree)
+        if splitting is not None:
+            ref_el = splitting(ref_el)
         if degree < 1:
             raise ValueError(f"{type(self).__name__} elements only valid for k >= 1")
-
-        poly_set = ONPolynomialSet(ref_el, degree, variant="integral")
-        dual = IntegratedLegendreDual(ref_el, degree)
+        poly_set = ONPolynomialSet(ref_el, degree, variant="bubble")
+        dual = IntegratedLegendreDual(ref_el, degree, interpolant_deg=interpolant_deg, quad_scheme=quad_scheme)
         formdegree = 0  # 0-form
-        super(IntegratedLegendre, self).__init__(poly_set, dual, degree, formdegree)
+        super().__init__(poly_set, dual, degree, formdegree, recombine_dual=True)

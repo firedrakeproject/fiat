@@ -7,15 +7,59 @@
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
 import numpy
+from itertools import chain
+from collections import defaultdict
 
-from FIAT import polynomial_set, functional
+from FIAT import functional
+from FIAT.reference_element import compute_unflattening_map
 
 
-class DualSet(object):
-    def __init__(self, nodes, ref_el, entity_ids, entity_permutations=None):
+class DualSet:
+    """Represent a set of functionals and their assignment to cell entities.
+
+    Parameters
+    ----------
+    nodes : sequence of Functional
+        Source functionals used to define the dual set. If ``coeffs`` is
+        provided, these correspond to its columns; otherwise they are the
+        functionals in local degree-of-freedom order.
+    ref_el : Cell
+        Reference element or simplicial complex on which the functionals are
+        defined.
+    entity_ids : dict
+        Mapping from entity dimension and entity number to the indices of the
+        functionals represented by this dual set assigned to that entity.
+    entity_permutations : dict, optional
+        Mapping from entity dimension, entity number, and orientation to the
+        permutation of local DoFs.
+    coeffs : array_like, optional
+        Matrix defining linear combinations of the functionals. Its rows give
+        the coefficients for the recombined functionals, and its columns
+        correspond to ``nodes``.
+
+    Raises
+    ------
+    ValueError
+        If ``coeffs`` does not have one column per functional.
+    """
+
+    def __init__(self, nodes, ref_el, entity_ids, entity_permutations=None,
+                 coeffs=None):
+        if ref_el.get_dimension() != max(entity_ids):
+            entity_ids = unflatten_entity_ids(ref_el, entity_ids)
+        nodes, ref_el, entity_ids, entity_permutations, macro_entity_ids = merge_entities(
+            nodes, ref_el, entity_ids, entity_permutations)
+        if coeffs is not None:
+            coeffs = numpy.asarray(coeffs)
+            if coeffs.ndim != 2 or coeffs.shape[1] != len(nodes):
+                raise ValueError("Dual coefficients must have one column per functional")
+
         self.nodes = nodes
+        self.coeffs = coeffs
         self.ref_el = ref_el
         self.entity_ids = entity_ids
+        # The entity ids on the simplicial complex, numbered by the merged node ordering
+        self._macro_entity_ids = macro_entity_ids
         self.entity_permutations = entity_permutations
 
         # Compute the nodes on the closure of each sub_entity.
@@ -31,8 +75,32 @@ class DualSet(object):
                 ids.sort()
                 self.entity_closure_ids[d][e] = ids
 
+    def __iter__(self):
+        return iter(self.nodes)
+
+    def __len__(self):
+        return len(self.nodes) if self.coeffs is None else self.coeffs.shape[0]
+
     def get_nodes(self):
         return self.nodes
+
+    def get_coeffs(self):
+        """Return the recombination coefficients of the dual set."""
+        return self.coeffs
+
+    def recombine(self, coefficients):
+        """Return a dual set with an additional node recombination.
+
+        :arg coefficients: Matrix multiplying the current dual set.
+        :returns: A dual set representing the recombined functionals.
+        """
+        coefficients = numpy.asarray(coefficients)
+        if coefficients.shape[-1] != len(self):
+            raise ValueError("Recombination coefficients must have one column per dual functional")
+        if self.coeffs is not None:
+            coefficients = numpy.dot(coefficients, self.coeffs)
+        return DualSet(self.nodes, self.ref_el, self.entity_ids,
+                       self.entity_permutations, coeffs=coefficients)
 
     def get_entity_closure_ids(self):
         return self.entity_closure_ids
@@ -88,95 +156,105 @@ class DualSet(object):
         of functions it takes, and the number of members of the
         expansion set.
         """
-
-        # This rather technical code queries the low-level information
-        # in pt_dict and deriv_dict
-        # for each functional to find out where it evaluates its
-        # inputs and/or their derivatives.  Then, it tabulates the
-        # expansion set one time for all the function values and
-        # another for all of the derivatives.  This circumvents
-        # needing to call the to_riesz method of each functional and
-        # also limits the number of different calls to tabulate.
-
         tshape = self.nodes[0].target_shape
-        num_nodes = len(self.nodes)
+        sd = self.ref_el.get_spatial_dimension()
         es = poly_set.get_expansion_set()
         ed = poly_set.get_embedded_degree()
-        num_exp = es.get_num_members(poly_set.get_embedded_degree())
+        num_exp = es.get_num_members(ed)
+        points = defaultdict(dict)
+        weights = defaultdict(dict)
+        for node_id, node in enumerate(self.nodes):
+            for order in node.orders:
+                pts, wts = node.get_order_tensors(order)
+                points[order][node_id] = pts
+                weights[order][node_id] = wts
 
-        riesz_shape = (num_nodes, *tshape, num_exp)
-        mat = numpy.zeros(riesz_shape, "d")
+        # Tabulate the expansion set one time for all the values and another
+        # for all the derivatives, and contract nodes with the same point set
+        # in a single product.
+        mat = numpy.zeros((len(self.nodes), *tshape, num_exp))
+        all_orders = set(points)
+        for orders in (all_orders & {0}, all_orders - {0}):
+            if not orders:
+                continue
+            pts = sorted(set(chain.from_iterable(
+                node_points for order in orders for node_points in points[order].values())))
+            point_index = {pt: j for j, pt in enumerate(pts)}
+            tabulation = es._tabulate(ed, pts, max(orders))
+            for order in sorted(orders):
+                # D^order phi with axes (j, gamma, point)
+                dshape = (sd,) * order
+                dphi = numpy.zeros((num_exp, *dshape, len(pts)))
+                for index in numpy.ndindex(dshape):
+                    dphi[:, *index] = tabulation[tuple(map(index.count, range(sd)))]
 
-        pts = set()
-        dpts = set()
-        Qs_to_ells = dict()
-        for i, ell in enumerate(self.nodes):
-            if isinstance(ell, functional.IntegralMoment):
-                Q = ell.Q
-            else:
-                Q = None
-                pts.update(ell.pt_dict.keys())
-                dpts.update(ell.deriv_dict.keys())
-            if Q in Qs_to_ells:
-                Qs_to_ells[Q].append(i)
-            else:
-                Qs_to_ells[Q] = [i]
-
-        Qs_to_pts = {None: tuple(sorted(pts))}
-        for Q in Qs_to_ells:
-            if Q is not None:
-                cur_pts = tuple(map(tuple, Q.pts))
-                Qs_to_pts[Q] = cur_pts
-                pts.update(cur_pts)
-
-        # Now tabulate the function values
-        pts = list(sorted(pts))
-        expansion_values = numpy.transpose(es.tabulate(ed, pts))
-
-        for Q in Qs_to_ells:
-            ells = Qs_to_ells[Q]
-            cur_pts = Qs_to_pts[Q]
-            indices = list(map(pts.index, cur_pts))
-            wshape = (len(ells), *tshape, len(cur_pts))
-            wts = numpy.zeros(wshape, "d")
-            if Q is None:
-                for i, k in enumerate(ells):
-                    ell = self.nodes[k]
-                    for pt, wc_list in ell.pt_dict.items():
-                        j = cur_pts.index(pt)
-                        for (w, c) in wc_list:
-                            wts[i][c][j] = w
-            else:
-                for i, k in enumerate(ells):
-                    ell = self.nodes[k]
-                    wts[i][ell.comp][:] = ell.f_at_qpts
-                qwts = Q.get_weights()
-                wts = numpy.multiply(wts, qwts, out=wts)
-            mat[ells] += numpy.dot(wts, expansion_values[indices])
-
-        # Tabulate the derivative values that are needed
-        max_deriv_order = max(ell.max_deriv_order for ell in self.nodes)
-        if max_deriv_order > 0:
-            dpts = list(sorted(dpts))
-            # It's easiest/most efficient to get derivatives of the
-            # expansion set through the polynomial set interface.
-            # This is creating a short-lived set to do just this.
-            coeffs = numpy.eye(num_exp)
-            expansion = polynomial_set.PolynomialSet(self.ref_el, ed, ed, es, coeffs)
-            dexpansion_values = expansion.tabulate(dpts, max_deriv_order)
-
-            ells = [k for k, ell in enumerate(self.nodes) if len(ell.deriv_dict) > 0]
-            wshape = (len(ells), *tshape, len(dpts))
-            dwts = {alpha: numpy.zeros(wshape, "d") for alpha in dexpansion_values if sum(alpha) > 0}
-            for i, k in enumerate(ells):
-                ell = self.nodes[k]
-                for pt, wac_list in ell.deriv_dict.items():
-                    j = dpts.index(pt)
-                    for (w, alpha, c) in wac_list:
-                        dwts[alpha][i][c][j] = w
-            for alpha in dwts:
-                mat[ells] += numpy.dot(dwts[alpha], dexpansion_values[alpha].T)
+                point_groups = defaultdict(list)
+                for node_id, node_points in points[order].items():
+                    point_groups[node_points].append(node_id)
+                for node_points, node_ids in point_groups.items():
+                    wts = numpy.stack([weights[order][node_id] for node_id in node_ids])
+                    indices = [point_index[pt] for pt in node_points]
+                    # Contract the derivative axes and the points
+                    axes = range(-order - 1, 0)
+                    mat[node_ids] += numpy.tensordot(wts, dphi[..., indices], axes=(axes, axes))
+        coeffs = self.get_coeffs()
+        if coeffs is not None:
+            mat = numpy.tensordot(coeffs, mat, axes=(1, 0))
         return mat
+
+    def get_indices(self, restriction_domain, take_closure=True):
+        """Returns the list of dofs with support on a given restriction domain.
+
+        :arg restriction_domain: can be 'interior', 'vertex', 'edge', 'face' or 'facet'
+        :kwarg take_closure: Are we taking the closure of the restriction domain?
+        """
+        entity_dofs = self.get_entity_ids()
+        if restriction_domain == "interior":
+            # Return dofs from interior, never taking the closure
+            indices = []
+            entities = entity_dofs[max(entity_dofs.keys())]
+            for (entity, ids) in sorted_by_key(entities):
+                indices.extend(ids)
+            return indices
+
+        # otherwise return dofs with d <= dim
+        if restriction_domain == "vertex":
+            dim = 0
+        elif restriction_domain == "edge":
+            dim = 1
+        elif restriction_domain == "face":
+            dim = 2
+        elif restriction_domain == "facet":
+            dim = self.get_reference_element().get_spatial_dimension() - 1
+        elif restriction_domain == "ridge":
+            dim = self.get_reference_element().get_spatial_dimension() - 2
+        else:
+            raise RuntimeError("Invalid restriction domain")
+
+        is_prodcell = isinstance(max(entity_dofs.keys()), tuple)
+
+        ldim = 0 if take_closure else dim
+        indices = []
+        for d in range(ldim, dim + 1):
+            if is_prodcell:
+                for edim in entity_dofs:
+                    if sum(edim) == d:
+                        entities = entity_dofs[edim]
+                        for (entity, ids) in sorted_by_key(entities):
+                            indices.extend(ids)
+            else:
+                entities = entity_dofs[d]
+                for (entity, ids) in sorted_by_key(entities):
+                    indices.extend(ids)
+        return indices
+
+
+def sorted_by_key(mapping):
+    "Sort dict items by key, allowing different key types."
+    # Python3 doesn't allow comparing builtins of different type, therefore the typename trick here
+    def _key(x):
+        return (type(x[0]).__name__, x[0])
+    return sorted(mapping.items(), key=_key)
 
 
 def make_entity_closure_ids(ref_el, entity_ids):
@@ -193,3 +271,70 @@ def make_entity_closure_ids(ref_el, entity_ids):
             entity_closure_ids[d][e] = ids
 
     return entity_closure_ids
+
+
+def unflatten_entity_ids(ref_el, entity_ids):
+    """Reconstruct entity_ids to match the entities of ref_el."""
+    topology = ref_el.get_topology()
+    unflattening_map = compute_unflattening_map(topology)
+    unflattened_entity_ids = {dim: {} for dim in sorted(topology)}
+    for dim in sorted(entity_ids):
+        for entity in sorted(entity_ids[dim]):
+            unflat_dim, unflat_entity = unflattening_map[(dim, entity)]
+            unflattened_entity_ids[unflat_dim][unflat_entity] = entity_ids[dim][entity]
+    return unflattened_entity_ids
+
+
+def lexsort_nodes(ref_el, nodes, entity=None, offset=0):
+    """Sort PointEvaluation nodes in lexicographical ordering."""
+    if len(nodes) > 1:
+        pts = []
+        for node in nodes:
+            pt, = node.get_point_dict()
+            pts.append(pt)
+        bary = ref_el.compute_barycentric_coordinates(pts)
+        order = list(offset + numpy.lexsort(bary.T))
+    else:
+        order = list(range(offset, offset + len(nodes)))
+    return order
+
+
+def merge_entities(nodes, ref_el, entity_ids, entity_permutations):
+    """Collect DOFs from simplicial complex onto facets of parent cell.
+
+    Also returns the entity ids on the simplicial complex, numbered by the
+    merged node ordering.
+    """
+    parent_cell = ref_el.get_parent()
+    if parent_cell is None:
+        return nodes, ref_el, entity_ids, entity_permutations, entity_ids
+    parent_ids = {}
+    parent_permutations = None
+    parent_to_children = ref_el.get_parent_to_children()
+
+    if all(isinstance(node, functional.PointEvaluation) for node in nodes):
+        # Merge Lagrange dual with lexicographical reordering
+        parent_nodes = []
+        child_ids = {dim: {} for dim in entity_ids}
+        for dim in sorted(parent_to_children):
+            parent_ids[dim] = {}
+            for entity in sorted(parent_to_children[dim]):
+                cur = len(parent_nodes)
+                for child_dim, child_entity in parent_to_children[dim][entity]:
+                    start = len(parent_nodes)
+                    parent_nodes.extend(nodes[i] for i in entity_ids[child_dim][child_entity])
+                    child_ids[child_dim][child_entity] = list(range(start, len(parent_nodes)))
+                ids = lexsort_nodes(parent_cell, parent_nodes[cur:], entity=(dim, entity), offset=cur)
+                parent_ids[dim][entity] = ids
+    else:
+        # Merge everything else with the same node ordering
+        parent_nodes = nodes
+        child_ids = entity_ids
+        for dim in sorted(parent_to_children):
+            parent_ids[dim] = {}
+            for entity in sorted(parent_to_children[dim]):
+                parent_ids[dim][entity] = []
+                for child_dim, child_entity in parent_to_children[dim][entity]:
+                    parent_ids[dim][entity].extend(entity_ids[child_dim][child_entity])
+
+    return parent_nodes, parent_cell, parent_ids, parent_permutations, child_ids

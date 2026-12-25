@@ -8,24 +8,34 @@
 # Modified by David A. Ham (david.ham@imperial.ac.uk), 2015
 
 import itertools
+from math import factorial
 import numpy
 from recursivenodes.quadrature import gaussjacobi, lobattogaussjacobi, simplexgausslegendre
 
 from FIAT import reference_element
+from FIAT.orientation_utils import make_entity_permutations_simplex
 
 
 def pseudo_determinant(A):
     return numpy.sqrt(abs(numpy.linalg.det(numpy.dot(A.T, A))))
 
 
-def map_quadrature(pts_ref, wts_ref, source_cell, target_cell, jacobian=False):
+def map_quadrature(pts_ref, wts_ref, source_cell, target_cell, jacobian=False, avg=False):
     """Map quadrature points and weights defined on source_cell to target_cell.
     """
+    while source_cell.get_parent():
+        source_cell = source_cell.get_parent()
     A, b = reference_element.make_affine_mapping(source_cell.get_vertices(),
                                                  target_cell.get_vertices())
-    scale = pseudo_determinant(A)
-    pts = numpy.dot(pts_ref.reshape((-1, A.shape[1])), A.T) + b[None, :]
-    wts = scale * wts_ref
+    if len(pts_ref.shape) != 2:
+        pts_ref = pts_ref.reshape(-1, A.shape[1])
+    pts = numpy.dot(pts_ref, A.T)
+    pts = numpy.add(pts, b, out=pts)
+    if avg:
+        wts = wts_ref
+    else:
+        wts = wts_ref * pseudo_determinant(A)
+
     # return immutable types
     pts = tuple(map(tuple, pts))
     wts = tuple(wts.flat)
@@ -36,8 +46,8 @@ def map_quadrature(pts_ref, wts_ref, source_cell, target_cell, jacobian=False):
 
 class QuadratureRule(object):
     """General class that models integration over a reference element
-    as the weighted sum of a function evaluated at a set of points."""
-
+    as the weighted sum of a function evaluated at a set of points.
+    """
     def __init__(self, ref_el, pts, wts):
         if len(wts) != len(pts):
             raise ValueError("Have %d weights, but %d points" % (len(wts), len(pts)))
@@ -45,6 +55,7 @@ class QuadratureRule(object):
         self.ref_el = ref_el
         self.pts = pts
         self.wts = wts
+        self._intrinsic_orientation_permutation_map_tuple = (None, )
 
     def get_points(self):
         return numpy.array(self.pts)
@@ -55,16 +66,48 @@ class QuadratureRule(object):
     def integrate(self, f):
         return sum(w * f(x) for x, w in zip(self.pts, self.wts))
 
+    @property
+    def extrinsic_orientation_permutation_map(self):
+        """A map from extrinsic orientations to corresponding axis permutation matrices.
+
+        Notes
+        -----
+        result[eo] gives the physical axis-reference axis permutation matrix corresponding to
+        eo (extrinsic orientation).
+
+        """
+        return self.ref_el.extrinsic_orientation_permutation_map
+
+    @property
+    def intrinsic_orientation_permutation_map_tuple(self):
+        """A tuple of maps from intrinsic orientations to corresponding point permutations for each reference cell axis.
+
+        Notes
+        -----
+        result[axis][io] gives the physical point-reference point permutation array corresponding to
+        io (intrinsic orientation) on ``axis``.
+
+        """
+        if any(m is None for m in self._intrinsic_orientation_permutation_map_tuple):
+            raise ValueError("Must set _intrinsic_orientation_permutation_map_tuple")
+        return self._intrinsic_orientation_permutation_map_tuple
+
 
 class GaussJacobiQuadratureLineRule(QuadratureRule):
     """Gauss-Jacobi quadature rule determined by Jacobi weights a and b
     using m roots of m:th order Jacobi polynomial."""
 
     def __init__(self, ref_el, m, a=0, b=0):
-        Ref1 = reference_element.DefaultLine()
+        Ref1 = reference_element.default_simplex(1)
         pts_ref, wts_ref = gaussjacobi(m, a, b)
         pts, wts = map_quadrature(pts_ref, wts_ref, Ref1, ref_el)
         QuadratureRule.__init__(self, ref_el, pts, wts)
+        # Set _intrinsic_orientation_permutation_map_tuple.
+        dim = 1
+        a = numpy.zeros((factorial(dim + 1), m), dtype=int)
+        for io, perm in make_entity_permutations_simplex(dim, m).items():
+            a[io, perm] = range(m)
+        self._intrinsic_orientation_permutation_map_tuple = (a, )
 
 
 class GaussLobattoLegendreQuadratureLineRule(QuadratureRule):
@@ -76,7 +119,7 @@ class GaussLobattoLegendreQuadratureLineRule(QuadratureRule):
         if m < 2:
             raise ValueError(
                 "Gauss-Labotto-Legendre quadrature invalid for fewer than 2 points")
-        Ref1 = reference_element.DefaultLine()
+        Ref1 = reference_element.default_simplex(1)
         pts_ref, wts_ref = lobattogaussjacobi(m, 0, 0)
         pts, wts = map_quadrature(pts_ref, wts_ref, Ref1, ref_el)
         QuadratureRule.__init__(self, ref_el, pts, wts)
@@ -88,7 +131,7 @@ class GaussLegendreQuadratureLineRule(GaussJacobiQuadratureLineRule):
     The quadrature rule uses m points for a degree of precision of 2m-1.
     """
     def __init__(self, ref_el, m):
-        super(GaussLegendreQuadratureLineRule, self).__init__(ref_el, m)
+        super().__init__(ref_el, m)
 
 
 class RadauQuadratureLineRule(QuadratureRule):
@@ -155,7 +198,7 @@ class CollapsedQuadratureTetrahedronRule(CollapsedQuadratureSimplexRule):
 class FacetQuadratureRule(QuadratureRule):
     """A quadrature rule on a facet mapped from a reference quadrature rule.
     """
-    def __init__(self, ref_el, entity_dim, entity_id, Q_ref):
+    def __init__(self, ref_el, entity_dim, entity_id, Q_ref, avg=False):
         # Construct the facet of interest
         facet = ref_el.construct_subelement(entity_dim)
         facet_topology = ref_el.get_topology()[entity_dim][entity_id]
@@ -164,7 +207,7 @@ class FacetQuadratureRule(QuadratureRule):
         # Map reference points and weights on the appropriate facet
         pts_ref = Q_ref.get_points()
         wts_ref = Q_ref.get_weights()
-        pts, wts, J = map_quadrature(pts_ref, wts_ref, Q_ref.ref_el, facet, jacobian=True)
+        pts, wts, J = map_quadrature(pts_ref, wts_ref, Q_ref.ref_el, facet, jacobian=True, avg=avg)
 
         # Initialize super class with new points and weights
         QuadratureRule.__init__(self, facet, pts, wts)
