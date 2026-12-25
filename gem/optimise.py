@@ -370,18 +370,14 @@ def _select_expression_uncached(expressions, index, cache):
 
     if len(types) == 1:
         cls, = types
-        # Reconstruction preserves the non-child arguments, such as the
-        # operator of a comparison. They must agree on every facet.
-        attributes = cls.__front__ + cls.__back__
-        if (expr.children and all(
-                len(e.children) == len(expr.children)
-                and all(getattr(e, name) == getattr(expr, name)
-                        for name in attributes)
-                for e in expressions)):
-            return expr.reconstruct(*(
-                _select_expression(nth_children, index, cache)
-                for nth_children in zip(*(e.children for e in expressions))))
-        raise NotImplementedError("How to factorise {} expressions?".format(cls.__name__))
+        if cls.__front__ or cls.__back__:
+            raise NotImplementedError("How to factorise {} expressions?".format(cls.__name__))
+        assert all(len(e.children) == len(expr.children) for e in expressions)
+        assert len(expr.children) > 0
+
+        return expr.reconstruct(*(_select_expression(nth_children, index, cache)
+                                  for nth_children in zip(*(e.children
+                                                            for e in expressions))))
 
     raise NotImplementedError("No rule for factorising expressions of this kind.")
 

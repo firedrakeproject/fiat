@@ -214,20 +214,13 @@ class PhysicallyMappedFunctional:
         the physical measure of the entity of the :attr:`frame`.
 
         :arg J: The Jacobian as an object array of GEM scalars.
-        :arg adjJ: The adjugate of the Jacobian, or None for an embedded cell.
+        :arg adjJ: The adjugate of the Jacobian.
         :arg detJ: The determinant of the Jacobian.
         :arg metric: The metric :math:`J^TJ`.
         :arg adj_metric: The adjugate of the metric.
         :returns: A :class:`Pullback`.
         """
         if self.frame is None:
-            # Scalar values and affine moments do not need Cartesian axes.
-            if all(mapping == "affine" for mapping in self.pullback_mappings.values()):
-                unit = LinearCombination([one], [numpy.eye(self.weights.size // self.weights.shape[-1])])
-                return Pullback(unit, unit)
-            if adjJ is None:
-                J = tangent_jacobian(J, detJ)
-                adjJ = adjugate(J)
             pullbacks = cartesian_pullbacks(J, adjJ, detJ)
         else:
             pullbacks = frame_pullbacks(self.cell, self.frame, metric, adj_metric, detJ)
@@ -239,6 +232,10 @@ class PhysicallyMappedFunctional:
             factors[:1] = [integral[mapping] for mapping in mappings[:1]] or [integral[None]]
         forward = reduce(LinearCombination.kron, (factor.forward for factor in factors), unit)
         inverse = reduce(LinearCombination.kron, (factor.inverse for factor in factors), unit)
+        _, reference_size, physical_size = forward.matrices.shape
+        if reference_size != physical_size:
+            raise NotImplementedError(f"{type(self.node).__name__} has Cartesian components, "
+                                      f"which do not define a node on a cell embedded in {len(J)}D.")
         return Pullback(forward, inverse)
 
     def scaling(self, h):
@@ -534,12 +531,9 @@ class VandermondeMatrix:
         else:
             J = self.coordinate_mapping.jacobian_at(bary)
         J = numpy.array([[J[i, k] for k in range(J.shape[1])] for i in range(J.shape[0])], dtype=object)
+        detJ = self.coordinate_mapping.detJ_at(bary)
+        adjJ = pseudo_adjugate(J, detJ)
         metric, adj_metric = metric_and_adjugate(J)
-        if J.shape[0] == J.shape[1]:
-            adjJ, detJ = adjugate_and_determinant(J)
-        else:
-            detJ = self.coordinate_mapping.detJ_at(bary)
-            adjJ = None
         h = self.coordinate_mapping.cell_size()
 
         columns = list(range(len(dual.functionals)))
@@ -810,67 +804,16 @@ def adjugate(A):
     return C
 
 
-def adjugate_and_determinant(J):
-    r"""Return the determinant-scaled inverse and volume factor of a Jacobian.
-
-    Square matrices use the signed determinant and adjugate.  For a
-    rectangular matrix the volume factor is :math:`\sqrt{\det(J^T J)}`
-    and the scaled inverse is :math:`\det J\,J^+`.
+def pseudo_adjugate(J, detJ):
+    r"""Return the adjugate :math:`\det J\,J^+` of a Jacobian.
 
     :arg J: Full-column-rank Jacobian as an object array of GEM scalars.
-    :returns: The scaled inverse (numerator) and volume factor (denominator).
-        The transpose of the scaled inverse is the cofactor matrix.
+    :arg detJ: The determinant of J, with the sign of the cell orientation if J is rectangular.
     """
     gdim, tdim = J.shape
     if gdim == tdim:
-        return (adjugate(J), determinant(J))
-    JTJ = J.T @ J
-    detJ = gem.sqrt(determinant(JTJ))
-    return (adjugate(JTJ) @ J.T / detJ, detJ)
-
-
-def tangent_jacobian(J: numpy.ndarray, detJ: gem.Node) -> numpy.ndarray:
-    r"""Express a hypersurface Jacobian in an oriented orthonormal tangent frame.
-
-    Use a consistent orientation on all cells of the plane. For unit
-    normal :math:`n`, the tangent axes are the images of the first
-    Cartesian axes under the Householder reflection that sends
-    :math:`n` to :math:`-e_{\mathrm{last}}`. At this pole, take the
-    Cartesian axes with the last tangent reversed.
-
-    This choice gives coplanar cells the same derivative directions.
-    It does not ensure continuity of derivatives across a crease.
-
-    Parameters
-    ----------
-    J : numpy.ndarray
-        The Jacobian of the embedding as an object array of GEM scalars.
-    detJ : gem.Node
-        The signed volume factor from the cell orientation.
-
-    Returns
-    -------
-    numpy.ndarray
-        The square Jacobian in tangent coordinates.
-    """
-    gdim, tdim = J.shape
-    if gdim != tdim + 1:
-        raise NotImplementedError("An oriented tangent frame requires a hypersurface.")
-    # The last column of the cofactor matrix of [J, n] is detJ n.
-    n = numpy.array([(-1)**(i + tdim) * determinant(numpy.delete(J, i, axis=0)) / detJ
-                     for i in range(gdim)], dtype=object)
-    # Reflect n to -e_last and drop the zero row of the reflected J.
-    # Evaluate 1 / (1 + z) as (1 - z) / |v|² in the southern hemisphere
-    # to avoid cancellation without changing the tangent frame.
-    v, z = n[:-1], n[-1]
-    south = z < 0
-    denominator = gem.Conditional(south, v @ v, one + z)
-    pole = gem.Comparison("==", denominator, zero)
-    factor = gem.Conditional(south, one - z, one) / gem.Conditional(pole, one, denominator)
-    A = J[:-1] - numpy.outer(v, J[-1] * factor)
-    # At the south pole, reverse the last tangent to preserve orientation.
-    A[-1] *= gem.Conditional(pole, -one, one)
-    return A
+        return adjugate(J)
+    return adjugate(J.T @ J) @ J.T / detJ
 
 
 def metric_and_adjugate(J):
@@ -954,8 +897,7 @@ class LinearCombination:
     @classmethod
     def from_matrix(cls, A):
         """The linear combination of the entries of a matrix of GEM scalars."""
-        n = len(A)
-        units = numpy.eye(n * n).reshape(n, n, n, n)
+        units = numpy.eye(A.size).reshape(A.shape + A.shape)
         entries = [(A[a, b], units[a, b]) for a, b in numpy.ndindex(A.shape) if not isinstance(A[a, b], gem.Zero)]
         return cls(*zip(*entries))
 

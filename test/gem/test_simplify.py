@@ -142,16 +142,3 @@ def test_factorise_list_tensors_preserves_value():
     bindings = {x: numpy.array([5.0, 7.0])}
     expected, actual = evaluate([expression, factorised], bindings=bindings)
     numpy.testing.assert_array_equal(actual.broadcast(expected.fids), expected.arr)
-
-
-@pytest.mark.parametrize("operator", ["<", "=="])
-def test_select_comparison(operator):
-    """Select facet comparisons through the operands of their common operator."""
-    x = gem.Variable("x", ())
-    facet = gem.Index(extent=3)
-    tests = [gem.Comparison(operator, x, gem.Literal(value)) for value in (-1, 0, 1)]
-    selected = gem.select_expression(tests, facet)
-    bindings = {x: numpy.asarray(0.)}
-    actual, = evaluate([selected], bindings)
-    expected = evaluate(tests, bindings)
-    numpy.testing.assert_array_equal(actual.arr, [e.arr for e in expected])
