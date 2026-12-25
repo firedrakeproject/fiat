@@ -325,12 +325,15 @@ class SymbolicMapping:
 
 
 @pytest.mark.parametrize("element", [
+    finat.Hermite, finat.Argyris, finat.HsiehCloughTocher,
     finat.Morley, finat.MardalTaiWinther, finat.JohnsonMercier,
 ])
 @pytest.mark.parametrize("frame", [
     pytest.param(np.array([[1, 0], [0, 1], [0, 0]]), id="horizontal"),
     pytest.param(np.array([[0, 0], [0, 1], [-1, 0]]), id="vertical"),
     pytest.param(np.array([[1, 2], [2, 1], [-2, 2]]) / 3, id="oblique"),
+    pytest.param(np.array([[-0.5, 0], [0, 1], [np.sqrt(3) / 2, 0]]), id="rotated-120"),
+    pytest.param(np.array([[-1, 0], [0, 1], [1e-10, 0]]), id="near-south-pole"),
     pytest.param(np.array([[1, 0], [0, -1], [0, 0]]), id="downward"),
 ])
 def test_planar_embedding(ref_to_phys, element, frame):

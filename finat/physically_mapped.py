@@ -226,7 +226,8 @@ class PhysicallyMappedFunctional:
                 unit = LinearCombination([one], [numpy.eye(self.weights.size // self.weights.shape[-1])])
                 return Pullback(unit, unit)
             if adjJ is None:
-                raise NotImplementedError("Cartesian components on a manifold need an oriented tangent frame.")
+                J = tangent_jacobian(J, detJ)
+                adjJ = adjugate(J)
             pullbacks = cartesian_pullbacks(J, adjJ, detJ)
         else:
             pullbacks = frame_pullbacks(self.cell, self.frame, metric, adj_metric, detJ)
@@ -826,6 +827,50 @@ def adjugate_and_determinant(J):
     JTJ = J.T @ J
     detJ = gem.sqrt(determinant(JTJ))
     return (adjugate(JTJ) @ J.T / detJ, detJ)
+
+
+def tangent_jacobian(J: numpy.ndarray, detJ: gem.Node) -> numpy.ndarray:
+    r"""Express a hypersurface Jacobian in an oriented orthonormal tangent frame.
+
+    Use a consistent orientation on all cells of the plane. For unit
+    normal :math:`n`, the tangent axes are the images of the first
+    Cartesian axes under the Householder reflection that sends
+    :math:`n` to :math:`-e_{\mathrm{last}}`. At this pole, take the
+    Cartesian axes with the last tangent reversed.
+
+    This choice gives coplanar cells the same derivative directions.
+    It does not ensure continuity of derivatives across a crease.
+
+    Parameters
+    ----------
+    J : numpy.ndarray
+        The Jacobian of the embedding as an object array of GEM scalars.
+    detJ : gem.Node
+        The signed volume factor from the cell orientation.
+
+    Returns
+    -------
+    numpy.ndarray
+        The square Jacobian in tangent coordinates.
+    """
+    gdim, tdim = J.shape
+    if gdim != tdim + 1:
+        raise NotImplementedError("An oriented tangent frame requires a hypersurface.")
+    # The last column of the cofactor matrix of [J, n] is detJ n.
+    n = numpy.array([(-1)**(i + tdim) * determinant(numpy.delete(J, i, axis=0)) / detJ
+                     for i in range(gdim)], dtype=object)
+    # Reflect n to -e_last and drop the zero row of the reflected J.
+    # Evaluate 1 / (1 + z) as (1 - z) / |v|² in the southern hemisphere
+    # to avoid cancellation without changing the tangent frame.
+    v, z = n[:-1], n[-1]
+    south = z < 0
+    denominator = gem.Conditional(south, v @ v, one + z)
+    pole = gem.Comparison("==", denominator, zero)
+    factor = gem.Conditional(south, one - z, one) / gem.Conditional(pole, one, denominator)
+    A = J[:-1] - numpy.outer(v, J[-1] * factor)
+    # At the south pole, reverse the last tangent to preserve orientation.
+    A[-1] *= gem.Conditional(pole, -one, one)
+    return A
 
 
 def metric_and_adjugate(J):
