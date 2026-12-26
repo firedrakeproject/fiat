@@ -5,95 +5,35 @@
 #
 # SPDX-License-Identifier:    LGPL-3.0-or-later
 
-from FIAT import (polynomial_set, expansions, dual_set,
+from FIAT import (polynomial_set, dual_set,
                   finite_element, functional, macro)
+from FIAT.reference_element import Simplex
 import numpy
-from itertools import chain
 from FIAT.check_format_variant import check_format_variant, parse_quadrature_scheme
-from FIAT.quadrature_schemes import create_quadrature
 from FIAT.quadrature import FacetQuadratureRule
 
 
-def NedelecSpace2D(ref_el, degree):
-    """Constructs a basis for the 2d H(curl) space of the first kind
-    which is (P_{degree-1})^2 + P_{degree-1} rot( x )"""
+def NedelecSpace(ref_el: Simplex, degree: int) -> polynomial_set.PolynomialSet:
+    """Construct the first-kind Nédélec space on a simplex.
+
+    Parameters
+    ----------
+    ref_el : FIAT.reference_element.Simplex
+        Reference triangle or tetrahedron.
+    degree : int
+        Order of the element.
+
+    Returns
+    -------
+    FIAT.polynomial_set.PolynomialSet
+        Gradients of scalar polynomials plus Koszul images of 2-forms.
+    """
     sd = ref_el.get_spatial_dimension()
-    if sd != 2:
-        raise Exception("NedelecSpace2D requires 2d reference element")
-
-    k = degree - 1
-    vec_Pkp1 = polynomial_set.ONPolynomialSet(ref_el, k + 1, (sd,))
-
-    dimPkp1 = expansions.polynomial_dimension(ref_el, k + 1)
-    dimPk = expansions.polynomial_dimension(ref_el, k)
-    dimPkm1 = expansions.polynomial_dimension(ref_el, k - 1)
-
-    vec_Pk_indices = list(chain(*(range(i * dimPkp1, i * dimPkp1 + dimPk)
-                                  for i in range(sd))))
-    vec_Pk_from_Pkp1 = vec_Pkp1.take(vec_Pk_indices)
-
-    Pkp1 = polynomial_set.ONPolynomialSet(ref_el, k + 1)
-    PkH = Pkp1.take(list(range(dimPkm1, dimPk)))
-
-    Q = create_quadrature(ref_el, 2 * (k + 1))
-    Qpts, Qwts = Q.get_points(), Q.get_weights()
-
-    PkH_at_Qpts = PkH.tabulate(Qpts)[(0,) * sd]
-    Pkp1_at_Qpts = Pkp1.tabulate(Qpts)[(0,) * sd]
-
-    CrossX = numpy.dot(numpy.array([[0.0, 1.0], [-1.0, 0.0]]), Qpts.T)
-    PkHCrossX_at_Qpts = PkH_at_Qpts[:, None, :] * CrossX[None, :, :]
-    PkHCrossX_coeffs = numpy.dot(numpy.multiply(PkHCrossX_at_Qpts, Qwts),
-                                 Pkp1_at_Qpts.T)
-    PkHcrossX = polynomial_set.PolynomialSet(ref_el,
-                                             k + 1,
-                                             k + 1,
-                                             vec_Pkp1.get_expansion_set(),
-                                             PkHCrossX_coeffs)
-
-    return polynomial_set.polynomial_set_union_normalized(vec_Pk_from_Pkp1,
-                                                          PkHcrossX)
-
-
-def NedelecSpace3D(ref_el, degree):
-    """Constructs a nodal basis for the 3d first-kind Nedelec space"""
-    sd = ref_el.get_spatial_dimension()
-    if sd != 3:
-        raise Exception("NedelecSpace3D requires 3d reference element")
-
-    k = degree - 1
-    vec_Pkp1 = polynomial_set.ONPolynomialSet(ref_el, k + 1, (sd,))
-
-    dimPkp1 = expansions.polynomial_dimension(ref_el, k + 1)
-    dimPk = expansions.polynomial_dimension(ref_el, k)
-    dimPkm1 = expansions.polynomial_dimension(ref_el, k - 1)
-
-    vec_Pk_indices = list(chain(*(range(i * dimPkp1, i * dimPkp1 + dimPk)
-                                  for i in range(sd))))
-    vec_Pk = vec_Pkp1.take(vec_Pk_indices)
-
-    vec_Pke_indices = list(chain(*(range(i * dimPkp1 + dimPkm1, i * dimPkp1 + dimPk)
-                                   for i in range(sd))))
-    vec_Pke = vec_Pkp1.take(vec_Pke_indices)
-
-    Pkp1 = polynomial_set.ONPolynomialSet(ref_el, k + 1)
-
-    Q = create_quadrature(ref_el, 2 * (k + 1))
-    Qpts, Qwts = Q.get_points(), Q.get_weights()
-
-    Pke_qpts = vec_Pke.tabulate(Qpts)[(0,) * sd]
-    Pkp1_at_Qpts = Pkp1.tabulate(Qpts)[(0,) * sd]
-
-    x = Qpts.T
-    PkCrossX_at_Qpts = numpy.cross(Pke_qpts, x[None, :, :], axis=1)
-    PkCrossXcoeffs = numpy.dot(numpy.multiply(PkCrossX_at_Qpts, Qwts), Pkp1_at_Qpts.T)
-
-    PkCrossX = polynomial_set.PolynomialSet(ref_el,
-                                            k + 1,
-                                            k + 1,
-                                            vec_Pkp1.get_expansion_set(),
-                                            PkCrossXcoeffs)
-    return polynomial_set.polynomial_set_union_normalized(vec_Pk, PkCrossX)
+    if not ref_el.is_simplex() or sd not in (2, 3) or degree < 1:
+        raise ValueError("Nédélec elements require a triangle or tetrahedron and degree >= 1")
+    P = polynomial_set.ONPolynomialSet(ref_el, degree)
+    Q = polynomial_set.ONPolynomialSet(ref_el, degree - 1, shape=() if sd == 2 else (sd,))
+    return polynomial_set.grad(P) + polynomial_set.koszul(Q)
 
 
 class NedelecDual(dual_set.DualSet):
@@ -206,12 +146,8 @@ class Nedelec(finite_element.CiarletElement):
         if ref_el.is_macrocell():
             base_element = type(self)(ref_el.get_parent(), degree)
             poly_set = macro.MacroPolynomialSet(ref_el, base_element)
-        elif ref_el.get_spatial_dimension() == 3:
-            poly_set = NedelecSpace3D(ref_el, degree)
-        elif ref_el.get_spatial_dimension() == 2:
-            poly_set = NedelecSpace2D(ref_el, degree)
         else:
-            raise Exception("Not implemented")
+            poly_set = NedelecSpace(ref_el, degree)
         dual = NedelecDual(ref_el, degree, variant, interpolant_deg, quad_scheme)
         formdegree = 1  # 1-form
         super().__init__(poly_set, dual, degree, formdegree, mapping="covariant piola")

@@ -25,6 +25,8 @@ from FIAT.guzman_neilan import (
 from FIAT.restricted import RestrictedElement
 from FIAT.quadrature import FacetQuadratureRule
 
+from ..utils import span_equal, span_greater_equal
+
 T = ufc_simplex(2)
 S = ufc_simplex(3)
 
@@ -39,19 +41,6 @@ def rHCT(cell):
 
 def rAQ(cell):
     return RestrictedElement(AQ(cell, reduced=True), indices=list(range(9)))
-
-
-def span_greater_equal(A, B):
-    # span(A) >= span(B)
-    A = A.reshape(A.shape[0], -1).T
-    B = B.reshape(B.shape[0], -1).T
-    x, *_ = numpy.linalg.lstsq(A, B)
-    return numpy.allclose(A @ x, B)
-
-
-def span_equal(A, B):
-    # span(A) == span(B)
-    return span_greater_equal(A, B) and span_greater_equal(B, A)
 
 
 def div(U):
@@ -355,6 +344,17 @@ def test_gn_trace(sd, degree):
             tangential_trace = numpy.tensordot(vals, t, axes=(1, 0))
             tangential_moments = inner(tangential_trace, phis_at_qpts, Q.get_weights())
             assert numpy.allclose(tangential_moments, 0)
+
+
+def test_rotated_br_trace():
+    # The normal trace of the rotated element is linear on each edge
+    br = BernardiRaugel(T, rotated=True)
+    vertices = numpy.asarray(T.get_vertices())
+    for e, (v0, v1) in T.get_topology()[1].items():
+        pts = [vertices[v0], (vertices[v0] + vertices[v1]) / 2, vertices[v1]]
+        vals = br.tabulate(0, pts)[(0, 0)][:9]
+        normal_trace = numpy.tensordot(vals, T.compute_normal(e), axes=(1, 0))
+        assert numpy.allclose(normal_trace[:, 1], (normal_trace[:, 0] + normal_trace[:, 2]) / 2)
 
 
 @pytest.mark.parametrize("cell, family, degree",

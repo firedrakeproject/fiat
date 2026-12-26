@@ -152,7 +152,7 @@ class FiniteElementBase(AbstractFiniteElement):
 
     def is_cellwise_constant(self, component=None):
         """Return whether the basis functions of this element is spatially constant over each cell."""
-        return self._is_globally_constant() or self.degree() == 0
+        return self._is_globally_constant() or self.embedded_superdegree == 0
 
     def value_shape(self, domain=None):
         """Return the shape of the value space on a physical domain."""

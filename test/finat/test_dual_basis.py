@@ -16,7 +16,7 @@ from finat.point_set import PointSet, UnionPointSet
 from finat.quadrature import QuadratureRule
 from finat.quadrature_element import QuadratureElement
 from gem.interpreter import evaluate
-from FIAT import ufc_simplex
+from FIAT import ufc_cell, ufc_simplex
 
 
 @pytest.mark.parametrize("dim", (2, 3))
@@ -67,10 +67,8 @@ def check_dual_basis(element):
     Q, x = element.dual_basis
     assert Q.shape == element.index_shape + element.value_shape
     assert set(Q.free_indices) == set(x.indices)
-    summands = as_enriched(element)
-    if summands is not None:
-        assert len(x.points) == sum(len(e.dual_basis[1].points)
-                                    for e in summands._summands)
+    assert len(x.points) == sum(len(e.dual_basis[1].points)
+                                for e in element.summands)
 
     i = element.get_indices()
     j = element.get_indices()
@@ -104,8 +102,18 @@ def test_enriched_element_dual_basis():
     check_dual_basis(enriched)
 
 
-@pytest.mark.parametrize("repeated", (False, True))
-def test_quadrature_element_on_union_of_points(repeated: bool) -> None:
+def test_mixed_enriched_element_dual_evaluation():
+    """Dual-evaluate a mixed NCE x Q element on an extruded cell."""
+    cell = ufl.TensorProductCell(ufl.quadrilateral, ufl.interval)
+    nce = create_element(finat.ufl.FiniteElement("NCE", cell, 1))
+    q = create_element(finat.ufl.FiniteElement("Q", cell, 1))
+    mixed = finat.MixedElement([nce, q])
+
+    check_nodal(mixed)
+
+
+@pytest.mark.parametrize("layout", ("distinct", "repeated", "single"))
+def test_quadrature_element_on_union_of_points(layout: str):
     # Firedrake interpolates through a quadrature space on the points of the
     # target's dual basis, which for a direct sum is a union.  That element
     # has to evaluate on each point set of the union, just as the sum does.
@@ -113,8 +121,10 @@ def test_quadrature_element_on_union_of_points(repeated: bool) -> None:
     enriched = restricted_lagrange_sum(cell)
 
     _, ps = enriched.dual_basis
-    if repeated:
+    if layout == "repeated":
         ps = UnionPointSet([ps, PointSet(ps.point_sets[0].points.copy())])
+    elif layout == "single":
+        ps = UnionPointSet(ps.point_sets[:1])
     # The weights are not used, this quadrature scheme is not for integration.
     rule = QuadratureRule(ps, numpy.full(len(ps.points), numpy.nan), ref_el=cell)
     element = QuadratureElement(cell, rule)
@@ -145,6 +155,31 @@ def test_hdivcurl_dual_basis(family, degree):
     check_dual_basis(element)
 
 
+@pytest.mark.parametrize("family", [finat.BrezziDouglasMariniCubeEdge, finat.BrezziDouglasMariniCubeFace,
+                                    finat.TrimmedSerendipityEdge, finat.TrimmedSerendipityFace,
+                                    finat.TrimmedSerendipityCurl, finat.TrimmedSerendipityDiv])
+@pytest.mark.parametrize("degree", [1, 3])
+def test_quadrilateral_moment_dual_basis(family, degree):
+    check_nodal(family(ufc_cell("quadrilateral"), degree))
+
+
+@pytest.mark.parametrize("family", [finat.TrimmedSerendipityEdge, finat.TrimmedSerendipityCurl,
+                                    finat.TrimmedSerendipityDiv])
+@pytest.mark.parametrize("degree", [1, 4])
+def test_hexahedron_moment_dual_basis(family, degree):
+    check_nodal(family(ufc_cell("hexahedron"), degree))
+
+
+@pytest.mark.parametrize("cell", ["quadrilateral", "hexahedron"])
+def test_scalar_serendipity_dual_basis(cell):
+    check_nodal(finat.Serendipity(ufc_cell(cell), 4))
+
+
+def test_moment_dual_basis_is_not_pointwise():
+    element = finat.TrimmedSerendipityFace(ufc_cell("quadrilateral"), 2)
+    assert not element.has_pointwise_dual_basis
+
+
 def test_non_nodal_enriched_element_has_no_dual_basis():
     # MINI: the linear basis functions are not zero at the bubble's point, so
     # the functionals of the sum are not dual to its basis.  The weights are
@@ -166,13 +201,13 @@ def test_integrated_legendre_dual_evaluation():
     check_nodal(element)
 
 
-def test_restricted_integrated_legendre_dual_basis() -> None:
+def test_restricted_integrated_legendre_dual_basis():
     element = finat.RestrictedElement(
         finat.IntegratedLegendre(ufc_simplex(1), 5), restriction_domain="interior")
     check_dual_basis(element)
 
 
-def test_restricted_integrated_legendre_quadrature_entity_numbering() -> None:
+def test_restricted_integrated_legendre_quadrature_entity_numbering():
     cell = ufc_simplex(2)
     element = finat.RestrictedElement(
         finat.IntegratedLegendre(cell, 3), restriction_domain="interior")
@@ -475,3 +510,45 @@ def test_plain_integral_facet_moments(ref_to_phys):
     lengths = [ref_to_phys[2].phys_cell.volume_of_subcomplex(1, e) for e in range(3)]
     assert numpy.allclose(B, numpy.diag(lengths))
     assert numpy.allclose(B @ M.T, numpy.eye(3))
+
+
+@pytest.fixture(params=[
+    pytest.param(lambda: finat.Lagrange(ufc_simplex(2), 3), id="P3-triangle"),
+    pytest.param(lambda: finat.DiscontinuousLagrange(ufc_simplex(3), 2), id="DG2-tetrahedron"),
+    pytest.param(lambda: finat.TensorProductElement([finat.GaussLobattoLegendre(ufc_simplex(1), 4),
+                                                     finat.GaussLobattoLegendre(ufc_simplex(1), 4)]),
+                 id="GLL4-quadrilateral"),
+])
+def make_nodal_element(request):
+    """Return a function that makes a new instance of a nodal element."""
+    return request.param
+
+
+def tabulation_values(element, ps):
+    """Evaluate the values and the first derivatives of the basis at a point set."""
+    beta = element.get_indices()
+    return {alpha: evaluate([gem.ComponentTensor(gem.Indexed(table, beta), beta + ps.indices)])[0].arr
+            for alpha, table in element.basis_evaluation(1, ps).items()}
+
+
+def test_basis_tabulates_to_delta_at_its_dual_points(make_nodal_element):
+    element = make_nodal_element()
+    Q, x = element.dual_basis
+    table = element.basis_evaluation(0, x)[(0,) * element.cell.get_spatial_dimension()]
+    assert not gem.extract_type([table], gem.Literal)
+
+
+def test_tabulation_at_dual_points_matches_equal_element(make_nodal_element):
+    """The tabulation at the nodes of an element must not depend on whether
+    the points come from the element itself or from another equal element."""
+    element = make_nodal_element()
+    other = make_nodal_element()
+    Q, x = element.dual_basis
+    expected = tabulation_values(other, x)
+    result = tabulation_values(element, x)
+    assert result.keys() == expected.keys()
+    assert all(numpy.allclose(result[alpha], expected[alpha]) for alpha in expected)
+
+
+def test_dual_evaluation_of_basis_is_identity(make_nodal_element):
+    check_nodal(make_nodal_element())
