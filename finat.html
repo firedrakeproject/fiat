@@ -2704,13 +2704,14 @@ conforming element.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="finat.hdivcurl.select_component">
-<span class="sig-prename descclassname"><span class="pre">finat.hdivcurl.</span></span><span class="sig-name descname"><span class="pre">select_component</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">zeta</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">components</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/hdivcurl.html#select_component"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.hdivcurl.select_component" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">finat.hdivcurl.</span></span><span class="sig-name descname"><span class="pre">select_component</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">zeta</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">components</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">offset</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/hdivcurl.html#select_component"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.hdivcurl.select_component" title="Link to this definition">¶</a></dt>
 <dd><p>Select one component of a vector with the vector’s value index.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>zeta</strong> – the value index of the vector</p></li>
 <li><p><strong>components</strong> – the scalar components of the vector, in order</p></li>
+<li><p><strong>offset</strong> – the first component of the factor in the product cell</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -2723,14 +2724,14 @@ coincide.</p>
 </dd></dl>
 
 <dl class="py function">
-<dt class="sig sig-object py" id="finat.hdivcurl.select_hcurl_transformer">
-<span class="sig-prename descclassname"><span class="pre">finat.hdivcurl.</span></span><span class="sig-name descname"><span class="pre">select_hcurl_transformer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">element</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/hdivcurl.html#select_hcurl_transformer"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.hdivcurl.select_hcurl_transformer" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="finat.hdivcurl.select_hdiv_transformer">
-<span class="sig-prename descclassname"><span class="pre">finat.hdivcurl.</span></span><span class="sig-name descname"><span class="pre">select_hdiv_transformer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">element</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/hdivcurl.html#select_hdiv_transformer"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.hdivcurl.select_hdiv_transformer" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
+<dt class="sig sig-object py" id="finat.hdivcurl.select_vector_transformer">
+<span class="sig-prename descclassname"><span class="pre">finat.hdivcurl.</span></span><span class="sig-name descname"><span class="pre">select_vector_transformer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">element</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mapping</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/finat/hdivcurl.html#select_vector_transformer"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#finat.hdivcurl.select_vector_transformer" title="Link to this definition">¶</a></dt>
+<dd><p>Return the component map from a tensor product to H(curl) or H(div).</p>
+<p>Select the factor carrying a 1-form for H(curl) or a (d-1)-form
+for H(div), where d is the dimension of the factor. Place its
+components after the coordinate axes of the preceding factors.
+Rotate planar vectors when the Piola mapping changes.</p>
+</dd></dl>
 
 </section>
 <section id="module-finat.hermite">
@@ -5898,8 +5899,7 @@ provides physical geometry callbacks (may be None).</p></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#finat.hdivcurl.select_component"><code class="docutils literal notranslate"><span class="pre">select_component()</span></code></a></li>
-<li><a class="reference internal" href="#finat.hdivcurl.select_hcurl_transformer"><code class="docutils literal notranslate"><span class="pre">select_hcurl_transformer()</span></code></a></li>
-<li><a class="reference internal" href="#finat.hdivcurl.select_hdiv_transformer"><code class="docutils literal notranslate"><span class="pre">select_hdiv_transformer()</span></code></a></li>
+<li><a class="reference internal" href="#finat.hdivcurl.select_vector_transformer"><code class="docutils literal notranslate"><span class="pre">select_vector_transformer()</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#module-finat.hermite">finat.hermite module</a><ul>

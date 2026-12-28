@@ -39,7 +39,6 @@
 <span></span><span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">reduce</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.hdivcurl</span><span class="w"> </span><span class="kn">import</span> <span class="n">Hdiv</span><span class="p">,</span> <span class="n">Hcurl</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">FIAT.reference_element</span><span class="w"> </span><span class="kn">import</span> <span class="n">LINE</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">gem</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">gem.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">cached_property</span>
@@ -173,7 +172,7 @@
         <span class="k">if</span> <span class="n">formdegree</span> <span class="o">!=</span> <span class="n">wrappee</span><span class="o">.</span><span class="n">cell</span><span class="o">.</span><span class="n">get_spatial_dimension</span><span class="p">()</span> <span class="o">-</span> <span class="mi">1</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"H(div) requires (n-1)-form element!"</span><span class="p">)</span>
 
-        <span class="n">transform</span> <span class="o">=</span> <span class="n">select_hdiv_transformer</span><span class="p">(</span><span class="n">wrappee</span><span class="p">)</span>
+        <span class="n">transform</span> <span class="o">=</span> <span class="n">select_vector_transformer</span><span class="p">(</span><span class="n">wrappee</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">mapping</span><span class="p">)</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">wrappee</span><span class="p">,</span> <span class="n">transform</span><span class="p">)</span>
 
     <span class="nd">@property</span>
@@ -204,7 +203,7 @@
         <span class="k">if</span> <span class="n">formdegree</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"H(curl) requires 1-form element!"</span><span class="p">)</span>
 
-        <span class="n">transform</span> <span class="o">=</span> <span class="n">select_hcurl_transformer</span><span class="p">(</span><span class="n">wrappee</span><span class="p">)</span>
+        <span class="n">transform</span> <span class="o">=</span> <span class="n">select_vector_transformer</span><span class="p">(</span><span class="n">wrappee</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">mapping</span><span class="p">)</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">wrappee</span><span class="p">,</span> <span class="n">transform</span><span class="p">)</span>
 
     <span class="nd">@property</span>
@@ -223,11 +222,12 @@
 
 <div class="viewcode-block" id="select_component">
 <a class="viewcode-back" href="../../finat.html#finat.hdivcurl.select_component">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">select_component</span><span class="p">(</span><span class="n">zeta</span><span class="p">,</span> <span class="n">components</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">select_component</span><span class="p">(</span><span class="n">zeta</span><span class="p">,</span> <span class="n">components</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="mi">0</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Select one component of a vector with the vector's value index.</span>
 
 <span class="sd">    :arg zeta: the value index of the vector</span>
 <span class="sd">    :arg components: the scalar components of the vector, in order</span>
+<span class="sd">    :arg offset: the first component of the factor in the product cell</span>
 <span class="sd">    :returns: the component that ``zeta`` selects</span>
 
 <span class="sd">    Selecting with a :class:`gem.Delta` keeps the components apart, so that</span>
@@ -235,90 +235,52 @@
 <span class="sd">    coincide.</span>
 <span class="sd">    """</span>
     <span class="k">return</span> <span class="n">reduce</span><span class="p">(</span><span class="n">gem</span><span class="o">.</span><span class="n">Sum</span><span class="p">,</span> <span class="p">(</span><span class="n">gem</span><span class="o">.</span><span class="n">Product</span><span class="p">(</span><span class="n">gem</span><span class="o">.</span><span class="n">Delta</span><span class="p">(</span><span class="n">zeta</span><span class="p">,</span> <span class="n">i</span><span class="p">),</span> <span class="n">v</span><span class="p">)</span>
-                            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">components</span><span class="p">)))</span></div>
+                            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">components</span><span class="p">,</span> <span class="n">start</span><span class="o">=</span><span class="n">offset</span><span class="p">)))</span></div>
 
 
 
-<div class="viewcode-block" id="select_hdiv_transformer">
-<a class="viewcode-back" href="../../finat.html#finat.hdivcurl.select_hdiv_transformer">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">select_hdiv_transformer</span><span class="p">(</span><span class="n">element</span><span class="p">):</span>
-    <span class="c1"># Assume: something x interval</span>
-    <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">element</span><span class="o">.</span><span class="n">factors</span><span class="p">)</span> <span class="o">==</span> <span class="mi">2</span>
-    <span class="k">assert</span> <span class="n">element</span><span class="o">.</span><span class="n">factors</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">cell</span><span class="o">.</span><span class="n">get_shape</span><span class="p">()</span> <span class="o">==</span> <span class="n">LINE</span>
+<div class="viewcode-block" id="select_vector_transformer">
+<a class="viewcode-back" href="../../finat.html#finat.hdivcurl.select_vector_transformer">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">select_vector_transformer</span><span class="p">(</span><span class="n">element</span><span class="p">,</span> <span class="n">mapping</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Return the component map from a tensor product to H(curl) or H(div).</span>
 
-    <span class="c1"># Globally consistent edge orientations of the reference</span>
-    <span class="c1"># quadrilateral: rightward horizontally, upward vertically.</span>
-    <span class="c1"># Their rotation by 90 degrees anticlockwise is interpreted as the</span>
-    <span class="c1"># positive direction for normal vectors.</span>
-    <span class="n">ks</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">fe</span><span class="o">.</span><span class="n">formdegree</span> <span class="k">for</span> <span class="n">fe</span> <span class="ow">in</span> <span class="n">element</span><span class="o">.</span><span class="n">factors</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">ks</span> <span class="o">==</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">):</span>
-        <span class="c1"># Make the scalar value the leftward-pointing normal on the</span>
-        <span class="c1"># y-aligned edges.</span>
-        <span class="k">return</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">,</span> <span class="n">zeta</span><span class="p">:</span> <span class="n">select_component</span><span class="p">(</span><span class="n">zeta</span><span class="p">,</span> <span class="p">[</span><span class="n">gem</span><span class="o">.</span><span class="n">Product</span><span class="p">(</span><span class="n">gem</span><span class="o">.</span><span class="n">Literal</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">),</span> <span class="n">v</span><span class="p">),</span> <span class="n">gem</span><span class="o">.</span><span class="n">Zero</span><span class="p">()])</span>
-    <span class="k">elif</span> <span class="n">ks</span> <span class="o">==</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">):</span>
-        <span class="c1"># Make the scalar value the upward-pointing normal on the</span>
-        <span class="c1"># x-aligned edges.</span>
-        <span class="k">return</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">,</span> <span class="n">zeta</span><span class="p">:</span> <span class="n">select_component</span><span class="p">(</span><span class="n">zeta</span><span class="p">,</span> <span class="p">[</span><span class="n">gem</span><span class="o">.</span><span class="n">Zero</span><span class="p">(),</span> <span class="n">v</span><span class="p">])</span>
-    <span class="k">elif</span> <span class="n">ks</span> <span class="o">==</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">):</span>
-        <span class="c1"># Same for 3D, so z-plane.</span>
-        <span class="k">return</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">,</span> <span class="n">zeta</span><span class="p">:</span> <span class="n">select_component</span><span class="p">(</span><span class="n">zeta</span><span class="p">,</span> <span class="p">[</span><span class="n">gem</span><span class="o">.</span><span class="n">Zero</span><span class="p">(),</span> <span class="n">gem</span><span class="o">.</span><span class="n">Zero</span><span class="p">(),</span> <span class="n">v</span><span class="p">])</span>
-    <span class="k">elif</span> <span class="n">ks</span> <span class="o">==</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">):</span>
-        <span class="k">if</span> <span class="n">element</span><span class="o">.</span><span class="n">mapping</span> <span class="o">==</span> <span class="s2">"contravariant piola"</span><span class="p">:</span>
-            <span class="c1"># Pad the 2-vector normal on the "base" cell into a</span>
-            <span class="c1"># 3-vector, maintaining direction.</span>
-            <span class="k">return</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">,</span> <span class="n">zeta</span><span class="p">:</span> <span class="n">select_component</span><span class="p">(</span><span class="n">zeta</span><span class="p">,</span> <span class="p">[</span><span class="n">gem</span><span class="o">.</span><span class="n">Indexed</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,)),</span>
-                                                           <span class="n">gem</span><span class="o">.</span><span class="n">Indexed</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,)),</span>
-                                                           <span class="n">gem</span><span class="o">.</span><span class="n">Zero</span><span class="p">()])</span>
-        <span class="k">elif</span> <span class="n">element</span><span class="o">.</span><span class="n">mapping</span> <span class="o">==</span> <span class="s2">"covariant piola"</span><span class="p">:</span>
-            <span class="c1"># Rotate the 2-vector tangential component on the "base"</span>
-            <span class="c1"># cell 90 degrees anticlockwise into a 3-vector and pad.</span>
-            <span class="k">return</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">,</span> <span class="n">zeta</span><span class="p">:</span> <span class="n">select_component</span><span class="p">(</span><span class="n">zeta</span><span class="p">,</span> <span class="p">[</span><span class="n">gem</span><span class="o">.</span><span class="n">Indexed</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,)),</span>
-                                                           <span class="n">gem</span><span class="o">.</span><span class="n">Product</span><span class="p">(</span><span class="n">gem</span><span class="o">.</span><span class="n">Literal</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">),</span> <span class="n">gem</span><span class="o">.</span><span class="n">Indexed</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,))),</span>
-                                                           <span class="n">gem</span><span class="o">.</span><span class="n">Zero</span><span class="p">()])</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="k">assert</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"Unexpected original mapping!"</span>
+<span class="sd">    Select the factor carrying a 1-form for H(curl) or a (d-1)-form</span>
+<span class="sd">    for H(div), where d is the dimension of the factor. Place its</span>
+<span class="sd">    components after the coordinate axes of the preceding factors.</span>
+<span class="sd">    Rotate planar vectors when the Piola mapping changes.</span>
+<span class="sd">    """</span>
+    <span class="n">hdiv</span> <span class="o">=</span> <span class="n">mapping</span> <span class="o">==</span> <span class="s2">"contravariant piola"</span>
+
+    <span class="n">offset</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">for</span> <span class="n">factor</span> <span class="ow">in</span> <span class="n">element</span><span class="o">.</span><span class="n">factors</span><span class="p">:</span>
+        <span class="n">dim</span> <span class="o">=</span> <span class="n">factor</span><span class="o">.</span><span class="n">cell</span><span class="o">.</span><span class="n">get_spatial_dimension</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">factor</span><span class="o">.</span><span class="n">formdegree</span> <span class="o">==</span> <span class="p">(</span><span class="n">dim</span> <span class="o">-</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">hdiv</span> <span class="k">else</span> <span class="mi">1</span><span class="p">):</span>
+            <span class="k">break</span>
+        <span class="n">offset</span> <span class="o">+=</span> <span class="n">dim</span>
     <span class="k">else</span><span class="p">:</span>
-        <span class="k">assert</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"Unexpected form degree combination!"</span></div>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"No factor carries the required form for </span><span class="si">{</span><span class="n">mapping</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
 
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">element</span><span class="o">.</span><span class="n">value_shape</span><span class="p">:</span>
+        <span class="c1"># Use the globally consistent edge orientations of the reference</span>
+        <span class="c1"># quadrilateral, rightward horizontally and upward vertically,</span>
+        <span class="c1"># as the positive directions for tangential vectors. Rotate them</span>
+        <span class="c1"># 90 degrees anticlockwise for the positive normal directions.</span>
+        <span class="n">sign</span> <span class="o">=</span> <span class="n">gem</span><span class="o">.</span><span class="n">Literal</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span> <span class="k">if</span> <span class="n">hdiv</span> <span class="ow">and</span> <span class="n">offset</span> <span class="o">==</span> <span class="mi">0</span> <span class="k">else</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="k">return</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">,</span> <span class="n">zeta</span><span class="p">:</span> <span class="n">select_component</span><span class="p">(</span><span class="n">zeta</span><span class="p">,</span> <span class="p">(</span><span class="n">sign</span> <span class="o">*</span> <span class="n">v</span><span class="p">,),</span> <span class="n">offset</span><span class="p">)</span>
 
+    <span class="k">if</span> <span class="n">element</span><span class="o">.</span><span class="n">mapping</span> <span class="o">==</span> <span class="n">mapping</span><span class="p">:</span>
+        <span class="c1"># Pad the vector on the base cell, maintaining its direction.</span>
+        <span class="k">return</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">,</span> <span class="n">zeta</span><span class="p">:</span> <span class="n">select_component</span><span class="p">(</span><span class="n">zeta</span><span class="p">,</span> <span class="p">(</span><span class="n">v</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">dim</span><span class="p">)),</span> <span class="n">offset</span><span class="p">)</span>
 
-<div class="viewcode-block" id="select_hcurl_transformer">
-<a class="viewcode-back" href="../../finat.html#finat.hdivcurl.select_hcurl_transformer">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">select_hcurl_transformer</span><span class="p">(</span><span class="n">element</span><span class="p">):</span>
-    <span class="c1"># Assume: something x interval</span>
-    <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">element</span><span class="o">.</span><span class="n">factors</span><span class="p">)</span> <span class="o">==</span> <span class="mi">2</span>
-    <span class="k">assert</span> <span class="n">element</span><span class="o">.</span><span class="n">factors</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">cell</span><span class="o">.</span><span class="n">get_shape</span><span class="p">()</span> <span class="o">==</span> <span class="n">LINE</span>
-
-    <span class="c1"># Globally consistent edge orientations of the reference</span>
-    <span class="c1"># quadrilateral: rightward horizontally, upward vertically.</span>
-    <span class="c1"># Tangential vectors interpret these as the positive direction.</span>
-    <span class="n">dim</span> <span class="o">=</span> <span class="n">element</span><span class="o">.</span><span class="n">cell</span><span class="o">.</span><span class="n">get_spatial_dimension</span><span class="p">()</span>
-    <span class="n">ks</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">fe</span><span class="o">.</span><span class="n">formdegree</span> <span class="k">for</span> <span class="n">fe</span> <span class="ow">in</span> <span class="n">element</span><span class="o">.</span><span class="n">factors</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">element</span><span class="o">.</span><span class="n">mapping</span> <span class="o">==</span> <span class="s2">"affine"</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">ks</span> <span class="o">==</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">):</span>
-            <span class="c1"># Can only be 2D.  Make the scalar value the</span>
-            <span class="c1"># rightward-pointing tangential on the x-aligned edges.</span>
-            <span class="k">return</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">,</span> <span class="n">zeta</span><span class="p">:</span> <span class="n">select_component</span><span class="p">(</span><span class="n">zeta</span><span class="p">,</span> <span class="p">[</span><span class="n">v</span><span class="p">,</span> <span class="n">gem</span><span class="o">.</span><span class="n">Zero</span><span class="p">()])</span>
-        <span class="k">elif</span> <span class="n">ks</span> <span class="o">==</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">):</span>
-            <span class="c1"># Can be any spatial dimension.  Make the scalar value the</span>
-            <span class="c1"># upward-pointing tangential.</span>
-            <span class="k">return</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">,</span> <span class="n">zeta</span><span class="p">:</span> <span class="n">select_component</span><span class="p">(</span><span class="n">zeta</span><span class="p">,</span> <span class="p">[</span><span class="n">gem</span><span class="o">.</span><span class="n">Zero</span><span class="p">()]</span> <span class="o">*</span> <span class="p">(</span><span class="n">dim</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">+</span> <span class="p">[</span><span class="n">v</span><span class="p">])</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="k">assert</span> <span class="kc">False</span>
-    <span class="k">elif</span> <span class="n">element</span><span class="o">.</span><span class="n">mapping</span> <span class="o">==</span> <span class="s2">"covariant piola"</span><span class="p">:</span>
-        <span class="c1"># Second factor must be continuous interval.  Just padding.</span>
-        <span class="k">return</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">,</span> <span class="n">zeta</span><span class="p">:</span> <span class="n">select_component</span><span class="p">(</span><span class="n">zeta</span><span class="p">,</span> <span class="p">[</span><span class="n">gem</span><span class="o">.</span><span class="n">Indexed</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,)),</span>
-                                                       <span class="n">gem</span><span class="o">.</span><span class="n">Indexed</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,)),</span>
-                                                       <span class="n">gem</span><span class="o">.</span><span class="n">Zero</span><span class="p">()])</span>
-    <span class="k">elif</span> <span class="n">element</span><span class="o">.</span><span class="n">mapping</span> <span class="o">==</span> <span class="s2">"contravariant piola"</span><span class="p">:</span>
-        <span class="c1"># Second factor must be continuous interval.  Rotate the</span>
-        <span class="c1"># 2-vector tangential component on the "base" cell 90 degrees</span>
-        <span class="c1"># clockwise into a 3-vector and pad.</span>
-        <span class="k">return</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">,</span> <span class="n">zeta</span><span class="p">:</span> <span class="n">select_component</span><span class="p">(</span><span class="n">zeta</span><span class="p">,</span> <span class="p">[</span><span class="n">gem</span><span class="o">.</span><span class="n">Product</span><span class="p">(</span><span class="n">gem</span><span class="o">.</span><span class="n">Literal</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">),</span> <span class="n">gem</span><span class="o">.</span><span class="n">Indexed</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,))),</span>
-                                                       <span class="n">gem</span><span class="o">.</span><span class="n">Indexed</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,)),</span>
-                                                       <span class="n">gem</span><span class="o">.</span><span class="n">Zero</span><span class="p">()])</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="k">assert</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"Unexpected original mapping!"</span></div>
+    <span class="k">if</span> <span class="n">dim</span> <span class="o">!=</span> <span class="mi">2</span> <span class="ow">or</span> <span class="n">element</span><span class="o">.</span><span class="n">mapping</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">"covariant piola"</span><span class="p">,</span> <span class="s2">"contravariant piola"</span><span class="p">}:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Cannot convert </span><span class="si">{</span><span class="n">element</span><span class="o">.</span><span class="n">mapping</span><span class="si">}</span><span class="s2"> to </span><span class="si">{</span><span class="n">mapping</span><span class="si">}</span><span class="s2"> in dimension </span><span class="si">{</span><span class="n">dim</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">hdiv</span><span class="p">:</span>
+        <span class="c1"># Rotate the tangential vector on the base cell 90 degrees</span>
+        <span class="c1"># clockwise and pad it into a 3-vector.</span>
+        <span class="k">return</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">,</span> <span class="n">zeta</span><span class="p">:</span> <span class="n">select_component</span><span class="p">(</span><span class="n">zeta</span><span class="p">,</span> <span class="p">(</span><span class="n">v</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="o">-</span><span class="n">v</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="n">offset</span><span class="p">)</span>
+    <span class="c1"># Rotate the normal vector on the base cell 90 degrees</span>
+    <span class="c1"># anticlockwise and pad it into a 3-vector.</span>
+    <span class="k">return</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">,</span> <span class="n">zeta</span><span class="p">:</span> <span class="n">select_component</span><span class="p">(</span><span class="n">zeta</span><span class="p">,</span> <span class="p">(</span><span class="o">-</span><span class="n">v</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">v</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="n">offset</span><span class="p">)</span></div>
 
 </pre></div>
 
