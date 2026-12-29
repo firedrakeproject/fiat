@@ -8,7 +8,9 @@ name = "firedrake-fiat"
 version = "2026.5.0.dev0"
 dependencies = [
   # TODO RELEASE
-  "fenics-ufl @ git+https://github.com/FEniCS/ufl.git@main",
+  # Pinned for FUSE to match Firedrake indiamai/fuse, which cannot use later UFL
+  # (FEniCS/ufl#401). pip rejects two different references to fenics-ufl.
+  "fenics-ufl @ git+https://github.com/FEniCS/ufl.git@a41d4b879684efe37fbdd13d4cb9203a7cd28e3e",
   "numpy>=1.16",
   "recursivenodes",
   "scipy",
