@@ -14,7 +14,7 @@
 from abc import abstractmethod, abstractproperty
 from hashlib import md5
 from typing import Sequence, Union
-from enum import Enum
+from enum import StrEnum
 
 from ufl import pullback
 from ufl.cell import AbstractCell, as_cell as as_cell_ufl
@@ -294,9 +294,9 @@ class FiniteElementBase(AbstractFiniteElement):
             raise ValueError(f"Unsupported mapping: {self.mapping()}")
 
 
-class CellBackend(Enum):
-    FIAT = 1
-    FUSE = 2
+class CellBackend(StrEnum):
+    FIAT = "FIAT"
+    FUSE = "FUSE"
 
 
 def as_cell(cell: AbstractCell | str | tuple[AbstractCell, ...], cell_backend: CellBackend = CellBackend.FIAT) -> AbstractCell:

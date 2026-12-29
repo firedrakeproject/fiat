@@ -36,8 +36,7 @@ class FuseElement(FiniteElementBase):
 
     def __repr__(self):
         # the repr identifies the element in UFL and Firedrake caches: the
-        # triple's description and the cell 
-        import fuse
+        # triple's description and the cell
         return f"FuseElement({self.triple!r}, {self.cell!r})"
 
     def __str__(self):
