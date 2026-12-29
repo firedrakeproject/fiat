@@ -200,7 +200,10 @@ def convert_finiteelement(element, **kwargs):
             raise ValueError("%s is supported, but handled incorrectly" %
                              element.family())
         finat_elem, deps = _create_element(element, **kwargs)
-        return finat.FlattenedDimensions(finat_elem), deps | {"cell_backend"}
+        # cell_backend is deliberately not a dependency: the element built the
+        # first time holds for every later call, whatever backend they pass.
+        # Not every caller (e.g. TSFC) passes the backend yet.
+        return finat.FlattenedDimensions(finat_elem), deps
 
     deps = set()
     finat_kwargs = {}
