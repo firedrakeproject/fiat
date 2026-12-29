@@ -5,6 +5,8 @@ from itertools import chain, product
 
 import numpy
 
+from FIAT.precision import calibrate_tolerance
+
 import gem
 from gem.utils import safe_repr
 
@@ -46,6 +48,23 @@ class AbstractPointSet(abc.ABC):
     def expression(self):
         """GEM expression describing the points, with free indices
         ``self.indices`` and shape (point dimension,)."""
+
+    def almost_equal(self, other, tolerance=None):
+        """Approximate numerical equality of point sets."""
+        if type(self) is not type(other) or self.points.shape != other.points.shape:
+            return False
+        if tolerance is None:
+            tolerance = calibrate_tolerance(1e-12, self.points.dtype)
+        return numpy.allclose(self.points, other.points, rtol=0, atol=tolerance)
+
+    @cached_property
+    def point_sets(self):
+        """The point sets this point set is a union of.
+
+        A plain point set is the union of just itself; overridden by
+        :class:`UnionPointSet` for the point sets it is actually a union of.
+        """
+        return (self,)
 
 
 class PointSingleton(AbstractPointSet):
@@ -163,12 +182,6 @@ class PointSet(AbstractPointSet):
     def expression(self):
         return gem.partial_indexed(gem.Literal(self.points), self.indices)
 
-    def almost_equal(self, other, tolerance=1e-12):
-        """Approximate numerical equality of point sets"""
-        return type(self) is type(other) and \
-            self.points.shape == other.points.shape and \
-            numpy.allclose(self.points, other.points, rtol=0, atol=tolerance)
-
 
 class GaussLegendrePointSet(PointSet):
     """Gauss-Legendre quadrature points on the interval.
@@ -225,12 +238,33 @@ class TensorPointSet(AbstractPointSet):
                 result.append(gem.Indexed(point_set.expression, (i,)))
         return gem.ListTensor(result)
 
-    def almost_equal(self, other, tolerance=1e-12):
+    def almost_equal(self, other, tolerance=None):
         """Approximate numerical equality of point sets"""
         return type(self) is type(other) and \
             len(self.factors) == len(other.factors) and \
             all(s.almost_equal(o, tolerance=tolerance)
                 for s, o in zip(self.factors, other.factors))
+
+
+class UnionPointSet(PointSet):
+    """All of the points of several point sets, along a single point index.
+
+    :arg point_sets: the point sets to take the union of, in the order they
+        occupy the point index.  A union of unions is flattened.
+
+    These are the points of a dual basis that evaluates summand by summand,
+    named so that a function space can be built on them.  The point sets are
+    kept because an element that needs their structure to tabulate -- a tensor
+    product, which cannot factor the union -- tabulates on each in turn.
+    """
+
+    def __init__(self, point_sets):
+        self.point_sets = tuple(chain(*(ps.point_sets for ps in point_sets)))
+        super().__init__(numpy.concatenate([ps.points
+                                            for ps in self.point_sets]))
+
+    def __repr__(self):
+        return f"{type(self).__name__}({self.point_sets!r})"
 
 
 class FacetPointSet(AbstractPointSet):
@@ -279,9 +313,10 @@ class FacetPointSet(AbstractPointSet):
 
     @cached_property
     def expression(self):
-        raise NotImplementedError("Symbolic point expression is not yet implemented for FacetPointSet.")
+        shape = tuple(i.extent for i in self.indices) + (self.dimension,)
+        return gem.partial_indexed(gem.Literal(self.points.reshape(shape)), self.indices)
 
-    def almost_equal(self, other, tolerance=1e-12):
+    def almost_equal(self, other, tolerance=None):
         """Approximate numerical equality of point sets"""
         return type(self) is type(other) and \
             self.cell == other.cell and \

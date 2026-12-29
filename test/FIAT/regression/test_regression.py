@@ -81,7 +81,7 @@ def load_reference(filename, create_data):
 def test_polynomials():
     def create_data():
         ps = polynomial_set.ONPolynomialSet(
-            ref_el=reference_element.DefaultTetrahedron(),
+            ref_el=reference_element.default_simplex(3),
             degree=3
         )
         return ps.get_dmats()
@@ -99,7 +99,7 @@ def test_polynomials():
 def test_polynomials_1D():
     def create_data():
         ps = polynomial_set.ONPolynomialSet(
-            ref_el=reference_element.DefaultLine(),
+            ref_el=reference_element.default_simplex(1),
             degree=3
         )
         return ps.get_dmats()
@@ -116,7 +116,7 @@ def test_polynomials_1D():
 
 def test_expansions():
     def create_data():
-        E = reference_element.DefaultTriangle()
+        E = reference_element.default_simplex(2)
         k = 3
         pts = reference_element.make_lattice(E.get_vertices(), k)
         Phis = expansions.ExpansionSet(E)
@@ -151,7 +151,7 @@ def test_expansions_jet():
         latticeK = 2
         n = 1
         order = 2
-        E = reference_element.DefaultTetrahedron()
+        E = reference_element.default_simplex(3)
         pts = reference_element.make_lattice(E.get_vertices(), latticeK)
         F = expansions.TetrahedronExpansionSet(E)
         return F.tabulate_jet(n, pts, order)

@@ -13,6 +13,10 @@ class DiscontinuousElement(FiniteElementBase):
         self.element = element
 
     @property
+    def needs_coordinate_mapping(self):
+        return self.element.needs_coordinate_mapping
+
+    @property
     def cell(self):
         return self.element.cell
 
@@ -74,6 +78,9 @@ class DiscontinuousElement(FiniteElementBase):
     @property
     def dual_basis(self):
         return self.element.dual_basis
+
+    def _dual_evaluation(self, fn, coordinate_mapping=None):
+        return self.element.dual_evaluation(fn, coordinate_mapping=coordinate_mapping)
 
     @property
     def mapping(self):

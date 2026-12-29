@@ -6,11 +6,12 @@ import gem
 import numpy
 from FIAT.quadrature import GaussLegendreQuadratureLineRule
 from FIAT.quadrature_schemes import create_quadrature as fiat_scheme
-from FIAT.reference_element import LINE, QUADRILATERAL, TENSORPRODUCT
+from FIAT.reference_element import HEXAHEDRON, LINE, QUADRILATERAL, TENSORPRODUCT
 from gem.utils import safe_repr
 
 from finat.point_set import (GaussLegendrePointSet, GaussLobattoLegendrePointSet,
-                             KMVPointSet, PointSet, TensorPointSet)
+                             KMVPointSet, PointSet, PointSingleton,
+                             TensorPointSet)
 
 
 def make_quadrature(ref_el, degree, scheme="default"):
@@ -29,7 +30,7 @@ def make_quadrature(ref_el, degree, scheme="default"):
     :kwarg scheme: The quadrature scheme, can be choosen from ["default", "canonical", "KMV"]
         "default" -> hard-coded scheme for low degree and collapsed Gauss scheme for high degree,
         "canonical" -> collapsed Gauss scheme,
-        "KMV" -> spectral lumped scheme for low degree (<=6 on triangles, <=3 on tetrahedra).
+        "KMV" -> spectral lumped scheme for low degree (<=6 on triangles, <=4 on tetrahedra).
     """
     if ref_el.get_shape() == TENSORPRODUCT:
         try:
@@ -42,7 +43,7 @@ def make_quadrature(ref_el, degree, scheme="default"):
                       for c, d in zip(ref_el.cells, degree)]
         return TensorProductQuadratureRule(quad_rules, ref_el=ref_el)
 
-    if ref_el.get_shape() == QUADRILATERAL:
+    if ref_el.get_shape() in {QUADRILATERAL, HEXAHEDRON}:
         return make_quadrature(ref_el.product, degree, scheme)
 
     if degree < 0:
@@ -64,7 +65,10 @@ def make_quadrature(ref_el, degree, scheme="default"):
         point_set = GaussLegendrePointSet(fiat_rule.get_points())
     else:
         fiat_rule = fiat_scheme(ref_el, degree, scheme)
-        point_set = PointSet(fiat_rule.get_points())
+        if ref_el.get_spatial_dimension() == 0:
+            point_set = PointSingleton(fiat_rule.get_points()[0])
+        else:
+            point_set = PointSet(fiat_rule.get_points())
 
     return QuadratureRule(point_set, fiat_rule.get_weights(), ref_el=ref_el, io_ornt_map_tuple=fiat_rule._intrinsic_orientation_permutation_map_tuple)
 
@@ -151,7 +155,9 @@ class QuadratureRule(AbstractQuadratureRule):
 
     @cached_property
     def weight_expression(self):
-        return gem.Indexed(gem.Literal(self.weights), self.point_set.indices)
+        indices = self.point_set.indices
+        shape = tuple(i.extent for i in indices)
+        return gem.Indexed(gem.Literal(self.weights.reshape(shape)), indices)
 
 
 class TensorProductQuadratureRule(AbstractQuadratureRule):

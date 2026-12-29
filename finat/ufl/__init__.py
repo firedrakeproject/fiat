@@ -20,3 +20,11 @@ from finat.ufl.mixedelement import MixedElement, TensorElement, VectorElement  #
 from finat.ufl.restrictedelement import RestrictedElement  # noqa: F401
 from finat.ufl.tensorproductelement import TensorProductElement  # noqa: F401
 from finat.ufl.fuseelement import FuseElement  # noqa: F401
+
+__all__ = [
+    "BrokenElement", "EnrichedElement", "NodalEnrichedElement",
+    "FiniteElement", "FiniteElementBase", "HCurlElement",
+    "HDivElement", "WithMapping", "HDiv", "HCurl", "MixedElement",
+    "TensorElement", "VectorElement", "RestrictedElement", "TensorProductElement",
+    "FuseElement", "as_cell", "CellBackend",
+]

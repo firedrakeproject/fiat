@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 
 from FIAT.reference_element import LINE, ReferenceElement
-from FIAT.reference_element import Point, UFCInterval, UFCTriangle, UFCTetrahedron
+from FIAT.reference_element import Point, UFCInterval, UFCTriangle, UFCTetrahedron, UFCQuadrilateral, UFCHexahedron
 from FIAT.lagrange import Lagrange
 from FIAT.discontinuous_lagrange import DiscontinuousLagrange   # noqa: F401
 from FIAT.discontinuous_taylor import DiscontinuousTaylor       # noqa: F401
@@ -50,7 +50,7 @@ from FIAT.arnold_winther import ArnoldWinther, ArnoldWintherNC  # noqa: F401
 from FIAT.hu_zhang import HuZhang                               # noqa: F401
 from FIAT.bernardi_raugel import BernardiRaugel                 # noqa: F401
 from FIAT.argyris import Argyris                                # noqa: F401
-from FIAT.hermite import CubicHermite                           # noqa: F401
+from FIAT.hermite import Hermite                                # noqa: F401
 from FIAT.morley import Morley                                  # noqa: F401
 from FIAT.hct import HsiehCloughTocher                          # noqa: F401
 from FIAT.c2_elements import AlfeldC2, BrambleZlamalC2          # noqa: F401
@@ -66,11 +66,19 @@ from FIAT.nodal_enriched import NodalEnrichedElement
 from FIAT.kong_mulder_veldhuizen import KongMulderVeldhuizen    # noqa: F401
 from FIAT.histopolation import Histopolation                    # noqa: F401
 from FIAT.wuxu import WuXuH3NC, WuXuRobustH3NC                  # noqa: F401
+from FIAT.walkington import Walkington                         # noqa: F401
+from FIAT.serendipity import Serendipity                        # noqa: F401
+from FIAT.Sminus import TrimmedSerendipityEdge, TrimmedSerendipityFace  # noqa: F401
+from FIAT.SminusCurl import TrimmedSerendipityCurl              # noqa: F401
+from FIAT.SminusDiv import TrimmedSerendipityDiv                # noqa: F401
+from FIAT.brezzi_douglas_marini_cube import BrezziDouglasMariniCubeEdge, BrezziDouglasMariniCubeFace  # noqa: F401
 
 P = Point()
 I = UFCInterval()  # noqa: E741
 T = UFCTriangle()
 S = UFCTetrahedron()
+Q = UFCQuadrilateral()
+H = UFCHexahedron()
 
 
 def test_basis_derivatives_scaling():
@@ -353,13 +361,20 @@ elements = [
     "Argyris(T, 6, 'integral')",
     "WuXuH3NC(T, 4)",
     "WuXuRobustH3NC(T, 7)",
-    "CubicHermite(I)",
-    "CubicHermite(T)",
-    "CubicHermite(S)",
+    "Hermite(I)",
+    "Hermite(I, 4)",
+    "Hermite(T)",
+    "Hermite(S)",
+    "Hermite(T, reduced=True)",
+    "Hermite(S, reduced=True)",
+    "Walkington(S)",
+    "Walkington(S, reduced=True)",
     "Morley(T)",
     "Morley(S)",
     "BernardiRaugel(T)",
+    "BernardiRaugel(T, rotated=True)",
     "BernardiRaugel(S)",
+    "BernardiRaugel(S, 2)",
     "MardalTaiWinther(T, 1)",
     "MardalTaiWinther(S, 1)",
     "MardalTaiWinther(S, 2)",
@@ -377,6 +392,43 @@ elements = [
     "KongMulderVeldhuizen(T,6)",
     "BrambleZlamalC2(T, 9)",
     "BrambleZlamalC2(T, 10)",
+
+    # Cubical elements
+    "Serendipity(Q, 1)",
+    "Serendipity(Q, 2)",
+    "Serendipity(Q, 3)",
+    "Serendipity(Q, 4)",
+    "Serendipity(H, 1)",
+    "Serendipity(H, 2)",
+    "Serendipity(H, 3)",
+    "Serendipity(H, 4)",
+    "TrimmedSerendipityEdge(Q, 1)",
+    "TrimmedSerendipityEdge(Q, 2)",
+    "TrimmedSerendipityEdge(Q, 3)",
+    "TrimmedSerendipityEdge(H, 1)",
+    "TrimmedSerendipityEdge(H, 2)",
+    "TrimmedSerendipityEdge(H, 3)",
+    "TrimmedSerendipityFace(Q, 1)",
+    "TrimmedSerendipityFace(Q, 2)",
+    "TrimmedSerendipityFace(Q, 3)",
+    "TrimmedSerendipityCurl(Q, 1)",
+    "TrimmedSerendipityCurl(Q, 2)",
+    "TrimmedSerendipityCurl(Q, 3)",
+    "TrimmedSerendipityCurl(H, 1)",
+    "TrimmedSerendipityCurl(H, 2)",
+    "TrimmedSerendipityCurl(H, 3)",
+    "TrimmedSerendipityDiv(Q, 1)",
+    "TrimmedSerendipityDiv(Q, 2)",
+    "TrimmedSerendipityDiv(Q, 3)",
+    "TrimmedSerendipityDiv(H, 1)",
+    "TrimmedSerendipityDiv(H, 2)",
+    "TrimmedSerendipityDiv(H, 3)",
+    "BrezziDouglasMariniCubeEdge(Q, 1)",
+    "BrezziDouglasMariniCubeEdge(Q, 2)",
+    "BrezziDouglasMariniCubeEdge(Q, 3)",
+    "BrezziDouglasMariniCubeFace(Q, 1)",
+    "BrezziDouglasMariniCubeFace(Q, 2)",
+    "BrezziDouglasMariniCubeFace(Q, 3)",
 
     # Macroelements
     "Lagrange(T, 1, 'iso')",
@@ -655,6 +707,8 @@ def test_error_point_high_order(element):
     'Lagrange(T, 1)',
     'Bernstein(I, 1)',
     'Bernstein(T, 1)',
+    'EnrichedElement(Lagrange(I, 1), Bubble(I, 2))',
+    'EnrichedElement(Lagrange(T, 1), Bubble(T, 3))',
 ])
 def test_single_point_tabulation(element):
     L = eval(element)

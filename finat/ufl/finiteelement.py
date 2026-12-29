@@ -11,6 +11,8 @@
 # Modified by Massimiliano Leoni, 2016
 # Modified by Matthew Scroggs, 2023
 
+from itertools import product
+
 from ufl.cell import TensorProductCell
 from finat.ufl.elementlist import canonical_element_description, simplices
 from finat.ufl.finiteelementbase import FiniteElementBase, as_cell
@@ -44,55 +46,36 @@ class FiniteElement(FiniteElementBase):
             family, short_name, degree, reference_value_shape, sobolev_space, mapping, embedded_degree = \
                 canonical_element_description(family, cell, degree, form_degree)
 
-            if family in ["RTCF", "RTCE"]:
-                cell_h, cell_v = cell.sub_cells
-                if cell_h.cellname != "interval":
-                    raise ValueError(f"{family} is available on TensorProductCell(interval, interval) only.")
-                if cell_v.cellname != "interval":
-                    raise ValueError(f"{family} is available on TensorProductCell(interval, interval) only.")
+            if family in {"RTCE", "RTCF", "NCE", "NCF"}:
+                dim = 2 if family in {"RTCE", "RTCF"} else 3
+                cells = tuple(c.cellname for c in cell.sub_cells)
+                extruded = dim == 3 and cells in {("triangle", "interval"), ("quadrilateral", "interval")}
+                if cells != ("interval",) * dim and not extruded:
+                    raise ValueError(f"{family} is not defined on {cell}.")
 
-                C_elt = FiniteElement("CG", "interval", degree, variant=variant)
-                D_elt = FiniteElement("DG", "interval", degree - 1, variant=variant)
+                Ic = FiniteElement("CG", "interval", degree, variant=variant)
+                Id = FiniteElement("DG", "interval", degree - 1, variant=variant)
+                wrapper = HCurl if family in {"RTCE", "NCE"} else HDiv
+                if not extruded:
+                    # Sum the products of interval forms of total degree k.
+                    k = 1 if wrapper is HCurl else dim - 1
+                    forms = (Ic, Id)
+                    return EnrichedElement(*(
+                        wrapper(TensorProductElement(*(forms[i] for i in ks), cell=cell))
+                        for ks in product((0, 1), repeat=dim) if sum(ks) == k
+                    ))
 
-                CxD_elt = TensorProductElement(C_elt, D_elt, cell=cell)
-                DxC_elt = TensorProductElement(D_elt, C_elt, cell=cell)
+                cell_h, _ = cell.sub_cells
+                if family == "NCF":
+                    vector_h = FiniteElement("RT" if cell_h.is_simplex else "RTCF", cell_h, degree, variant=variant)
+                    scalar_h = FiniteElement("DG" if cell_h.is_simplex else "DQ", cell_h, degree - 1, variant=variant)
+                    return EnrichedElement(wrapper(TensorProductElement(vector_h, Id, cell=cell)),
+                                           wrapper(TensorProductElement(scalar_h, Ic, cell=cell)))
 
-                if family == "RTCF":
-                    return EnrichedElement(HDiv(CxD_elt), HDiv(DxC_elt))
-                if family == "RTCE":
-                    return EnrichedElement(HCurl(CxD_elt), HCurl(DxC_elt))
-
-            elif family == "NCF":
-                cell_h, cell_v = cell.sub_cells
-                if cell_h.cellname != "quadrilateral":
-                    raise ValueError(f"{family} is available on TensorProductCell(quadrilateral, interval) only.")
-                if cell_v.cellname != "interval":
-                    raise ValueError(f"{family} is available on TensorProductCell(quadrilateral, interval) only.")
-
-                Qc_elt = FiniteElement("RTCF", "quadrilateral", degree, variant=variant)
-                Qd_elt = FiniteElement("DQ", "quadrilateral", degree - 1, variant=variant)
-
-                Id_elt = FiniteElement("DG", "interval", degree - 1, variant=variant)
-                Ic_elt = FiniteElement("CG", "interval", degree, variant=variant)
-
-                return EnrichedElement(HDiv(TensorProductElement(Qc_elt, Id_elt, cell=cell)),
-                                       HDiv(TensorProductElement(Qd_elt, Ic_elt, cell=cell)))
-
-            elif family == "NCE":
-                cell_h, cell_v = cell.sub_cells
-                if cell_h.cellname != "quadrilateral":
-                    raise ValueError(f"{family} is available on TensorProductCell(quadrilateral, interval) only.")
-                if cell_v.cellname != "interval":
-                    raise ValueError(f"{family} is available on TensorProductCell(quadrilateral, interval) only.")
-
-                Qc_elt = FiniteElement("Q", "quadrilateral", degree, variant=variant)
-                Qd_elt = FiniteElement("RTCE", "quadrilateral", degree, variant=variant)
-
-                Id_elt = FiniteElement("DG", "interval", degree - 1, variant=variant)
-                Ic_elt = FiniteElement("CG", "interval", degree, variant=variant)
-
-                return EnrichedElement(HCurl(TensorProductElement(Qc_elt, Id_elt, cell=cell)),
-                                       HCurl(TensorProductElement(Qd_elt, Ic_elt, cell=cell)))
+                scalar_h = FiniteElement("CG" if cell_h.is_simplex else "Q", cell_h, degree, variant=variant)
+                vector_h = FiniteElement("N1curl" if cell_h.is_simplex else "RTCE", cell_h, degree, variant=variant)
+                return EnrichedElement(wrapper(TensorProductElement(scalar_h, Id, cell=cell)),
+                                       wrapper(TensorProductElement(vector_h, Ic, cell=cell)))
 
             elif family in {"Q", "Bernstein"}:
                 if family == "Q":

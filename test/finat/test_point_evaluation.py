@@ -4,6 +4,55 @@ import FIAT
 import finat
 import gem
 import numpy
+from finat.point_set import PointSet
+from gem.interpreter import evaluate
+
+
+def check_basis_evaluation(element, points):
+    """Compare the FInAT basis values at a point set with FIAT tabulation."""
+    ps = PointSet(points)
+    alpha = (0,) * ps.dimension
+    table = element.basis_evaluation(0, ps)[alpha]
+    values, = evaluate([table])
+    expected = element.fiat_equivalent.tabulate(0, ps.points)[alpha]
+    numpy.testing.assert_allclose(values.arr, numpy.moveaxis(expected, -1, 0), atol=1e-12)
+
+
+@pytest.mark.parametrize("family", [finat.BrezziDouglasMariniCubeEdge,
+                                    finat.BrezziDouglasMariniCubeFace,
+                                    finat.TrimmedSerendipityFace])
+@pytest.mark.parametrize("degree", [1, 2, 3])
+def test_quadrilateral_basis_evaluation(family, degree):
+    element = family(FIAT.ufc_cell("quadrilateral"), degree)
+    check_basis_evaluation(element, [[0.25, 0.5]])
+
+
+@pytest.mark.parametrize("family", [finat.TrimmedSerendipityEdge, finat.TrimmedSerendipityCurl,
+                                    finat.TrimmedSerendipityDiv, finat.Serendipity, finat.DPC])
+@pytest.mark.parametrize("cell_name", ["quadrilateral", "hexahedron"])
+@pytest.mark.parametrize("degree", [1, 2, 3])
+def test_cube_basis_evaluation(family, cell_name, degree):
+    cell = FIAT.ufc_cell(cell_name)
+    points = numpy.array([[0.25, 0.5, 0.75], [0.5, 0.75, 0.25]])
+    check_basis_evaluation(family(cell, degree), points[:, :cell.get_spatial_dimension()])
+
+
+@pytest.mark.parametrize("degree", [4, 5, 6])
+def test_trimmed_serendipity_edge_interior_basis_evaluation(degree):
+    element = finat.TrimmedSerendipityEdge(FIAT.ufc_cell("hexahedron"), degree)
+    check_basis_evaluation(element, [[0.25, 0.5, 0.75]])
+
+
+@pytest.mark.parametrize("family", [finat.Lagrange, finat.DiscontinuousLagrange, finat.Bernstein,
+                                    finat.DiscontinuousTaylor, finat.BrezziDouglasMarini,
+                                    finat.RaviartThomas, finat.Nedelec, finat.NedelecSecondKind,
+                                    finat.Regge, finat.HellanHerrmannJohnson])
+@pytest.mark.parametrize("dim", [2, 3])
+@pytest.mark.parametrize("degree", [1, 2])
+def test_simplex_basis_evaluation(family, dim, degree):
+    element = family(FIAT.ufc_simplex(dim), degree)
+    points = numpy.array([[0.25, 0.5, 0.125], [0.125, 0.25, 0.5]])
+    check_basis_evaluation(element, points[:, :dim])
 
 
 @pytest.fixture(params=[1, 2, 3])
