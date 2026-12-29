@@ -18,7 +18,6 @@ elements by calling the function register_element.
 # Modified by Pablo Brubeck, 2024
 
 import warnings
-import inspect
 
 from numpy import asarray
 
@@ -418,7 +417,7 @@ def canonical_element_description(family, cell, order, form_degree):
         (family, order) = aliases[family](family, tdim, order, form_degree)
 
     # Check that we don't have a raw FUSE object
-    if not isinstance(family, str) and 'fuse' in inspect.getmodule(family).__name__:
+    if type(family).__module__.split(".")[0] == "fuse":
         raise ValueError("Received unconverted FUSE triple - did you forget to call to_ufl()?")
 
     # Check that the element family exists
