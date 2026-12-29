@@ -1328,12 +1328,10 @@ class TensorProductCell(Cell):
         This is done dimension by dimension."""
         if hasattr(other, "product"):
             other = other.product
-        if isinstance(other, TensorProductCell):
+        if isinstance(other, type(self)):
             return all(op(a, b) for a, b in zip(self.cells, other.cells))
-        # other is not a product: compare from its side with the reflected operator
-        reflected = {operator.gt: operator.lt, operator.lt: operator.gt,
-                     operator.ge: operator.le, operator.le: operator.ge}
-        return reflected[op](other, self)
+        else:
+            return op(self, other)
 
     def __gt__(self, other):
         return self.compare(operator.gt, other)

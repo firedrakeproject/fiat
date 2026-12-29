@@ -110,9 +110,6 @@ FInAT-equivalent constructors.  If the value is ``None``, the UFL
 element is supported, but must be handled specially because it doesn't
 have a direct FInAT equivalent."""
 
-hexahedron_tpc = ufl.TensorProductCell(ufl.interval, ufl.interval, ufl.interval)
-quadrilateral_tpc = ufl.TensorProductCell(ufl.interval, ufl.interval)
-
 
 @cache
 def as_fiat_cell(cell):
@@ -203,7 +200,7 @@ def convert_finiteelement(element, **kwargs):
             raise ValueError("%s is supported, but handled incorrectly" %
                              element.family())
         finat_elem, deps = _create_element(element, **kwargs)
-        return finat.FlattenedDimensions(finat_elem), deps
+        return finat.FlattenedDimensions(finat_elem), deps | {"cell_backend"}
 
     deps = set()
     finat_kwargs = {}
