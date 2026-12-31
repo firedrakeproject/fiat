@@ -334,13 +334,22 @@ def hdivcurl_cell(family):
     return ufl.TensorProductCell(ufl.quadrilateral, ufl.interval)
 
 
-@pytest.mark.parametrize("family", ("RTCE", "RTCF", "NCE", "NCF"))
+@pytest.mark.parametrize("family, cell", [
+    ("RTCE", ufl.quadrilateral),
+    ("RTCF", ufl.quadrilateral),
+    ("NCE", ufl.hexahedron),
+    ("NCF", ufl.hexahedron),
+    ("NCE", ufl.TensorProductCell(ufl.triangle, ufl.interval)),
+    ("NCF", ufl.TensorProductCell(ufl.triangle, ufl.interval)),
+    ("NCE", ufl.TensorProductCell(ufl.quadrilateral, ufl.interval)),
+    ("NCF", ufl.TensorProductCell(ufl.quadrilateral, ufl.interval)),
+])
 @pytest.mark.parametrize("degree", (1, 2, 3))
-def test_hdivcurl_dual_evaluation(family, degree):
-    # On a hexahedron one factor of a summand is itself a direct sum, which
+def test_hdivcurl_dual_evaluation(family, cell, degree):
+    # On quadrilateral x interval one factor is itself a direct sum, which
     # only stacks once the sum is brought out through the product and the
     # pullback around it.
-    element = create_element(finat.ufl.FiniteElement(family, hdivcurl_cell(family), degree))
+    element = create_element(finat.ufl.FiniteElement(family, cell, degree))
     check_nodal(element)
 
 

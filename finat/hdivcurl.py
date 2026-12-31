@@ -1,7 +1,6 @@
 from functools import reduce
 
 from FIAT.hdivcurl import Hdiv, Hcurl
-from FIAT.reference_element import LINE
 
 import gem
 from gem.utils import cached_property
@@ -112,7 +111,7 @@ class HDivElement(WrapperElementBase):
         if formdegree != wrappee.cell.get_spatial_dimension() - 1:
             raise ValueError("H(div) requires (n-1)-form element!")
 
-        transform = select_hdiv_transformer(wrappee)
+        transform = select_vector_transformer(wrappee, self.mapping)
         super().__init__(wrappee, transform)
 
     @property
@@ -140,7 +139,7 @@ class HCurlElement(WrapperElementBase):
         if formdegree != 1:
             raise ValueError("H(curl) requires 1-form element!")
 
-        transform = select_hcurl_transformer(wrappee)
+        transform = select_vector_transformer(wrappee, self.mapping)
         super().__init__(wrappee, transform)
 
     @property
@@ -156,11 +155,12 @@ class HCurlElement(WrapperElementBase):
         return "covariant piola"
 
 
-def select_component(zeta, components):
+def select_component(zeta, components, offset=0):
     """Select one component of a vector with the vector's value index.
 
     :arg zeta: the value index of the vector
     :arg components: the scalar components of the vector, in order
+    :arg offset: the first component of the factor in the product cell
     :returns: the component that ``zeta`` selects
 
     Selecting with a :class:`gem.Delta` keeps the components apart, so that
@@ -168,81 +168,46 @@ def select_component(zeta, components):
     coincide.
     """
     return reduce(gem.Sum, (gem.Product(gem.Delta(zeta, i), v)
-                            for i, v in enumerate(components)))
+                            for i, v in enumerate(components, start=offset)))
 
 
-def select_hdiv_transformer(element):
-    # Assume: something x interval
-    assert len(element.factors) == 2
-    assert element.factors[1].cell.get_shape() == LINE
+def select_vector_transformer(element, mapping):
+    """Return the component map from a tensor product to H(curl) or H(div).
 
-    # Globally consistent edge orientations of the reference
-    # quadrilateral: rightward horizontally, upward vertically.
-    # Their rotation by 90 degrees anticlockwise is interpreted as the
-    # positive direction for normal vectors.
-    ks = tuple(fe.formdegree for fe in element.factors)
-    if ks == (0, 1):
-        # Make the scalar value the leftward-pointing normal on the
-        # y-aligned edges.
-        return lambda v, zeta: select_component(zeta, [gem.Product(gem.Literal(-1), v), gem.Zero()])
-    elif ks == (1, 0):
-        # Make the scalar value the upward-pointing normal on the
-        # x-aligned edges.
-        return lambda v, zeta: select_component(zeta, [gem.Zero(), v])
-    elif ks == (2, 0):
-        # Same for 3D, so z-plane.
-        return lambda v, zeta: select_component(zeta, [gem.Zero(), gem.Zero(), v])
-    elif ks == (1, 1):
-        if element.mapping == "contravariant piola":
-            # Pad the 2-vector normal on the "base" cell into a
-            # 3-vector, maintaining direction.
-            return lambda v, zeta: select_component(zeta, [gem.Indexed(v, (0,)),
-                                                           gem.Indexed(v, (1,)),
-                                                           gem.Zero()])
-        elif element.mapping == "covariant piola":
-            # Rotate the 2-vector tangential component on the "base"
-            # cell 90 degrees anticlockwise into a 3-vector and pad.
-            return lambda v, zeta: select_component(zeta, [gem.Indexed(v, (1,)),
-                                                           gem.Product(gem.Literal(-1), gem.Indexed(v, (0,))),
-                                                           gem.Zero()])
-        else:
-            assert False, "Unexpected original mapping!"
+    Select the factor carrying a 1-form for H(curl) or a (d-1)-form
+    for H(div), where d is the dimension of the factor. Place its
+    components after the coordinate axes of the preceding factors.
+    Rotate planar vectors when the Piola mapping changes.
+    """
+    hdiv = mapping == "contravariant piola"
+
+    offset = 0
+    for factor in element.factors:
+        dim = factor.cell.get_spatial_dimension()
+        if factor.formdegree == (dim - 1 if hdiv else 1):
+            break
+        offset += dim
     else:
-        assert False, "Unexpected form degree combination!"
+        raise ValueError(f"No factor carries the required form for {mapping}.")
 
+    if not element.value_shape:
+        # Use the globally consistent edge orientations of the reference
+        # quadrilateral, rightward horizontally and upward vertically,
+        # as the positive directions for tangential vectors. Rotate them
+        # 90 degrees anticlockwise for the positive normal directions.
+        sign = gem.Literal(-1 if hdiv and offset == 0 else 1)
+        return lambda v, zeta: select_component(zeta, (sign * v,), offset)
 
-def select_hcurl_transformer(element):
-    # Assume: something x interval
-    assert len(element.factors) == 2
-    assert element.factors[1].cell.get_shape() == LINE
+    if element.mapping == mapping:
+        # Pad the vector on the base cell, maintaining its direction.
+        return lambda v, zeta: select_component(zeta, (v[i] for i in range(dim)), offset)
 
-    # Globally consistent edge orientations of the reference
-    # quadrilateral: rightward horizontally, upward vertically.
-    # Tangential vectors interpret these as the positive direction.
-    dim = element.cell.get_spatial_dimension()
-    ks = tuple(fe.formdegree for fe in element.factors)
-    if element.mapping == "affine":
-        if ks == (1, 0):
-            # Can only be 2D.  Make the scalar value the
-            # rightward-pointing tangential on the x-aligned edges.
-            return lambda v, zeta: select_component(zeta, [v, gem.Zero()])
-        elif ks == (0, 1):
-            # Can be any spatial dimension.  Make the scalar value the
-            # upward-pointing tangential.
-            return lambda v, zeta: select_component(zeta, [gem.Zero()] * (dim - 1) + [v])
-        else:
-            assert False
-    elif element.mapping == "covariant piola":
-        # Second factor must be continuous interval.  Just padding.
-        return lambda v, zeta: select_component(zeta, [gem.Indexed(v, (0,)),
-                                                       gem.Indexed(v, (1,)),
-                                                       gem.Zero()])
-    elif element.mapping == "contravariant piola":
-        # Second factor must be continuous interval.  Rotate the
-        # 2-vector tangential component on the "base" cell 90 degrees
-        # clockwise into a 3-vector and pad.
-        return lambda v, zeta: select_component(zeta, [gem.Product(gem.Literal(-1), gem.Indexed(v, (1,))),
-                                                       gem.Indexed(v, (0,)),
-                                                       gem.Zero()])
-    else:
-        assert False, "Unexpected original mapping!"
+    if dim != 2 or element.mapping not in {"covariant piola", "contravariant piola"}:
+        raise ValueError(f"Cannot convert {element.mapping} to {mapping} in dimension {dim}.")
+    if hdiv:
+        # Rotate the tangential vector on the base cell 90 degrees
+        # clockwise and pad it into a 3-vector.
+        return lambda v, zeta: select_component(zeta, (v[1], -v[0]), offset)
+    # Rotate the normal vector on the base cell 90 degrees
+    # anticlockwise and pad it into a 3-vector.
+    return lambda v, zeta: select_component(zeta, (-v[1], v[0]), offset)
