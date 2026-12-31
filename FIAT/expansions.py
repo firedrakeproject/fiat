@@ -8,6 +8,7 @@ and Sherwin.  These are parametrized over a reference element so as
 to allow users to get coordinates that they want."""
 
 from copy import copy
+from functools import lru_cache
 import numpy
 import math
 from FIAT import reference_element, jacobi
@@ -34,6 +35,7 @@ def _dubiner_ids(dim, degree):
     return (X_ids, Y_ids)
 
 
+@lru_cache(maxsize=1)
 def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
     """Return coordinate multiplication on the UFC simplex.
 
@@ -76,6 +78,7 @@ def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
     return X
 
 
+@lru_cache(maxsize=1)
 def _dubiner_dmats(dim, degree):
     """Return D such that d/dx_i phi_k = sum_j D[i, j, k] phi_j on the UFC simplex.
 
@@ -244,11 +247,10 @@ def pad_coordinates(ref_pts, embedded_dim):
     return tuple(ref_pts) + (-1.0, )*(embedded_dim - len(ref_pts))
 
 
-def pad_jacobian(A, embedded_dim, num_axes=1):
-    """Pad coordinate mapping Jacobian by appending zero rows, with singleton
-    axes that broadcast against the axes of the points."""
+def pad_jacobian(A, embedded_dim):
+    """Pad coordinate mapping Jacobian by appending zero rows."""
     A = numpy.pad(A, [(0, embedded_dim - A.shape[0]), (0, 0)])
-    return tuple(row.reshape(-1, *(1,) * num_axes) for row in A)
+    return tuple(row[..., None] for row in A)
 
 
 def jacobi_factors(x, y, z, dx, dy, dz):
@@ -379,7 +381,7 @@ def dubiner_recurrence(dim: int,
     num_members = math.comb(n + dim, dim)
 
     pad_dim = dim + 2
-    dX = pad_jacobian(Jinv, pad_dim, max(numpy.ndim(ref_pts) - 1, 1))
+    dX = pad_jacobian(Jinv, pad_dim)
 
     phi0 = numpy.array([sum((ref_pts[i] - ref_pts[i] for i in range(dim)), 0.0)])
     dtype = phi0.dtype
@@ -592,7 +594,7 @@ class ExpansionSet(object):
         from FIAT.polynomial_set import mis
         lorder = min(order, self.recurrence_order)
         A, b = self.affine_mappings[cell]
-        ref_pts = numpy.moveaxis(numpy.add(numpy.dot(pts, A.T), b), -1, 0)
+        ref_pts = numpy.add(numpy.dot(pts, A.T), b).T
         Jinv = A if direction is None else numpy.dot(A, direction)[:, None]
         sd = self.ref_el.get_spatial_dimension()
         scale = self.get_scale(cell=cell)
@@ -620,7 +622,7 @@ class ExpansionSet(object):
                 vals = result[base_alpha]
                 for dmat, start, end in zip(dmats, base_alpha, alpha):
                     for j in range(start, end):
-                        vals = numpy.tensordot(dmat.T, vals, axes=(-1, 0))
+                        vals = numpy.dot(dmat.T, vals)
                 result[alpha] = vals
         return result
 
@@ -628,6 +630,11 @@ class ExpansionSet(object):
         """A version of tabulate() that also works for a single point, or for
         points with extra axes, which become the trailing axes of the result."""
         pts = numpy.asarray(pts)
+        if pts.ndim != 2:
+            shape = pts.shape[:-1]
+            flat = self._tabulate(n, pts.reshape(math.prod(shape), pts.shape[-1]), order=order)
+            return {alpha: flat[alpha].reshape(len(flat[alpha]), *shape) for alpha in flat}
+
         unique = self.continuity is not None and order == 0
         cell_point_map = compute_cell_point_map(self.ref_el, pts, unique=unique)
         phis = {cell: self._tabulate_on_cell(n, pts[ipts], order, cell=cell)
@@ -651,10 +658,10 @@ class ExpansionSet(object):
             for cell, ipts in cell_point_map.items():
                 phi = phis[cell]
                 for alpha in phi:
-                    phi[alpha] /= mult[ipts]
+                    phi[alpha] /= mult[None, ipts]
 
         # Insert subcell tabulations into the corresponding submatrices
-        idx = lambda ibfs, ipts: (ibfs, ipts) if ipts is Ellipsis else (ibfs[:, None], *ipts)
+        idx = lambda *args: args if args[-1] is Ellipsis else numpy.ix_(*args)
         num_phis = self.get_num_members(n)
         cell_node_map = self.get_cell_node_map(n)
         result = {}
@@ -701,7 +708,7 @@ class ExpansionSet(object):
                 for _ in range(r):
                     vr = numpy.tensordot(normal, vr, axes=(0, 0))
 
-                indices = (ibfs[:, None], *ipts)
+                indices = numpy.ix_(ibfs, ipts)
                 if r % 2 == 0 and side < 0:
                     results[r][indices] -= vr
                 else:
@@ -729,7 +736,7 @@ class ExpansionSet(object):
         for facet in self.ref_el.get_interior_facets(sd-1):
             try:
                 cells = self.ref_el.connectivity[(sd-1, sd)][facet]
-                ipts = list(set.intersection(*(set(cell_point_map[c][0]) for c in cells)))
+                ipts = list(set.intersection(*(set(cell_point_map[c]) for c in cells)))
                 if ipts != ():
                     facet_point_map[facet] = ipts
                     num_jumps += len(ipts)
@@ -768,17 +775,17 @@ class ExpansionSet(object):
         list[int]
             Index of each source mode in the target expansion.
         """
-        if self.variant == "bubble" and self.continuity is None:
-            local = self.reconstruct(ref_el=self.base_ref_el)
-            indices = local.get_embedding(degree, embedded_degree)
-            return self.get_cell_node_map(embedded_degree)[:, indices].ravel().tolist()
         if degree < self.min_degree:
             raise NotImplementedError(f"The expansion has no basis of degree {degree}")
-        source = polynomial_entity_ids(self.ref_el, degree, self.continuity)
-        target = polynomial_entity_ids(self.ref_el, embedded_degree, self.continuity)
-        # The modes on each entity are hierarchical by degree.
-        return [j for dim in source for entity, modes in source[dim].items()
-                for j in target[dim][entity][:len(modes)]]
+        # The bubble modes are hierarchical on each entity, even in a discontinuous expansion.
+        continuity = "C0" if self.variant == "bubble" else None
+        source = polynomial_entity_ids(self.base_ref_el, degree, continuity)
+        target = polynomial_entity_ids(self.base_ref_el, embedded_degree, continuity)
+        local_indices = [j for dim in source for entity, modes in source[dim].items()
+                         for j in target[dim][entity][:len(modes)]]
+        indices = numpy.empty(self.get_num_members(degree), dtype=int)
+        indices[self.get_cell_node_map(degree)] = self.get_cell_node_map(embedded_degree)[:, local_indices]
+        return indices.tolist()
 
     def get_xmats(self, degree: int, cell: int = 0, origin: numpy.ndarray | None = None) -> numpy.ndarray:
         """Return the matrices of multiplication by each coordinate.
@@ -850,8 +857,8 @@ class ExpansionSet(object):
             D = numpy.linalg.solve(V, D @ V)
 
         if grad_degree != degree:
-            # Use the local ordering on the simplex.
-            local = self.reconstruct(ref_el=self.base_ref_el) if self.ref_el.is_macrocell() else self
+            # Number the modes on a single simplex.
+            local = self.reconstruct(ref_el=self.base_ref_el)
             if grad_degree < degree:
                 D = D[:, local.get_embedding(grad_degree, degree)]
             else:
@@ -909,7 +916,7 @@ class PointExpansionSet(ExpansionSet):
         """Returns a dict of tabulations such that
         tabulations[alpha][i, j] = D^alpha phi_i(pts[j])."""
         assert n == 0 and order == 0
-        return {(): numpy.ones((1, *numpy.shape(pts)[:-1]))}
+        return {(): numpy.ones((1, len(pts)))}
 
 
 class LineExpansionSet(ExpansionSet):
@@ -948,6 +955,7 @@ class HypercubeExpansionSet(ExpansionSet):
         if not reference_element.is_hypercube(ref_el) or ref_el.is_macrocell():
             raise ValueError("Legendre products require a hypercube")
         self.ref_el = reference_element.flatten_reference_cube(ref_el)
+        self.base_ref_el = self.ref_el
         self.continuity = None
         self.min_degree = 0
         vertices = numpy.asarray(self.ref_el.get_vertices())
@@ -1162,10 +1170,9 @@ def compute_cell_point_map(ref_el, pts, unique=True, tol=1E-12):
 
     :arg ref_el: a SimplicialComplex.
     :arg pts: an iterable of physical points on the complex.
-    :kwarg unique: whether each point on a facet is assigned to a single cell.
+    :kwarg unique: Are we assigning a unique cell to points on facets?
     :kwarg tol: the absolute tolerance.
-    :returns: a dict mapping cell id to the indices of the points nearest to that
-        cell, with one index array per axis of the points.
+    :returns: a dict mapping cell id to the point ids nearest to that cell.
     """
     top = ref_el.get_topology()
     sd = ref_el.get_spatial_dimension()
@@ -1194,8 +1201,8 @@ def compute_cell_point_map(ref_el, pts, unique=True, tol=1E-12):
             if unique:
                 for other in cell_point_map.values():
                     pts_near_cell[other] = False
-            ipts = numpy.nonzero(pts_near_cell)
-            if ipts[0].size > 0:
+            ipts = numpy.where(pts_near_cell)[0]
+            if len(ipts) > 0:
                 cell_point_map[cell] = ipts
     return cell_point_map
 

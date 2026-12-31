@@ -75,10 +75,8 @@ def multiindex_successors(d: int, degree: int) -> numpy.ndarray:
     Returns
     -------
     numpy.ndarray
-        Let ``alpha`` and ``beta`` be the arrays of multiindices yielded by
-        ``multiindex_equal(d, degree)`` and ``multiindex_equal(d, degree + 1)``.
-        The integer array ``S`` has shape ``(len(alpha), d)`` and satisfies
-        ``beta[S[j, i]] = alpha[j] + e_i``, where ``e_i`` is the ith unit vector.
+        S such that ``beta[S[j, i]] = alpha[j] + e_i``, where ``alpha`` and ``beta``
+        list ``multiindex_equal(d, degree)`` and ``multiindex_equal(d, degree+1)``.
     """
     if d < 1 or degree < 0:
         raise ValueError("Expected a positive number of components and a nonnegative degree")

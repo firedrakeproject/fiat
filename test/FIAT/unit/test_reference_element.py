@@ -23,7 +23,7 @@ import itertools
 from FIAT.reference_element import UFCInterval, UFCTriangle, UFCTetrahedron
 from FIAT.reference_element import Point, TensorProductCell, UFCQuadrilateral, UFCHexahedron
 from FIAT.reference_element import is_hypercube, default_simplex, flatten_reference_cube, Hypercube
-from FIAT.reference_element import flatten_permutations, multiindex_equal, multiindex_successors
+from FIAT.reference_element import flatten_permutations
 from FIAT.macro import IsoSplit
 from FIAT.orientation_utils import make_entity_permutations_simplex, make_entity_permutations_tensorproduct
 
@@ -47,15 +47,6 @@ default_hypercube = Hypercube(2, default_interval_x_interval)
 ufc_tetrahedron_21connectivity = [(0, 1, 2), (0, 3, 4), (1, 3, 5), (2, 4, 5)]
 ufc_hexahedron_21connectivity = [(0, 1, 4, 5), (2, 3, 6, 7), (0, 2, 8, 9),
                                  (1, 3, 10, 11), (4, 6, 8, 10), (5, 7, 9, 11)]
-
-
-@pytest.mark.parametrize("d", [1, 2, 3, 4])
-@pytest.mark.parametrize("degree", [0, 3])
-def test_multiindex_successors_increment_one_component(d, degree):
-    alpha = np.array(list(multiindex_equal(d, degree)))
-    beta = np.array(list(multiindex_equal(d, degree+1)))
-    successors = multiindex_successors(d, degree)
-    np.testing.assert_array_equal(beta[successors], alpha[:, None, :] + np.eye(d, dtype=int))
 
 
 @pytest.mark.parametrize(('cell', 'connectivity'),

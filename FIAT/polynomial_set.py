@@ -246,26 +246,28 @@ def koszul(poly_set: PolynomialSet, origin: numpy.ndarray | None = None) -> Poly
     """
     ref_el = poly_set.get_reference_element()
     dim = ref_el.get_spatial_dimension()
+    shape = poly_set.get_shape()
+    if shape != () and (dim, shape) != (3, (3,)):
+        raise ValueError("Expected scalar top forms or vector proxies of 2-forms in three dimensions")
     expansion = poly_set.get_expansion_set()
     degree = poly_set.get_embedded_degree() + 1
     cell_node_map = expansion.get_cell_node_map(degree-1)
     koszul_node_map = expansion.get_cell_node_map(degree)
+    values = poly_set.get_coeffs()
     coeffs = numpy.empty((len(poly_set), dim, expansion.get_num_members(degree)),
-                         dtype=numpy.result_type(poly_set.get_coeffs(), float))
-    for cell, nodes in enumerate(koszul_node_map):
+                         dtype=numpy.result_type(values, float))
+    for cell in range(len(cell_node_map)):
         X = expansion.get_xmats(degree-1, cell=cell, origin=origin)
-        cell_coeffs = poly_set.get_coeffs()[..., cell_node_map[cell]]
-        if poly_set.get_shape() == ():
+        cell_values = values[..., cell_node_map[cell]]
+        if shape == ():
             if dim == 2:
                 X = numpy.stack((-X[1], X[0]))
-            product = X @ cell_coeffs.T
-        elif dim == 3 and poly_set.get_shape() == (3,):
-            x, y, z = X
-            u, v, w = cell_coeffs.transpose(1, 2, 0)
-            product = numpy.stack((z @ v - y @ w, x @ w - z @ u, y @ u - x @ v))
+            product = X @ cell_values.T
         else:
-            raise ValueError("Expected scalar top forms or vector proxies of 2-forms in three dimensions")
-        coeffs[..., nodes] = numpy.moveaxis(product, -1, 0)
+            x, y, z = X
+            u, v, w = cell_values.transpose(1, 2, 0)
+            product = numpy.stack((z @ v - y @ w, x @ w - z @ u, y @ u - x @ v))
+        coeffs[..., koszul_node_map[cell]] = numpy.moveaxis(product, -1, 0)
     return PolynomialSet(ref_el, poly_set.get_degree() + 1, degree, expansion, coeffs)
 
 

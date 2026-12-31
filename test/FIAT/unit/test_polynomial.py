@@ -94,8 +94,8 @@ def test_gradient_tabulation(space, dim, degree):
 
 
 @pytest.mark.parametrize("degree", [1, 3])
-def test_lagrange_gradient_on_split_interval(degree):
-    cell = alfeld_simplex(1)
+@pytest.mark.parametrize("cell", [reference_element.ufc_simplex(1), alfeld_simplex(1)])
+def test_lagrange_gradient(cell, degree):
     P = Lagrange(cell, degree).get_nodal_basis()
     points = create_quadrature(cell, 2*degree).get_points()
     expected = P.tabulate(points, 1)[1,]
