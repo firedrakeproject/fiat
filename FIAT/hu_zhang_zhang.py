@@ -21,14 +21,14 @@ Only the case :math:`r=k` is implemented.
 import numpy
 
 from FIAT.bernardi_raugel import BernardiRaugelDualSet
+from FIAT.bernstein import BernsteinExpansionSet, BernsteinPolynomialSet
 from FIAT.dual_set import DualSet
-from FIAT.expansions import polynomial_entity_ids
 from FIAT.finite_element import CiarletElement
 from FIAT.functional import FrobeniusIntegralMoment, IntegralMomentOfCurl, PointCurlComponent
-from FIAT.fu_guzman_neilan import PoincareSpace, grad, poincare_curl, project_tabulation
+from FIAT.fu_guzman_neilan import PoincareSpace, poincare_curl
 from FIAT.guzman_neilan import GuzmanNeilanSpace, inner
 from FIAT.nedelec import Nedelec
-from FIAT.polynomial_set import ONPolynomialSet
+from FIAT.polynomial_set import ONPolynomialSet, PolynomialSet, grad, spanning_basis
 from FIAT.quadrature import FacetQuadratureRule
 from FIAT.quadrature_schemes import create_quadrature
 from FIAT.reference_element import TETRAHEDRON
@@ -63,9 +63,11 @@ def corrected_poincare_curl(V):
 
     kappa = poincare_curl(V)
     degree = kappa.degree + 1
-    P = ONPolynomialSet(ref_el, degree, variant="bubble")
-    entity_ids = polynomial_entity_ids(ref_el, degree, continuity="C0")
-    bubbles = [i for dim in range(1, sd + 1) for entity in sorted(top[dim]) for i in entity_ids[dim][entity]]
+    # Use a single polynomial on the unsplit tetrahedron for the correction potential.
+    P = BernsteinPolynomialSet(ref_complex, degree, order=degree)
+    # Require the potential to vanish at the vertices.
+    values = P.tabulate(vertices)[(0,) * sd]
+    dP = grad(P.recombine(spanning_basis(values.T, nullspace=True)))
 
     # The Nedelec nodes must integrate the degree of the Poincare operator exactly
     nedelec = Nedelec(ref_el, 1, variant=f"integral({kappa.degree})")
@@ -83,18 +85,15 @@ def corrected_poincare_curl(V):
             qpts, qwts = Q.get_points(), Q.get_weights()
             x = qpts - numpy.mean(vertices[list(top[dim][entity])], axis=0)
             test = q[:, None] * x.T
-            dP = grad(P.tabulate(qpts, 1))[bubbles]
             gamma = numpy.tensordot(edge_moments.T, nedelec.tabulate(0, qpts)[(0,) * sd], axes=1)
-            lhs.append(inner(test, dP, qwts))
+            lhs.append(inner(test, dP.tabulate(qpts)[(0,) * sd], qwts))
             rhs.append(inner(test, kappa.tabulate(qpts)[(0,) * sd] - gamma, qwts))
 
     coeffs = numpy.linalg.solve(numpy.concatenate(lhs), numpy.concatenate(rhs))
+    psi = dP.recombine(coeffs.T)
 
-    rule = create_quadrature(ref_complex, 2 * kappa.degree)
-    qpts, qwts = rule.get_points(), rule.get_weights()
-    dP = grad(P.tabulate(qpts, 1))[bubbles]
-    f = kappa.tabulate(qpts)[(0,) * sd] - numpy.tensordot(coeffs.T, dP, axes=1)
-    return project_tabulation(ref_complex, kappa.degree, f, qpts, qwts)
+    return PolynomialSet(ref_complex, kappa.degree, kappa.degree, kappa.get_expansion_set(),
+                         kappa.get_coeffs() - psi.get_coeffs())
 
 
 def HuZhangZhangSpace(ref_el, k=1):
@@ -113,7 +112,7 @@ def HuZhangZhangSpace(ref_el, k=1):
     ----------
     ref_el : Cell
         A tetrahedron.
-    k : int, optional
+    k : int
         The degree of the complete polynomials in the curl, which must be 1 or 2.
 
     Returns
@@ -124,9 +123,10 @@ def HuZhangZhangSpace(ref_el, k=1):
     """
     if ref_el.get_shape() != TETRAHEDRON:
         raise ValueError("H(grad curl) is only defined on tetrahedra")
-    P = ONPolynomialSet(ref_el, k)
-    GN = GuzmanNeilanSpace(ref_el, k)
-    pressure = ONPolynomialSet(ref_el, k - 1)
+    GN = GuzmanNeilanSpace(ref_el, k, expansion_set=BernsteinExpansionSet)
+    # Restrict P_k on the unsplit tetrahedron to each cell of the Alfeld split.
+    P = BernsteinPolynomialSet(GN.get_reference_element(), k, order=k)
+    pressure = BernsteinPolynomialSet(ref_el, k - 1)
     return PoincareSpace(P, GN, pressure, GN.degree + 1, poincare=corrected_poincare_curl)
 
 
@@ -141,7 +141,7 @@ class HuZhangZhangDualSet(DualSet):
     ----------
     ref_el : Cell
         A tetrahedron.
-    k : int, optional
+    k : int
         The degree of the complete polynomials in the curl, which must be 1 or 2.
     """
 
@@ -200,7 +200,7 @@ class HuZhangZhang(CiarletElement):
     ----------
     ref_el : Cell
         A tetrahedron.
-    k : int, optional
+    k : int
         The degree of the complete polynomials in the curl, which must be 1 or 2.
     """
 

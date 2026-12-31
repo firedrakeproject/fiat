@@ -106,10 +106,10 @@ def WalkingtonSpace(ref_el: Simplex, degree: int = 5, reduced: bool = False) -> 
     ----------
     ref_el : FIAT.reference_element.Simplex
         The reference tetrahedron.
-    degree : int, optional
+    degree : int
         The polynomial degree, which must be 5.
-    reduced : bool, optional
-        Determine the barycenter value from the vertex jets.
+    reduced : bool
+        Whether the vertex jets determine the value at the barycenter.
 
     Returns
     -------

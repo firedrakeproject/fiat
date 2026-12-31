@@ -13,7 +13,7 @@ class HuZhangZhang(PhysicallyMappedElement, FiatElement):
     ----------
     cell : Cell
         A tetrahedron.
-    k : int, optional
+    k : int
         The degree of the complete polynomials in the curl, which must be 1 or 2.
     """
 

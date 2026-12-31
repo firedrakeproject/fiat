@@ -4,9 +4,10 @@ import numpy
 import pytest
 
 from FIAT import HuZhangZhang, ReducedFuGuzmanNeilanH1curl, Walkington, ufc_simplex
-from FIAT.fu_guzman_neilan import PoincareSpace
+from FIAT.bernstein import BernsteinExpansionSet, BernsteinPolynomialSet
+from FIAT.fu_guzman_neilan import PoincareSpace, poincare_curl
 from FIAT.guzman_neilan import GuzmanNeilanSpace
-from FIAT.polynomial_set import ONPolynomialSet, mis
+from FIAT.polynomial_set import ONPolynomialSet, PolynomialSet, mis
 from FIAT.quadrature import FacetQuadratureRule
 from FIAT.quadrature_schemes import create_quadrature
 
@@ -72,11 +73,29 @@ def test_reduced_complex(cell, order, dimension, reduced_dimension, scalar_dimen
     assert numpy.allclose(matrix, numpy.eye(dimension), atol=1e-9)
 
 
+@pytest.mark.parametrize("degree", [0, 3])
+def test_poincare_curl(cell, degree):
+    """Compare the lift with the integral along each ray from the barycenter."""
+    if degree == 0:
+        V = PolynomialSet(cell, 0, 0, BernsteinExpansionSet(cell), numpy.eye(3, dtype=int)[..., None])
+    else:
+        V = GuzmanNeilanSpace(cell, 2, expansion_set=BernsteinExpansionSet)
+    points = create_quadrature(V.get_reference_element(), 2 * (V.degree + 1)).get_points()
+    barycenter = numpy.mean(cell.get_vertices(), axis=0)
+    y = points - barycenter
+    line = create_quadrature(ufc_simplex(1), V.degree + 1)
+    t = line.get_points()[:, 0]
+    g = V.tabulate(barycenter + t[:, None, None] * y)[(0, 0, 0)]
+    h = numpy.tensordot(g, t * line.get_weights(), axes=(-2, 0))
+    expected = numpy.cross(h, y.T[None], axis=1)
+    assert numpy.allclose(poincare_curl(V).tabulate(points)[(0, 0, 0)], expected)
+
+
 def test_poincare_space_grad_curl(cell):
     """The lowest order H(grad curl) space has dimension 3 + 15."""
-    P = ONPolynomialSet(cell, 1)
-    gn = GuzmanNeilanSpace(cell, 1, reduced=True)
-    pressure = ONPolynomialSet(cell, 0)
+    gn = GuzmanNeilanSpace(cell, 1, reduced=True, expansion_set=BernsteinExpansionSet)
+    P = BernsteinPolynomialSet(gn.get_reference_element(), 1, order=1)
+    pressure = BernsteinPolynomialSet(cell, 0)
     space = PoincareSpace(P, gn, pressure, 4)
     assert len(space) == 18
 

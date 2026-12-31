@@ -11,6 +11,7 @@
 import numpy
 
 from FIAT.bernardi_raugel import BernardiRaugelDualSet
+from FIAT.bernstein import BernsteinExpansionSet, BernsteinPolynomialSet
 from FIAT.dual_set import DualSet
 from FIAT.finite_element import CiarletElement
 from FIAT.functional import (ComponentPointEvaluation, FrobeniusIntegralMoment,
@@ -18,57 +19,51 @@ from FIAT.functional import (ComponentPointEvaluation, FrobeniusIntegralMoment,
                              PointCurlComponent, PointDirectionalDerivative)
 from FIAT.guzman_neilan import GuzmanNeilanSpace, div, inner
 from FIAT.macro import AlfeldSplit
-from FIAT.polynomial_set import (ONPolynomialSet, mis,
-                                 polynomial_set_union_normalized, spanning_basis)
+from FIAT.polynomial_set import PolynomialSet, grad, koszul, spanning_basis
 from FIAT.quadrature import FacetQuadratureRule
 from FIAT.quadrature_schemes import create_quadrature
-from FIAT.reference_element import TETRAHEDRON, UFCInterval
+from FIAT.reference_element import TETRAHEDRON
 from FIAT.walkington import WalkingtonDualSet, WalkingtonSpace
 
 
-def grad(U):
-    """Compute the gradient from tabulation dict."""
-    sd = len(next(iter(U)))
-    return numpy.stack([U[alpha] for alpha in mis(sd, 1)], axis=-2)
+def poincare_curl(V: PolynomialSet) -> PolynomialSet:
+    r"""Apply the Poincare lift to each vector field in V.
 
-
-def project_tabulation(ref_complex, degree, f, qpts, qwts):
-    """Compute the L2 projection of a tabulation onto piecewise polynomials.
-
-    Returns the polynomial set with one member for each function in f.
-    """
-    sd = ref_complex.get_spatial_dimension()
-    P = ONPolynomialSet(ref_complex, degree, shape=f.shape[1:-1], scale="orthonormal")
-    v = P.tabulate(qpts)[(0,) * sd]
-    return P.recombine(inner(v, f, qwts).T)
-
-
-def poincare_curl(V):
-    r"""Apply the Poincare operator that inverts the curl to a space.
-
-    The operator about the barycenter :math:`x_T` is
+    With :math:`y = x - x_T` measured from the barycenter, the lift is
 
     .. math::
 
-        \kappa g(x) = \int_0^1 t\, g(x_T + t (x - x_T)) \times (x - x_T) \,\mathrm{d}t.
+        \kappa g(x) = h(x) \times y, \qquad
+        h(x) = \int_0^1 t\,g(x_T + t y)\,\mathrm{d}t.
 
-    Each subcell of an Alfeld split is a cone from :math:`x_T`, so the integrand
-    is a polynomial in :math:`t`, and :math:`\kappa` raises the degree by one.
+    Each ray stays in one subcell of the Alfeld split. On terms homogeneous
+    of degree :math:`r` in :math:`y`, the integral divides by :math:`r+2`
+    and :math:`y \cdot \nabla` multiplies by :math:`r`. Hence on each subcell
+
+    .. math::
+
+        (2I + y \cdot \nabla) h = g.
     """
     ref_complex = V.get_reference_element()
     cell = ref_complex.get_parent() or ref_complex
-    sd = cell.get_spatial_dimension()
-    degree = V.degree + 1
-    rule = create_quadrature(ref_complex, 2 * degree)
-    qpts, qwts = rule.get_points(), rule.get_weights()
-
     barycenter = numpy.mean(cell.get_vertices(), axis=0)
-    x = qpts - barycenter
-    line = create_quadrature(UFCInterval(), V.degree + 1)
-    t = line.get_points()[:, 0]
-    g = V.tabulate(barycenter + t[:, None, None] * x[None, :, :])[(0,) * sd]
-    kappa = numpy.cross(numpy.tensordot(g, t * line.get_weights(), axes=(-2, 0)), x.T[None], axis=1)
-    return project_tabulation(ref_complex, degree, kappa, qpts, qwts)
+    expansion = V.get_expansion_set()
+    degree = V.get_embedded_degree()
+
+    # Solve for all vector components at once.
+    coeffs = V.get_coeffs()
+    g = coeffs.reshape(-1, coeffs.shape[-1])
+    h = numpy.empty_like(g, dtype=numpy.result_type(g, float))
+    for c, nodes in enumerate(expansion.get_cell_node_map(degree)):
+        A = 2 * numpy.eye(len(nodes))
+        if degree:
+            X = expansion.get_xmats(degree-1, cell=c, origin=barycenter)
+            D = expansion.get_dmats(degree, cell=c, grad_degree=degree-1)
+            A += sum(X @ D)
+        h[:, nodes] = numpy.linalg.solve(A, g[:, nodes].T).T
+
+    H = PolynomialSet(ref_complex, V.degree, degree, expansion, h.reshape(coeffs.shape))
+    return koszul(H, origin=barycenter)
 
 
 def PoincareSpace(V0, V2, V3, degree, d0=grad, d2=div, poincare=poincare_curl):
@@ -99,13 +94,14 @@ def PoincareSpace(V0, V2, V3, degree, d0=grad, d2=div, poincare=poincare_curl):
         A space containing :math:`d_2 V_2`.
     degree : int
         The polynomial degree of :math:`V_1`.
-    d0 : callable, optional
-        A first order operator that maps a tabulation dict to :math:`d_0`.
-    d2 : callable, optional
-        A first order operator that maps a tabulation dict to :math:`d_2`.
-    poincare : callable, optional
-        Maps a polynomial set to its image under :math:`\kappa`, in the same
-        order, which encodes :math:`d_1`.
+    d0 : collections.abc.Callable
+        The first differential. ``d0(V0, grad_degree=degree)`` returns :math:`d_0 V_0`
+        in the same expansion as :math:`\kappa (V_2 \cap \ker d_2)`.
+    d2 : collections.abc.Callable
+        The differential :math:`d_2` acting on a tabulation dictionary.
+    poincare : collections.abc.Callable
+        The Poincare operator :math:`\kappa` that inverts :math:`d_1` on
+        :math:`\ker d_2` and preserves the order of the input polynomials.
 
     Returns
     -------
@@ -120,11 +116,7 @@ def PoincareSpace(V0, V2, V3, degree, d0=grad, d2=div, poincare=poincare_curl):
     q = V3.tabulate(qpts)[(0,) * sd]
     dV2 = d2(V2.tabulate(qpts, 1))
     kernel = V2.recombine(spanning_basis(inner(q, dV2, qwts), nullspace=True))
-    dV0 = d0(V0.tabulate(qpts, 1))
-
-    # The L2 projection is exact, and any zero image of d0 drops out of the union
-    gradients = project_tabulation(ref_complex, degree, dV0, qpts, qwts)
-    return polynomial_set_union_normalized(gradients, poincare(kernel))
+    return d0(V0, grad_degree=degree) + poincare(kernel)
 
 
 def ReducedFuGuzmanNeilanH1curlSpace(ref_el, order=2):
@@ -148,7 +140,7 @@ def ReducedFuGuzmanNeilanH1curlSpace(ref_el, order=2):
     ----------
     ref_el : Cell
         A tetrahedron.
-    order : int, optional
+    order : int
         The embedded subdegree, which must be 2 or 3.
 
     Returns
@@ -159,9 +151,9 @@ def ReducedFuGuzmanNeilanH1curlSpace(ref_el, order=2):
     """
     if ref_el.get_shape() != TETRAHEDRON:
         raise ValueError("H1(curl) is only defined on tetrahedra")
-    GN = GuzmanNeilanSpace(ref_el, order - 1)
+    GN = GuzmanNeilanSpace(ref_el, order - 1, expansion_set=BernsteinExpansionSet)
     W = WalkingtonSpace(ref_el, reduced=(order == 2))
-    pressure = ONPolynomialSet(ref_el, order - 2)
+    pressure = BernsteinPolynomialSet(ref_el, order - 2)
     return PoincareSpace(W, GN, pressure, 4)
 
 
@@ -178,7 +170,7 @@ class ReducedFuGuzmanNeilanH1curlDualSet(DualSet):
     ----------
     ref_el : Cell
         A tetrahedron.
-    order : int, optional
+    order : int
         The embedded subdegree, which must be 2 or 3.
     """
 
@@ -266,7 +258,7 @@ class ReducedFuGuzmanNeilanH1curl(CiarletElement):
     ----------
     ref_el : Cell
         A tetrahedron.
-    order : int, optional
+    order : int
         The embedded subdegree, which must be 2 or 3.
     """
 

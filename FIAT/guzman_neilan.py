@@ -8,6 +8,7 @@
 # These are numbered last and used in the basis transformation.
 
 from FIAT import finite_element, polynomial_set, expansions
+from FIAT.bernstein import BernsteinExpansionSet, BernsteinPolynomialSet
 from FIAT.bernardi_raugel import BernardiRaugelSpace, BernardiRaugelDualSet
 from FIAT.alfeld_sorokina import AlfeldSorokina
 from FIAT.brezzi_douglas_marini import BrezziDouglasMarini
@@ -20,7 +21,7 @@ import numpy
 import math
 
 
-def GuzmanNeilanSpace(ref_el, order, kind=1, reduced=False):
+def GuzmanNeilanSpace(ref_el, order, kind=1, reduced=False, expansion_set=expansions.ExpansionSet):
     r"""Return a basis for the (extended) Guzman-Neilan H1 space.
 
     Project the extended Bernardi-Raugel space (Pk + FacetBubble)^d into
@@ -36,10 +37,12 @@ def GuzmanNeilanSpace(ref_el, order, kind=1, reduced=False):
         A simplex.
     order : int
         The polynomial degree k.
-    kind : int, optional
-        Use Pk for kind 1, or C0 Pk(Alfeld) for kind 2.
-    reduced : bool, optional
-        Omit tangential facet bubbles if True.
+    kind : int
+        The space before enrichment, Pk for kind 1 or C0 Pk(Alfeld) for kind 2.
+    reduced : bool
+        Whether to omit tangential facet bubbles.
+    expansion_set : type[FIAT.expansions.ExpansionSet]
+        The expansion class, either ``ExpansionSet`` (Jacobi bubbles) or ``BernsteinExpansionSet``.
 
     Returns
     -------
@@ -48,8 +51,14 @@ def GuzmanNeilanSpace(ref_el, order, kind=1, reduced=False):
     """
     sd = ref_el.get_spatial_dimension()
     ref_complex = AlfeldSplit(ref_el)
-    C0 = polynomial_set.ONPolynomialSet(ref_complex, sd, shape=(sd,), scale=1, variant="bubble")
-    B = take_interior_bubbles(C0)
+    entity_ids = expansions.polynomial_entity_ids(ref_complex, sd, continuity="C0")
+    if expansion_set is expansions.ExpansionSet:
+        C0 = polynomial_set.ONPolynomialSet(ref_complex, sd, shape=(sd,), scale=1, variant="bubble")
+    elif expansion_set is BernsteinExpansionSet:
+        C0 = BernsteinPolynomialSet(ref_complex, sd, entity_ids=entity_ids, shape=(sd,))
+    else:
+        raise NotImplementedError(f"Unsupported Guzman-Neilan expansion set: {expansion_set}")
+    B = take_interior_bubbles(C0, entity_ids)
     if sd > 2:
         B = modified_bubble_subspace(B)
 
@@ -158,15 +167,11 @@ def div(U):
     return sum(U[k][:, k.index(1), :] for k in U if sum(k) == 1)
 
 
-def take_interior_bubbles(P):
+def take_interior_bubbles(P, entity_ids):
     """Extract the interior bubbles from a complete PolynomialSet."""
     ref_complex = P.get_reference_element()
     ncomp = numpy.prod(P.get_shape())
-    dimPk = P.expansion_set.get_num_members(P.degree)
-    assert ncomp * dimPk == P.get_num_members()
-    continuity = P.expansion_set.continuity
-    entity_ids = expansions.polynomial_entity_ids(ref_complex, P.degree,
-                                                  continuity=continuity)
+    dimPk = len(P) // ncomp
     ids = [i + j * dimPk
            for dim in entity_ids
            for f in sorted(ref_complex.get_interior_facets(dim))
@@ -183,12 +188,11 @@ def modified_bubble_subspace(B):
     rule = create_quadrature(ref_complex, 2*degree)
     qpts, qwts = rule.get_points(), rule.get_weights()
 
-    # tabulate the linear hat function associated with the barycenter
-    hat = B.take([0])
-    hat_at_qpts = hat.tabulate(qpts)[(0,)*sd][0, 0]
+    # Tabulate the piecewise linear hat that is one at the barycenter.
+    ref_el = ref_complex.get_parent()
+    hat_at_qpts = (sd+1) * ref_el.compute_barycentric_coordinates(qpts).min(axis=1)
 
     # tabulate the bubbles = hat ** (degree - k) * BDMk_facet
-    ref_el = ref_complex.get_parent()
     bubbles = [numpy.eye(sd)[:, :, None] * hat_at_qpts[None, None, :] ** degree]
     for k in range(1, degree):
         # tabulate the BDM facet functions
@@ -274,7 +278,6 @@ def constant_div_projection(BR, C0, M, num_bubbles):
     v = C0.tabulate(qpts)[(0,)*sd]
     x = BR.tabulate(qpts)[(0,)*sd]
     coeffs = numpy.linalg.solve(inner(v, v, qwts), inner(v, x, qwts))
-    coeffs = coeffs.T.reshape(BR.get_num_members(), sd, -1)
-    coeffs[-num_bubbles:] -= corrections.get_coeffs()
-    return polynomial_set.PolynomialSet(ref_complex, degree, degree,
-                                        C0.get_expansion_set(), coeffs)
+    GN = C0.recombine(coeffs.T)
+    GN.get_coeffs()[-num_bubbles:] -= corrections.get_coeffs()
+    return GN

@@ -12,7 +12,7 @@ class ReducedFuGuzmanNeilanH1curl(PhysicallyMappedElement, FiatElement):
     ----------
     cell : Cell
         A tetrahedron.
-    order : int, optional
+    order : int
         The embedded subdegree, which must be 2 or 3.
     """
 
