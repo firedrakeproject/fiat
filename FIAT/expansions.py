@@ -7,6 +7,8 @@
 and Sherwin.  These are parametrized over a reference element so as
 to allow users to get coordinates that they want."""
 
+from copy import copy
+from functools import lru_cache
 import numpy
 import math
 from FIAT import reference_element, jacobi
@@ -33,6 +35,7 @@ def _dubiner_ids(dim, degree):
     return (X_ids, Y_ids)
 
 
+@lru_cache(maxsize=1)
 def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
     """Return coordinate multiplication on the UFC simplex.
 
@@ -75,6 +78,7 @@ def _dubiner_xmats(dim: int, degree: int) -> numpy.ndarray:
     return X
 
 
+@lru_cache(maxsize=1)
 def _dubiner_dmats(dim, degree):
     """Return D such that d/dx_i phi_k = sum_j D[i, j, k] phi_j on the UFC simplex.
 
@@ -548,6 +552,7 @@ class ExpansionSet(object):
         self.scale = scale
         self.variant = variant
         self.continuity = "C0" if variant == "bubble" else None
+        self.min_degree = 1 if variant == "bubble" else 0
         self.recurrence_order = math.inf
         self._dmats_cache = {}
         self._cell_node_map_cache = {}
@@ -595,7 +600,7 @@ class ExpansionSet(object):
         scale = self.get_scale(cell=cell)
         phi = dubiner_recurrence(sd, n, lorder, ref_pts, Jinv,
                                  scale, variant=self.variant)
-        if self.continuity == "C0":
+        if self.variant == "bubble":
             phi = C0_basis(self.base_ref_el.get_topology(), n, phi)
 
         # Pack linearly independent components into a dictionary
@@ -622,8 +627,14 @@ class ExpansionSet(object):
         return result
 
     def _tabulate(self, n, pts, order=0):
-        """A version of tabulate() that also works for a single point."""
+        """A version of tabulate() that also works for a single point, or for
+        points with extra axes, which become the trailing axes of the result."""
         pts = numpy.asarray(pts)
+        if pts.ndim != 2:
+            shape = pts.shape[:-1]
+            flat = self._tabulate(n, pts.reshape(math.prod(shape), pts.shape[-1]), order=order)
+            return {alpha: flat[alpha].reshape(len(flat[alpha]), *shape) for alpha in flat}
+
         unique = self.continuity is not None and order == 0
         cell_point_map = compute_cell_point_map(self.ref_el, pts, unique=unique)
         phis = {cell: self._tabulate_on_cell(n, pts[ipts], order, cell=cell)
@@ -764,15 +775,19 @@ class ExpansionSet(object):
         list[int]
             Index of each source mode in the target expansion.
         """
-        if degree < (1 if self.continuity == "C0" else 0):
+        if degree < self.min_degree:
             raise NotImplementedError(f"The expansion has no basis of degree {degree}")
-        source = polynomial_entity_ids(self.ref_el, degree, self.continuity)
-        target = polynomial_entity_ids(self.ref_el, embedded_degree, self.continuity)
-        # The modes on each entity are hierarchical by degree.
-        return [j for dim in source for entity, modes in source[dim].items()
-                for j in target[dim][entity][:len(modes)]]
+        # The bubble modes are hierarchical on each entity, even in a discontinuous expansion.
+        continuity = "C0" if self.variant == "bubble" else None
+        source = polynomial_entity_ids(self.base_ref_el, degree, continuity)
+        target = polynomial_entity_ids(self.base_ref_el, embedded_degree, continuity)
+        local_indices = [j for dim in source for entity, modes in source[dim].items()
+                         for j in target[dim][entity][:len(modes)]]
+        indices = numpy.empty(self.get_num_members(degree), dtype=int)
+        indices[self.get_cell_node_map(degree)] = self.get_cell_node_map(embedded_degree)[:, local_indices]
+        return indices.tolist()
 
-    def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
+    def get_xmats(self, degree: int, cell: int = 0, origin: numpy.ndarray | None = None) -> numpy.ndarray:
         """Return the matrices of multiplication by each coordinate.
 
         Parameters
@@ -781,11 +796,13 @@ class ExpansionSet(object):
             Degree of the input expansion.
         cell : int
             Index of the simplex in the reference complex.
+        origin : numpy.ndarray | None
+            The origin of the coordinate system.
 
         Returns
         -------
         numpy.ndarray
-            X such that x_i phi_k = sum_j X[i, j, k] phi_j, with phi_j in P_{degree+1}.
+            X such that (x_i - origin_i) phi_k = sum_j X[i, j, k] phi_j, with phi_j in P_{degree+1}.
         """
         if self.variant is not None:
             raise NotImplementedError("Coordinate multiplication requires the orthogonal expansion")
@@ -795,21 +812,39 @@ class ExpansionSet(object):
         top = self.ref_el.get_topology()
         verts = self.ref_el.get_vertices_of_subcomplex(top[dim][cell])
         A, b = reference_element.make_affine_mapping(reference_element.ufc_simplex(dim).get_vertices(), verts)
+        if origin is not None:
+            b = b - origin
         return numpy.tensordot(A, X, axes=1) + numpy.multiply.outer(b, numpy.eye(*X.shape[1:]))
 
-    def get_dmats(self, degree, cell=0):
-        """Return D such that d/dx_i phi_k = sum_j D[i, j, k] phi_j."""
-        key = (degree, cell)
+    def discontinuous(self) -> "ExpansionSet":
+        """Return a discontinuous clone, or ``self`` if already discontinuous."""
+        if self.continuity is None:
+            return self
+        expansion = copy(self)
+        expansion.continuity = None
+        expansion._cell_node_map_cache = {}
+        return expansion
+
+    def get_dmats(self, degree: int, cell: int = 0, grad_degree: int | None = None) -> numpy.ndarray:
+        """Return the derivative matrices in the basis of degree ``grad_degree``.
+
+        The default is the input degree.
+        """
+        if grad_degree is None:
+            grad_degree = degree
+        if grad_degree < max(degree-1, 0):
+            raise ValueError(f"The gradient requires degree at least {max(degree-1, 0)}")
+        key = (degree, cell, grad_degree)
         cache = self._dmats_cache
         try:
             return cache[key]
         except KeyError:
             pass
+        dim = self.ref_el.get_spatial_dimension()
         if degree == 0:
-            return cache.setdefault(key, numpy.zeros((self.ref_el.get_spatial_dimension(), 1, 1), "d"))
+            return cache.setdefault(key, numpy.zeros((dim, math.comb(grad_degree+dim, dim), 1)))
 
         # Map the gradient from the UFC simplex to this simplex.
-        dim = self.ref_el.get_spatial_dimension()
         top = self.ref_el.get_topology()
         verts = self.ref_el.get_vertices_of_subcomplex(top[dim][cell])
         A, _ = reference_element.make_affine_mapping(verts, reference_element.ufc_simplex(dim).get_vertices())
@@ -817,9 +852,19 @@ class ExpansionSet(object):
         if self.variant is not None:
             # Change from the orthogonal basis to this basis.
             V = _dubiner_variant_coefficients(dim, degree, self.variant)
-            if self.continuity == "C0":
+            if self.variant == "bubble":
                 V = C0_basis(self.base_ref_el.get_topology(), degree, (V.T,))[0].T
             D = numpy.linalg.solve(V, D @ V)
+
+        if grad_degree != degree:
+            # Number the modes on a single simplex.
+            local = self.reconstruct(ref_el=self.base_ref_el)
+            if grad_degree < degree:
+                D = D[:, local.get_embedding(grad_degree, degree)]
+            else:
+                result = numpy.zeros((dim, local.get_num_members(grad_degree), D.shape[2]))
+                result[:, local.get_embedding(degree, grad_degree)] = D
+                D = result
         return cache.setdefault(key, D)
 
     def tabulate(self, n, pts):
@@ -910,7 +955,9 @@ class HypercubeExpansionSet(ExpansionSet):
         if not reference_element.is_hypercube(ref_el) or ref_el.is_macrocell():
             raise ValueError("Legendre products require a hypercube")
         self.ref_el = reference_element.flatten_reference_cube(ref_el)
+        self.base_ref_el = self.ref_el
         self.continuity = None
+        self.min_degree = 0
         vertices = numpy.asarray(self.ref_el.get_vertices())
         # Map the reference box to [-1, 1]^d.
         A = numpy.diag(2 / (vertices[-1] - vertices[0]))
@@ -964,7 +1011,7 @@ class HypercubeExpansionSet(ExpansionSet):
         dim = self.ref_el.get_spatial_dimension()
         return [a for r in range(degree + 1) for a in reference_element.multiindex_equal(dim, r)]
 
-    def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
+    def get_xmats(self, degree: int, cell: int = 0, origin: numpy.ndarray | None = None) -> numpy.ndarray:
         """Return coordinate multiplication for shifted Legendre products.
 
         Parameters
@@ -973,6 +1020,8 @@ class HypercubeExpansionSet(ExpansionSet):
             Degree of the input expansion.
         cell : int
             Reference cell index.
+        origin : numpy.ndarray | None
+            The origin of the coordinate system.
 
         Returns
         -------
@@ -987,6 +1036,8 @@ class HypercubeExpansionSet(ExpansionSet):
         positions = {alpha: j for j, alpha in enumerate(modes)}
         size = self.get_num_members(degree)
         X = numpy.zeros((len(A), len(modes), size))
+        if origin is not None:
+            b = b + A @ origin
         # Use (2n+1) t P_n = (n+1) P_{n+1} + n P_{n-1} with t = A_ii x_i + b_i.
         for col, alpha in enumerate(modes[:size]):
             for i, n in enumerate(alpha):
@@ -1000,13 +1051,17 @@ class HypercubeExpansionSet(ExpansionSet):
                     X[i, positions[tuple(beta)], col] = n * scale
         return X
 
-    def get_dmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
+    def get_dmats(self, degree: int, cell: int = 0, grad_degree: int | None = None) -> numpy.ndarray:
         """Return the derivative matrices of the Legendre products."""
+        if grad_degree is None:
+            grad_degree = degree
+        if grad_degree < max(degree-1, 0):
+            raise ValueError(f"The gradient requires degree at least {max(degree-1, 0)}")
         dim = self.ref_el.get_spatial_dimension()
         A, _ = self.affine_mappings[cell]
         degrees = self._indices(degree)
-        positions = {a: j for j, a in enumerate(degrees)}
-        dmats = numpy.zeros((dim, len(degrees), len(degrees)))
+        positions = {a: j for j, a in enumerate(self._indices(grad_degree))}
+        dmats = numpy.zeros((dim, len(positions), len(degrees)))
         # Use P_n' = sum_{j=n-1,n-3,...} (2j+1) P_j.
         for col, alpha in enumerate(degrees):
             for i, n in enumerate(alpha):

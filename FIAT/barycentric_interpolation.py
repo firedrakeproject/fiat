@@ -64,7 +64,9 @@ class LagrangeLineExpansionSet(expansions.LineExpansionSet):
     def __init__(self, ref_el, pts):
         self.points = pts
         self.x = numpy.array(pts, dtype="d").flatten()
-        self.cell_node_map = expansions.compute_cell_point_map(ref_el, pts, unique=False)
+        cell_point_map = expansions.compute_cell_point_map(ref_el, pts, unique=False)
+        nodes = numpy.arange(len(self.x))
+        self.cell_node_map = {cell: nodes[ipts] for cell, ipts in cell_point_map.items()}
         self.dmats = [None for _ in self.cell_node_map]
         self.weights = [None for _ in self.cell_node_map]
         self.nodes = [None for _ in self.cell_node_map]
@@ -75,7 +77,20 @@ class LagrangeLineExpansionSet(expansions.LineExpansionSet):
         self.degree = max(len(wts) for wts in self.weights)-1
         self.recurrence_order = self.degree + 1
         super().__init__(ref_el)
+        self.min_degree = self.degree
         self.continuity = None if len(self.x) == sum(len(xk) for xk in self.nodes) else "C0"
+
+    def discontinuous(self) -> "LagrangeLineExpansionSet":
+        """Return a discontinuous clone, or ``self`` if already discontinuous."""
+        if self.continuity is None:
+            return self
+        expansion = super().discontinuous()
+        expansion.x = numpy.concatenate(self.nodes)
+        expansion.points = expansion.x[:, None]
+        offsets = numpy.cumsum([0] + [len(pts) for pts in self.nodes])
+        expansion.cell_node_map = {cell: numpy.arange(offsets[cell], offsets[cell+1])
+                                   for cell in self.cell_node_map}
+        return expansion
 
     def get_num_members(self, n):
         return len(self.points)
@@ -86,14 +101,16 @@ class LagrangeLineExpansionSet(expansions.LineExpansionSet):
     def get_points(self):
         return self.points
 
-    def get_dmats(self, degree, cell=0):
+    def get_dmats(self, degree, cell=0, grad_degree=None):
+        if grad_degree is not None and grad_degree != degree:
+            raise NotImplementedError("Lagrange modes depend on the interpolation nodes")
         return [self.dmats[cell].T]
 
     def get_embedding(self, degree: int, embedded_degree: int) -> list[int]:
         """Reject embedding in this basis."""
         raise NotImplementedError("Lagrange modes depend on the interpolation nodes")
 
-    def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
+    def get_xmats(self, degree: int, cell: int = 0, origin: numpy.ndarray | None = None) -> numpy.ndarray:
         """Reject coordinate multiplication in this basis."""
         raise NotImplementedError("Coordinate multiplication requires the orthogonal expansion")
 
