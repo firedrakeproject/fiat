@@ -54,7 +54,7 @@ class BernsteinExpansionSet(ExpansionSet):
         return X
 
     def get_dmats(self, degree: int, cell: int = 0, grad_degree: int | None = None) -> numpy.ndarray:
-        r"""Return the Bernstein derivative matrices.
+        r"""Differentiate Bernstein modes and elevate the result to ``grad_degree``.
 
         Use :math:`n\sum_i c_{\alpha+e_i}\nabla\lambda_i` for the coefficient at
         :math:`\alpha` of the gradient in degree :math:`n-1`.
@@ -285,6 +285,16 @@ def bubble(sd, dim):
 def bernstein_transfer_matrix(ref_el: SimplicialComplex, degree: int, target_verts: tuple, cell: int = 0) -> numpy.ndarray:
     """Return the matrix that maps Bernstein coefficients from one simplex to another.
 
+    Each column gives the coefficients of one source basis function in the
+    target basis. If the target is a subcell, this restricts the polynomial
+    to that subcell. If the simplices share a facet, the same matrix extends
+    the source polynomial across the facet into the neighbouring cell.
+
+    To compute the target coefficient with multiindex ``beta``, apply
+    ``beta[i]`` steps of de Casteljau's algorithm at each target vertex
+    ``i``. For ``m`` steps, the weights are the values of the source
+    Bernstein polynomials of degree ``m`` at that vertex.
+
     Parameters
     ----------
     ref_el : SimplicialComplex
@@ -315,8 +325,7 @@ def bernstein_transfer_matrix(ref_el: SimplicialComplex, degree: int, target_ver
     if new_vertex_mask.any():
         bary[new_vertex_mask] = ref_el.compute_barycentric_coordinates(target_verts[new_vertex_mask], entity=(sd, cell))
 
-    # Use the degree-m Bernstein values at target vertex i as the weights
-    # for m de Casteljau steps towards that vertex.
+    # Store only the nonzero weights for each vertex and number of steps.
     weights = {}
     for m in range(degree + 1):
         for gamma in multiindex_equal(sd + 1, m):
@@ -341,6 +350,8 @@ def bernstein_db(points, ks, alpha=None):
     :arg points: Points in barycentric coordinates.
     :arg ks: Exponents of the Bernstein polynomial.
     :arg alpha: Multiindex of the derivative.
+    :returns: The values of the polynomial at the given points, or the
+        values of its derivative if ``alpha`` is supplied.
     """
     points = numpy.asarray(points)
     ks = numpy.array(tuple(ks))
@@ -403,9 +414,14 @@ def bernstein_Dx(points, ks, order, R2B):
 def _entity_support_mis(ref_el, degree):
     """Map each C0 Bernstein function to its local multiindices.
 
-    Each key ``(entity_dim, entity_id, beta)`` identifies a function by its
-    multiindex on the entity. Its value lists the corresponding pairs
-    ``(cell, alpha)`` for all cells that contain the entity.
+    The cells that share an entity must agree on the Bernstein coefficients
+    of the trace on that entity. Each such coefficient therefore belongs to
+    one global C0 basis function.
+
+    :returns: A dict mapping ``(entity_dim, entity_id, beta)`` to the list of
+        ``(cell, alpha)`` pairs for all cells containing the entity. Here
+        ``beta`` is the multiindex on the entity and ``alpha`` is its extension
+        to the cell in local vertex order.
     """
     topology = ref_el.get_topology()
     sd = ref_el.get_spatial_dimension()
@@ -428,7 +444,13 @@ def _entity_support_mis(ref_el, degree):
 
 
 def _ordered_columns(ref_el, degree, columns, entity_ids=None):
-    """Return the C0 coefficient indices in the requested basis order."""
+    """Return the C0 coefficient indices in the requested basis order.
+
+    ``columns`` maps each entity key from ``_entity_support_mis`` to a global
+    C0 coefficient index. It contains all indices for a C0 basis and only
+    the minimal determining set for a smoother basis. If ``entity_ids`` is
+    given, its numbering determines the order of the basis functions.
+    """
     if entity_ids is None:
         # Group multiindices that differ only by a permutation.
         ordered = sorted(columns, key=lambda support: sorted(support[2], reverse=True))
@@ -483,8 +505,27 @@ def _independent_columns(A, classes, tol=1e-8):
 def _ck_coefficients(ref_el, degree, order, vorder, entity_ids=None):
     """Return the Bernstein coefficients of a spline basis with the requested smoothness.
 
-    For a smooth spline, the coefficients in a minimal determining set are
-    free. The smoothness conditions determine the remaining coefficients.
+    Start with C0 piecewise polynomials. The smoothness conditions at the
+    specified facets and vertices form a matrix ``A`` acting on the global
+    C0 coefficients. Its null space is the spline space.
+
+    Across an interior facet, transfer the source polynomial to the
+    neighbouring cell. The exponent ``m`` of the vertex opposite the facet
+    gives the normal layer of a coefficient in that cell. The C0 basis
+    already matches the traces at ``m = 0``. Continuity of order ``r`` requires
+    the transferred and local coefficients to agree for ``1 <= m <= r``.
+
+    A minimal determining set consists of independent C0 coefficients
+    whose values uniquely determine the spline. To construct each basis
+    function, set one of these coefficients to one and the others to zero.
+    Solve the smoothness equations for the remaining coefficients.
+
+    For scalar ``order >= degree``, adjacent polynomials agree everywhere.
+    If ``entity_ids`` is omitted, transfer the parent basis directly to the
+    subcells of the split.
+
+    :returns: An array with one row per spline basis function. Each row
+        concatenates its local Bernstein coefficients in cell order.
     """
     sd = ref_el.get_spatial_dimension()
     topology = ref_el.get_topology()
