@@ -82,12 +82,12 @@ def test_poincare_curl(cell, degree):
         V = GuzmanNeilanSpace(cell, 2, expansion_set=BernsteinExpansionSet)
     points = create_quadrature(V.get_reference_element(), 2 * (V.degree + 1)).get_points()
     barycenter = numpy.mean(cell.get_vertices(), axis=0)
-    y = points - barycenter
+    X = points - barycenter
     line = create_quadrature(ufc_simplex(1), V.degree + 1)
     t = line.get_points()[:, 0]
-    g = V.tabulate(barycenter + t[:, None, None] * y)[(0, 0, 0)]
+    g = V.tabulate(barycenter + t[:, None, None] * X)[(0, 0, 0)]
     h = numpy.tensordot(g, t * line.get_weights(), axes=(-2, 0))
-    expected = numpy.cross(h, y.T[None], axis=1)
+    expected = numpy.cross(h, X.T[None], axis=1)
     assert numpy.allclose(poincare_curl(V).tabulate(points)[(0, 0, 0)], expected)
 
 

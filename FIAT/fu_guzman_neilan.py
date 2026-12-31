@@ -27,22 +27,18 @@ from FIAT.walkington import WalkingtonDualSet, WalkingtonSpace
 
 
 def poincare_curl(V: PolynomialSet) -> PolynomialSet:
-    r"""Apply the Poincare lift to each vector field in V.
+    """Apply the Poincare lift to each vector field in V.
 
-    With :math:`y = x - x_T` measured from the barycenter, the lift is
+    On each subcell::
 
-    .. math::
+        X = x - barycenter
+        h(x) = int_0^1 t g(barycenter + t X) dt
+        kappa(g)(x) = cross(h(x), X)
 
-        \kappa g(x) = h(x) \times y, \qquad
-        h(x) = \int_0^1 t\,g(x_T + t y)\,\mathrm{d}t.
-
-    Each ray stays in one subcell of the Alfeld split. On terms homogeneous
-    of degree :math:`r` in :math:`y`, the integral divides by :math:`r+2`
-    and :math:`y \cdot \nabla` multiplies by :math:`r`. Hence on each subcell
-
-    .. math::
-
-        (2I + y \cdot \nabla) h = g.
+    With D = grad and E = X . D, the product rule
+    X_j D_i - D_i X_j = -delta_ij I gives E X_j - X_j E = X_j.
+    Since E(1) = 0, E(x^r) = r x^r for any component x of X.
+    The weight t gives int_0^1 t^(r+1) dt = 1/(r+2), so (2I + E) h = g.
     """
     ref_complex = V.get_reference_element()
     cell = ref_complex.get_parent() or ref_complex
