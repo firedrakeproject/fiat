@@ -31,12 +31,33 @@ class BernsteinExpansionSet(ExpansionSet):
         """Reject embedding in this basis."""
         raise NotImplementedError("Bernstein modes require degree elevation")
 
-    def get_xmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
-        """Reject coordinate multiplication in this basis."""
-        raise NotImplementedError("Coordinate multiplication requires the orthogonal expansion")
+    def _indices(self, degree: int) -> numpy.ndarray:
+        r"""Return the indices of :math:`\alpha + e_i` for :math:`|\alpha| = n`."""
+        dim = self.ref_el.get_spatial_dimension()
+        indices = {alpha: i for i, alpha in enumerate(multiindex_equal(dim+1, degree+1))}
+        return numpy.array([[indices[alpha[:i] + (a+1,) + alpha[i+1:]] for i, a in enumerate(alpha)]
+                            for alpha in multiindex_equal(dim+1, degree)])
 
-    def get_dmats(self, degree: int, cell: int = 0) -> numpy.ndarray:
-        """Differentiate Bernstein modes and elevate back to the input degree.
+    def get_xmats(self, degree: int, cell: int = 0, origin: numpy.ndarray | None = None) -> numpy.ndarray:
+        r"""Multiply by each coordinate relative to the origin.
+
+        Use :math:`\lambda_i B_\alpha^n = (\alpha_i+1)B_{\alpha+e_i}^{n+1}/(n+1)`.
+        """
+        dim = self.ref_el.get_spatial_dimension()
+        vertices = self.ref_el.get_topology()[dim][cell]
+        points = numpy.asarray(self.ref_el.get_vertices_of_subcomplex(vertices))
+        if origin is not None:
+            points = points - origin
+        alpha = numpy.array(list(multiindex_equal(dim+1, degree)))
+        X = numpy.zeros((dim, math.comb(degree+1+dim, dim), len(alpha)))
+        X[:, self._indices(degree), numpy.arange(len(alpha))[:, None]] = points.T[:, None, :] * (alpha+1) / (degree+1)
+        return X
+
+    def get_dmats(self, degree: int, cell: int = 0, grad_degree: int | None = None) -> numpy.ndarray:
+        r"""Return the Bernstein derivative matrices.
+
+        Use :math:`n\sum_i c_{\alpha+e_i}\nabla\lambda_i` for the coefficient at
+        :math:`\alpha` of the gradient in degree :math:`n-1`.
 
         Parameters
         ----------
@@ -44,26 +65,32 @@ class BernsteinExpansionSet(ExpansionSet):
             Expansion degree.
         cell : int
             Local simplex index.
+        grad_degree : int | None
+            Bernstein degree of the gradients. Defaults to ``degree``.
 
         Returns
         -------
         numpy.ndarray
             Derivative matrices with one column per input mode.
         """
+        if grad_degree is None:
+            grad_degree = degree
+        if grad_degree < max(degree-1, 0):
+            raise ValueError(f"The gradient requires degree at least {max(degree-1, 0)}")
         A, _ = self.affine_mappings[cell]
         dim = len(A)
+        if degree == 0:
+            return numpy.zeros((dim, math.comb(grad_degree+dim, dim), 1))
         gradients = 0.5 * numpy.vstack((-A.sum(axis=0), A))
-        indices = {alpha: i for i, alpha in enumerate(multiindex_equal(dim+1, degree))}
-        D = numpy.zeros((dim, len(indices), len(indices)))
-        for alpha, col in indices.items():
-            for i, exponent in enumerate(alpha):
-                if exponent:
-                    beta = list(alpha)
-                    beta[i] -= 1
-                    for j in range(dim+1):
-                        beta[j] += 1
-                        D[:, indices[tuple(beta)], col] += beta[j] * gradients[i]
-                        beta[j] -= 1
+        indices = self._indices(degree-1)
+        rows = numpy.arange(len(indices))[:, None]
+        D = numpy.zeros((dim, len(indices), math.comb(degree+dim, dim)))
+        D[:, rows, indices] = degree * gradients.T[:, None, :]
+        for n in range(degree, grad_degree+1):
+            alpha = numpy.array(list(multiindex_equal(dim+1, n-1)))
+            E = numpy.zeros((math.comb(n+dim, dim), len(alpha)))
+            E[self._indices(n-1), numpy.arange(len(alpha))[:, None]] = (alpha+1) / n
+            D = E @ D
         return D
 
     def _tabulate_on_cell(self, n, pts, order=0, cell=0, direction=None):
@@ -116,11 +143,15 @@ class BernsteinPolynomialSet(PolynomialSet):
         ordering of the basis. Each entity carries the basis functions
         associated with the Bernstein coefficients on that entity that lie in
         the minimal determining set.
+    :kwarg shape: The value shape.
     """
-    def __init__(self, ref_el, degree, order=0, vorder=None, entity_ids=None):
+    def __init__(self, ref_el, degree, order=0, vorder=None, entity_ids=None, shape=()):
         if degree < 0:
             raise ValueError("Bernstein polynomial sets require a nonnegative degree")
         coeffs = _ck_coefficients(ref_el, degree, order, vorder, entity_ids)
+        if shape:
+            ncomp = math.prod(shape)
+            coeffs = numpy.kron(numpy.eye(ncomp), coeffs).reshape(ncomp*len(coeffs), *shape, -1)
         expansion_set = BernsteinExpansionSet(ref_el)
         super().__init__(ref_el, degree, degree, expansion_set, coeffs)
 

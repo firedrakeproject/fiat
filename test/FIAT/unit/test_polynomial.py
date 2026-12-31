@@ -24,6 +24,7 @@ import sympy
 
 from FIAT import expansions, polynomial_set, reference_element
 from FIAT.bernstein import BernsteinPolynomialSet
+from FIAT.lagrange import Lagrange
 from FIAT.macro import AlfeldSplit
 from FIAT.quadrature_schemes import create_quadrature
 from FIAT.raviart_thomas import RTSpace
@@ -58,8 +59,11 @@ def test_sum_preserves_lower_degree_modes(variant, split):
 
 @pytest.mark.parametrize("variant", ["bubble", "dual"])
 @pytest.mark.parametrize("degree", [1, 4])
-def test_gradient_of_jacobi_variants(variant, degree):
+@pytest.mark.parametrize("split", [False, True])
+def test_gradient_of_jacobi_variants(variant, degree, split):
     cell = reference_element.ufc_simplex(2)
+    if split:
+        cell = AlfeldSplit(cell)
     P = polynomial_set.ONPolynomialSet(cell, degree, variant=variant)
     pts = create_quadrature(cell, 2*degree).get_points()
     values = P.tabulate(pts, 1)
@@ -67,9 +71,15 @@ def test_gradient_of_jacobi_variants(variant, degree):
     numpy.testing.assert_allclose(polynomial_set.grad(P).tabulate(pts)[0, 0], expected, atol=1e-12)
 
 
+def alfeld_simplex(dim: int) -> AlfeldSplit:
+    return AlfeldSplit(reference_element.ufc_simplex(dim))
+
+
 @pytest.mark.parametrize("degree", [0, 1, 3])
 @pytest.mark.parametrize("space", [(BernsteinPolynomialSet, reference_element.ufc_simplex),
                                    (polynomial_set.ONPolynomialSet, reference_element.ufc_simplex),
+                                   (BernsteinPolynomialSet, alfeld_simplex),
+                                   (polynomial_set.ONPolynomialSet, alfeld_simplex),
                                    (polynomial_set.HypercubePolynomialSet, reference_element.ufc_hypercube)])
 @pytest.mark.parametrize("dim", [1, 2, 3])
 def test_gradient_tabulation(space, dim, degree):
@@ -80,6 +90,16 @@ def test_gradient_tabulation(space, dim, degree):
     tab = P.tabulate(points, 1)
     expected = numpy.stack([tab[a] for a in polynomial_set.mis(dim, 1)], axis=1)
     actual = polynomial_set.grad(P).tabulate(points)[(0,) * dim]
+    numpy.testing.assert_allclose(actual, expected, atol=1e-13)
+
+
+@pytest.mark.parametrize("degree", [1, 3])
+def test_lagrange_gradient_on_split_interval(degree):
+    cell = alfeld_simplex(1)
+    P = Lagrange(cell, degree).get_nodal_basis()
+    points = create_quadrature(cell, 2*degree).get_points()
+    expected = P.tabulate(points, 1)[1,]
+    actual = polynomial_set.grad(P).tabulate(points)[0,][:, 0]
     numpy.testing.assert_allclose(actual, expected, atol=1e-13)
 
 
@@ -106,13 +126,19 @@ def test_koszul_top_forms(dim, degree, space):
     numpy.testing.assert_allclose(actual, expected, atol=1e-13)
 
 
-def test_koszul_two_forms():
+@pytest.mark.parametrize("split", [False, True])
+@pytest.mark.parametrize("origin", [None, numpy.array([0.25, 0.25, 0.25])])
+def test_koszul_two_forms(split, origin):
     cell = reference_element.ufc_simplex(3)
-    P = polynomial_set.ONPolynomialSet(cell, 2, shape=(3,))
+    if split:
+        cell = AlfeldSplit(cell)
+    family = BernsteinPolynomialSet if split else polynomial_set.ONPolynomialSet
+    P = family(cell, 2, shape=(3,))
     points = create_quadrature(cell, 8).get_points()
     values = P.tabulate(points)[0, 0, 0]
-    expected = numpy.cross(values, points, axisa=1, axisc=1)
-    actual = polynomial_set.koszul(P).tabulate(points)[0, 0, 0]
+    x = points if origin is None else points - origin
+    expected = numpy.cross(values, x, axisa=1, axisc=1)
+    actual = polynomial_set.koszul(P, origin=origin).tabulate(points)[0, 0, 0]
     numpy.testing.assert_allclose(actual, expected, atol=1e-13)
 
 

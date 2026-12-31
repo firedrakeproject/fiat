@@ -414,11 +414,14 @@ def test_barycentric_monomials_span_mixed_degrees():
 
 
 @pytest.mark.parametrize("dim", [1, 2, 3])
-def test_bernstein_derivative_matrices(dim):
+@pytest.mark.parametrize("grad_degree", [None, 3, 4, 5])
+def test_bernstein_derivative_matrices(dim, grad_degree):
     cell = ufc_simplex(dim)
     degree = 4
     U = BernsteinPolynomialSet(cell, degree).get_expansion_set()
     pts = create_quadrature(cell, 2*degree).get_points()
     values, gradients = U.tabulate_jet(degree, pts)
-    D = U.get_dmats(degree)
+    if grad_degree is not None:
+        values = U.tabulate(grad_degree, pts)
+    D = U.get_dmats(degree, grad_degree=grad_degree)
     numpy.testing.assert_allclose(D.transpose(0, 2, 1) @ values, gradients.transpose(2, 0, 1), atol=1e-12)

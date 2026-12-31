@@ -187,71 +187,85 @@ class HypercubePolynomialSet(PolynomialSet):
         super().__init__(expansion.ref_el, degree, degree, expansion, numpy.eye(expansion.get_num_members(degree)))
 
 
-def grad(poly_set: PolynomialSet) -> PolynomialSet:
-    """Apply the gradient to each scalar polynomial.
+def grad(poly_set: PolynomialSet, grad_degree: int | None = None) -> PolynomialSet:
+    """Differentiate each scalar polynomial on each cell.
 
     Parameters
     ----------
     poly_set : PolynomialSet
-        Scalar polynomials on a single cell.
+        Scalar polynomials on a cell or macrocell.
+    grad_degree : int | None
+        Expansion degree of the gradients. Defaults to one degree lower,
+        or the lowest degree available in the expansion.
 
     Returns
     -------
     PolynomialSet
-        Generators of the gradient space, including any dependencies.
+        The gradients of the input polynomials.
     """
     ref_el = poly_set.get_reference_element()
     if poly_set.get_shape():
         raise ValueError("The gradient requires scalar polynomials")
-    if ref_el.is_macrocell():
-        raise NotImplementedError("The gradient requires a single cell")
     expansion = poly_set.get_expansion_set()
     degree = poly_set.get_embedded_degree()
-    D = numpy.asarray(poly_set.get_dmats())
-    try:
-        # Drop the modes of the highest degree, which the gradient does not use.
-        D = D[:, expansion.get_embedding(degree - 1, degree)]
-        degree -= 1
-    except NotImplementedError:
-        # Keep the degree if the expansion is not hierarchical.
-        pass
-    coeffs = numpy.moveaxis(D @ poly_set.get_coeffs().T, -1, 0)
-    return PolynomialSet(ref_el, max(poly_set.get_degree() - 1, 0), degree, expansion, coeffs)
+    cell_node_map = expansion.get_cell_node_map(degree)
+    if ref_el.is_macrocell():
+        expansion = expansion.discontinuous()
+
+    if grad_degree is None:
+        grad_degree = max(degree-1, expansion.min_degree)
+    if grad_degree < expansion.min_degree:
+        raise NotImplementedError(f"The expansion has no basis of degree {grad_degree}")
+
+    grad_node_map = expansion.get_cell_node_map(grad_degree)
+    coeffs = poly_set.get_coeffs()
+    shape = (len(poly_set), ref_el.get_spatial_dimension(), expansion.get_num_members(grad_degree))
+    gradients = numpy.empty(shape, dtype=numpy.result_type(coeffs, float))
+    for cell in range(len(cell_node_map)):
+        D = expansion.get_dmats(degree, cell=cell, grad_degree=grad_degree)
+        cell_coeffs = coeffs[:, cell_node_map[cell]]
+        gradients[..., grad_node_map[cell]] = numpy.moveaxis(D @ cell_coeffs.T, -1, 0)
+    return PolynomialSet(ref_el, max(poly_set.get_degree() - 1, 0), grad_degree, expansion, gradients)
 
 
-def koszul(poly_set: PolynomialSet) -> PolynomialSet:
+def koszul(poly_set: PolynomialSet, origin: numpy.ndarray | None = None) -> PolynomialSet:
     r"""Contract each polynomial differential form with the position vector.
 
     Parameters
     ----------
     poly_set : PolynomialSet
         Scalar top forms or vector proxies of 2-forms in three dimensions.
+    origin : numpy.ndarray | None
+        Origin of the position vector.
 
     Returns
     -------
     PolynomialSet
-        Generators of the Koszul image. Use the covariant proxy for
-        1-forms and the contravariant proxy for 2-forms in three dimensions.
+        The Koszul images of the input polynomials. In three dimensions,
+        1-forms have covariant proxies and 2-forms have contravariant proxies.
     """
     ref_el = poly_set.get_reference_element()
     dim = ref_el.get_spatial_dimension()
-    if ref_el.is_macrocell():
-        raise NotImplementedError("The Koszul operator requires a single cell")
     expansion = poly_set.get_expansion_set()
     degree = poly_set.get_embedded_degree() + 1
-    X = expansion.get_xmats(degree - 1)
-    values = poly_set.get_coeffs()
-    if poly_set.get_shape() == ():
-        if dim == 2:
-            X = numpy.stack((-X[1], X[0]))
-        coeffs = numpy.moveaxis(X @ values.T, -1, 0)
-    elif dim == 3 and poly_set.get_shape() == (3,):
-        x, y, z = X
-        u, v, w = values.transpose(1, 2, 0)
-        cross = numpy.stack((z @ v - y @ w, x @ w - z @ u, y @ u - x @ v))
-        coeffs = numpy.moveaxis(cross, -1, 0)
-    else:
-        raise ValueError("Expected scalar top forms or vector proxies of 2-forms in three dimensions")
+    cell_node_map = expansion.get_cell_node_map(degree-1)
+    koszul_node_map = expansion.get_cell_node_map(degree)
+    coeffs = numpy.empty((len(poly_set), dim, expansion.get_num_members(degree)),
+                         dtype=numpy.result_type(poly_set.get_coeffs(), float))
+    for cell, nodes in enumerate(koszul_node_map):
+        X = expansion.get_xmats(degree-1, cell=cell, origin=origin)
+        cell_coeffs = poly_set.get_coeffs()[..., cell_node_map[cell]]
+        if poly_set.get_shape() == ():
+            if dim == 2:
+                X = numpy.stack((-X[1], X[0]))
+            product = X @ cell_coeffs.T
+        elif dim == 3 and poly_set.get_shape() == (3,):
+            x, y, z = X
+            u, v, w = cell_coeffs.transpose(1, 2, 0)
+            product = numpy.stack((z @ v - y @ w, x @ w - z @ u, y @ u - x @ v))
+        else:
+            raise ValueError("Expected scalar top forms or vector proxies of 2-forms in three dimensions")
+        coeffs[..., nodes] = numpy.moveaxis(product, -1, 0)
     return PolynomialSet(ref_el, poly_set.get_degree() + 1, degree, expansion, coeffs)
 
 
