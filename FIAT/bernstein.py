@@ -16,7 +16,7 @@ from FIAT.expansions import ExpansionSet
 from FIAT.finite_element import CiarletElement
 from FIAT.lagrange import LagrangeDualSet
 from FIAT.polynomial_set import PolynomialSet, mis, spanning_basis
-from FIAT.reference_element import SimplicialComplex, multiindex_equal
+from FIAT.reference_element import SimplicialComplex, multiindex_equal, multiindex_successors
 
 
 class BernsteinExpansionSet(ExpansionSet):
@@ -31,13 +31,6 @@ class BernsteinExpansionSet(ExpansionSet):
         """Reject embedding in this basis."""
         raise NotImplementedError("Bernstein modes require degree elevation")
 
-    def _indices(self, degree: int) -> numpy.ndarray:
-        r"""Return the indices of :math:`\alpha + e_i` for :math:`|\alpha| = n`."""
-        dim = self.ref_el.get_spatial_dimension()
-        indices = {alpha: i for i, alpha in enumerate(multiindex_equal(dim+1, degree+1))}
-        return numpy.array([[indices[alpha[:i] + (a+1,) + alpha[i+1:]] for i, a in enumerate(alpha)]
-                            for alpha in multiindex_equal(dim+1, degree)])
-
     def get_xmats(self, degree: int, cell: int = 0, origin: numpy.ndarray | None = None) -> numpy.ndarray:
         r"""Multiply by each coordinate relative to the origin.
 
@@ -50,7 +43,8 @@ class BernsteinExpansionSet(ExpansionSet):
             points = points - origin
         alpha = numpy.array(list(multiindex_equal(dim+1, degree)))
         X = numpy.zeros((dim, math.comb(degree+1+dim, dim), len(alpha)))
-        X[:, self._indices(degree), numpy.arange(len(alpha))[:, None]] = points.T[:, None, :] * (alpha+1) / (degree+1)
+        successors = multiindex_successors(dim+1, degree)
+        X[:, successors, numpy.arange(len(alpha))[:, None]] = points.T[:, None, :] * (alpha+1) / (degree+1)
         return X
 
     def get_dmats(self, degree: int, cell: int = 0, grad_degree: int | None = None) -> numpy.ndarray:
@@ -82,14 +76,14 @@ class BernsteinExpansionSet(ExpansionSet):
         if degree == 0:
             return numpy.zeros((dim, math.comb(grad_degree+dim, dim), 1))
         gradients = 0.5 * numpy.vstack((-A.sum(axis=0), A))
-        indices = self._indices(degree-1)
-        rows = numpy.arange(len(indices))[:, None]
-        D = numpy.zeros((dim, len(indices), math.comb(degree+dim, dim)))
-        D[:, rows, indices] = degree * gradients.T[:, None, :]
+        successors = multiindex_successors(dim+1, degree-1)
+        D = numpy.zeros((dim, len(successors), math.comb(degree+dim, dim)))
+        D[:, numpy.arange(len(successors))[:, None], successors] = degree * gradients.T[:, None, :]
         for n in range(degree, grad_degree+1):
             alpha = numpy.array(list(multiindex_equal(dim+1, n-1)))
             E = numpy.zeros((math.comb(n+dim, dim), len(alpha)))
-            E[self._indices(n-1), numpy.arange(len(alpha))[:, None]] = (alpha+1) / n
+            successors = multiindex_successors(dim+1, n-1)
+            E[successors, numpy.arange(len(alpha))[:, None]] = (alpha+1) / n
             D = E @ D
         return D
 

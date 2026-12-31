@@ -62,6 +62,31 @@ def multiindex_equal(d, isum, imin=0):
     yield (imin,) * (d - 1) + (imax,)
 
 
+def multiindex_successors(d: int, degree: int) -> numpy.ndarray:
+    """Find the position of each multiindex after incrementing one component.
+
+    Parameters
+    ----------
+    d : int
+        Number of components in each multiindex.
+    degree : int
+        Sum of the components before the increment.
+
+    Returns
+    -------
+    numpy.ndarray
+        Let ``alpha`` and ``beta`` be the arrays of multiindices yielded by
+        ``multiindex_equal(d, degree)`` and ``multiindex_equal(d, degree + 1)``.
+        The integer array ``S`` has shape ``(len(alpha), d)`` and satisfies
+        ``beta[S[j, i]] = alpha[j] + e_i``, where ``e_i`` is the ith unit vector.
+    """
+    if d < 1 or degree < 0:
+        raise ValueError("Expected a positive number of components and a nonnegative degree")
+    positions = {beta: j for j, beta in enumerate(multiindex_equal(d, degree+1))}
+    return numpy.array([[positions[alpha[:i] + (a+1,) + alpha[i+1:]] for i, a in enumerate(alpha)]
+                        for alpha in multiindex_equal(d, degree)])
+
+
 def lattice_iter(start, finish, depth):
     """Generator iterating over the depth-dimensional lattice of
     integers between start and (finish-1).  This works on simplices in
