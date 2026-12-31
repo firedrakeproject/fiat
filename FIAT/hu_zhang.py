@@ -37,7 +37,7 @@ class HuZhangDual(dual_set.DualSet):
         dim = sd - 1
         ref_facet = ref_el.construct_subelement(dim)
         Qref = parse_quadrature_scheme(ref_facet, 2*degree-2, quad_scheme)
-        P = polynomial_set.ONPolynomialSet(ref_facet, degree-2)
+        P = polynomial_set.ONPolynomialSet(ref_facet, degree-2, scale=1)
         phis = P.tabulate(Qref.get_points())[(0,) * dim]
         for entity in sorted(top[1]):
             cur = len(nodes)

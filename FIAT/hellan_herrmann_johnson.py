@@ -62,7 +62,7 @@ class HellanHerrmannJohnsonDual(dual_set.DualSet):
             # Face dofs
             ref_facet = ref_el.construct_subelement(sd-1)
             Q_ref = parse_quadrature_scheme(ref_facet, qdegree + degree, quad_scheme)
-            P = polynomial_set.ONPolynomialSet(ref_facet, degree)
+            P = polynomial_set.ONPolynomialSet(ref_facet, degree, scale=1)
             Phis = P.tabulate(Q_ref.get_points())[(0,)*(sd-1)]
 
             for f in sorted(top[sd-1]):
@@ -74,7 +74,7 @@ class HellanHerrmannJohnsonDual(dual_set.DualSet):
 
             ref_facet = ref_el.construct_subelement(sd)
             Q_ref = parse_quadrature_scheme(ref_facet, qdegree + degree, quad_scheme)
-            P = polynomial_set.ONPolynomialSet(ref_facet, degree)
+            P = polynomial_set.ONPolynomialSet(ref_facet, degree, scale=1)
             Phis = P.tabulate(Q_ref.get_points())[(0,) * sd]
             dimPkm1 = P.expansion_set.get_num_members(degree-1)
 
