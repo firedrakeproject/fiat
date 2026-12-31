@@ -17,7 +17,7 @@ from FIAT.functional import (
     PointEvaluation, PointDerivative,
     IntegralMomentOfDerivative,
 )
-from FIAT.reference_element import TETRAHEDRON
+from FIAT.reference_element import Simplex, TETRAHEDRON
 from FIAT.quadrature import FacetQuadratureRule
 from FIAT.quadrature_schemes import create_quadrature
 from FIAT.hierarchical import make_projected_bubble_moments
@@ -99,6 +99,38 @@ class WalkingtonDualSet(DualSet):
         super().__init__(nodes, ref_el, entity_ids)
 
 
+def WalkingtonSpace(ref_el: Simplex, degree: int = 5, reduced: bool = False) -> polynomial_set.PolynomialSet:
+    """Return the extended Walkington space on the Alfeld split.
+
+    Parameters
+    ----------
+    ref_el : FIAT.reference_element.Simplex
+        The reference tetrahedron.
+    degree : int, optional
+        The polynomial degree, which must be 5.
+    reduced : bool, optional
+        Determine the barycenter value from the vertex jets.
+
+    Returns
+    -------
+    FIAT.polynomial_set.PolynomialSet
+        A basis for the extended space.
+    """
+    if ref_el.get_shape() != TETRAHEDRON:
+        raise ValueError("Walkington only defined on tetrahedron")
+    if degree != 5:
+        raise ValueError("Walkington only defined for degree=5.")
+
+    ref_complex = macro.AlfeldSplit(ref_el)
+    poly_set = BernsteinPolynomialSet(ref_complex, degree, order=1, vorder=4)
+    if reduced:
+        dim = ref_el.get_spatial_dimension()
+        point, = ref_el.make_points(dim, 0, dim+1)
+        constraints = {point: (ref_el.get_vertices(), (1, 2/3, 1/3))}
+        poly_set = polynomial_set.TaylorConstrainedPolynomialSet(poly_set, constraints)
+    return poly_set
+
+
 class Walkington(finite_element.CiarletElement):
     """The Walkington C1 macroelement.
 
@@ -106,17 +138,6 @@ class Walkington(finite_element.CiarletElement):
     jets, so that it still contains the cubics."""
 
     def __init__(self, ref_el, degree=5, reduced=False):
-        if ref_el.get_shape() != TETRAHEDRON:
-            raise ValueError(f"{type(self).__name__} only defined on tetrahedron")
-        if degree != 5:
-            raise ValueError(f"{type(self).__name__} only defined for degree=5.")
-
-        ref_complex = macro.AlfeldSplit(ref_el)
-        poly_set = BernsteinPolynomialSet(ref_complex, degree, order=1, vorder=4)
-        if reduced:
-            dim = ref_el.get_spatial_dimension()
-            point, = ref_el.make_points(dim, 0, dim+1)
-            constraints = {point: (ref_el.get_vertices(), (1, 2/3, 1/3))}
-            poly_set = polynomial_set.TaylorConstrainedPolynomialSet(poly_set, constraints)
+        poly_set = WalkingtonSpace(ref_el, degree, reduced=reduced)
         dual = WalkingtonDualSet(ref_el, degree, reduced=reduced)
         super().__init__(poly_set, dual, degree)

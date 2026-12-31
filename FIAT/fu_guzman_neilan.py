@@ -11,7 +11,6 @@
 import numpy
 
 from FIAT.bernardi_raugel import BernardiRaugelDualSet
-from FIAT.bernstein import BernsteinPolynomialSet
 from FIAT.dual_set import DualSet
 from FIAT.finite_element import CiarletElement
 from FIAT.functional import (ComponentPointEvaluation, FrobeniusIntegralMoment,
@@ -19,12 +18,12 @@ from FIAT.functional import (ComponentPointEvaluation, FrobeniusIntegralMoment,
                              PointCurlComponent, PointDirectionalDerivative)
 from FIAT.guzman_neilan import GuzmanNeilanSpace, div, inner
 from FIAT.macro import AlfeldSplit
-from FIAT.polynomial_set import (ONPolynomialSet, TaylorConstrainedPolynomialSet, mis,
+from FIAT.polynomial_set import (ONPolynomialSet, mis,
                                  polynomial_set_union_normalized, spanning_basis)
 from FIAT.quadrature import FacetQuadratureRule
 from FIAT.quadrature_schemes import create_quadrature
 from FIAT.reference_element import TETRAHEDRON, UFCInterval
-from FIAT.walkington import WalkingtonDualSet
+from FIAT.walkington import WalkingtonDualSet, WalkingtonSpace
 
 
 def grad(U):
@@ -161,9 +160,7 @@ def ReducedFuGuzmanNeilanH1curlSpace(ref_el, order=2):
     if ref_el.get_shape() != TETRAHEDRON:
         raise ValueError("H1(curl) is only defined on tetrahedra")
     GN = GuzmanNeilanSpace(ref_el, order - 1)
-    W = BernsteinPolynomialSet(GN.get_reference_element(), 5, order=1, vorder=4)
-    if order == 2:
-        W = TaylorConstrainedPolynomialSet(W, (1, 2/3, 1/3))
+    W = WalkingtonSpace(ref_el, reduced=(order == 2))
     pressure = ONPolynomialSet(ref_el, order - 2)
     return PoincareSpace(W, GN, pressure, 4)
 
