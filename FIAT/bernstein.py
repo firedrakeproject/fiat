@@ -9,14 +9,14 @@
 import math
 import numpy
 import scipy.linalg
-from itertools import permutations
+from itertools import permutations, product
 
 from FIAT.check_format_variant import parse_lagrange_variant
 from FIAT.expansions import ExpansionSet
 from FIAT.finite_element import CiarletElement
 from FIAT.lagrange import LagrangeDualSet
 from FIAT.polynomial_set import PolynomialSet, mis, spanning_basis
-from FIAT.reference_element import multiindex_equal
+from FIAT.reference_element import SimplicialComplex, multiindex_equal
 
 
 class BernsteinExpansionSet(ExpansionSet):
@@ -136,7 +136,9 @@ class BernsteinPolynomialSet(PolynomialSet):
     :arg degree: The polynomial degree.
     :kwarg order: The order of continuity across the interior facets of a
         macrocell, or a dict mapping the dimension (facets or vertices) and
-        the entity id to the order of smoothness at that entity.
+        the entity id to the order of smoothness at that entity. The split
+        inherits the parent basis if ``order`` is an integer at least as large
+        as ``degree`` and ``entity_ids`` is omitted.
     :kwarg vorder: The order of super-smoothness at the interior vertices of a
         macrocell.  Only allowed when ``order`` is an integer.
     :kwarg entity_ids: An optional entity-to-basis-index map defining the
@@ -280,39 +282,80 @@ def bubble(sd, dim):
     return BarycentricMonomialSet([(1,) * (dim + 1) + (0,) * (sd - dim)])
 
 
+def bernstein_transfer_matrix(ref_el: SimplicialComplex, degree: int, target_verts: tuple, cell: int = 0) -> numpy.ndarray:
+    """Return the matrix that maps Bernstein coefficients from one simplex to another.
+
+    Parameters
+    ----------
+    ref_el : SimplicialComplex
+        Simplex or macrocell of dimension :math:`d`.
+    degree : int
+        Polynomial degree.
+    target_verts : tuple
+        Cartesian coordinates of the target vertices in local vertex order.
+    cell : int
+        Index of the source simplex in ``ref_el``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Matrix ``T`` such that ``target_coeffs = T @ source_coeffs`` for the same
+        polynomial. Both vectors follow ``multiindex_equal(d + 1, degree)``.
+        The exponents in each multiindex follow the local vertex order.
+    """
+    sd = ref_el.get_spatial_dimension()
+    target_verts = numpy.asarray(target_verts)
+    if degree < 0 or target_verts.shape != (sd + 1, sd):
+        raise ValueError(f"Expected a nonnegative degree and {sd + 1} vertices of dimension {sd}")
+    source_vertex_ids = ref_el.get_topology()[sd][cell]
+    source_verts = ref_el.get_vertices_of_subcomplex(source_vertex_ids)
+    # Keep the barycentric coordinates of shared vertices exact.
+    bary = (target_verts[:, None, :] == source_verts).all(axis=2).astype(float)
+    new_vertex_mask = ~bary.any(axis=1)
+    if new_vertex_mask.any():
+        bary[new_vertex_mask] = ref_el.compute_barycentric_coordinates(target_verts[new_vertex_mask], entity=(sd, cell))
+
+    # Use the degree-m Bernstein values at target vertex i as the weights
+    # for m de Casteljau steps towards that vertex.
+    weights = {}
+    for m in range(degree + 1):
+        for gamma in multiindex_equal(sd + 1, m):
+            for i, value in enumerate(bernstein_db(bary, gamma)):
+                if value:
+                    weights.setdefault((i, m), []).append((gamma, value))
+
+    indices = {alpha: j for j, alpha in enumerate(multiindex_equal(sd + 1, degree))}
+    T = numpy.zeros((len(indices), len(indices)))
+    for beta, row in indices.items():
+        vertex_weights = [weights[i, m] for i, m in enumerate(beta)]
+        for terms in product(*vertex_weights):
+            exponents, values = zip(*terms)
+            alpha = tuple(map(sum, zip(*exponents)))
+            T[row, indices[alpha]] += math.prod(values)
+    return T
+
+
 def bernstein_db(points, ks, alpha=None):
-    """Evaluates Bernstein polynomials or its derivative at barycentric
-    points.
+    """Evaluate a Bernstein polynomial or its derivative in barycentric coordinates.
 
-    :arg points: array of points in barycentric coordinates
-    :arg ks: exponents defining the Bernstein polynomial
-    :arg alpha: derivative tuple
-
-    :returns: array of Bernstein polynomial values at given points.
+    :arg points: Points in barycentric coordinates.
+    :arg ks: Exponents of the Bernstein polynomial.
+    :arg alpha: Multiindex of the derivative.
     """
     points = numpy.asarray(points)
     ks = numpy.array(tuple(ks))
 
-    *shp, d_1 = points.shape
-    assert d_1 == len(ks)
+    alpha = (0,) * len(ks) if alpha is None else tuple(alpha)
+    assert points.shape[-1] == len(ks) == len(alpha)
 
-    if alpha is None:
-        alpha = numpy.zeros(d_1, dtype=int)
-    else:
-        alpha = numpy.array(tuple(alpha))
-        assert d_1 == len(alpha)
-
-    ls = ks - alpha
-    if any(k < 0 for k in ls):
+    exponents = ks - alpha
+    if any(k < 0 for k in exponents):
         return numpy.zeros(len(points))
-    elif all(k == 0 for k in ls):
+    elif all(k == 0 for k in exponents):
         return numpy.ones(len(points))
     else:
-        # Calculate coefficient
-        coeff = math.factorial(ks.sum())
-        for k in ls:
-            coeff //= math.factorial(k)
-        return coeff * numpy.prod(points**ls, axis=-1)
+        coeff = math.factorial(ks.sum()) // math.prod(math.factorial(k) for k in exponents)
+        return coeff * numpy.prod(points**exponents, axis=-1)
 
 
 def bernstein_Dx(points, ks, order, R2B):
@@ -358,12 +401,11 @@ def bernstein_Dx(points, ks, order, R2B):
 
 
 def _entity_support_mis(ref_el, degree):
-    """Collect the local Bernstein multiindices supporting each C0 function.
+    """Map each C0 Bernstein function to its local multiindices.
 
-    :returns: A dict mapping the C0 Bernstein function associated with an
-        entity and restricted multiindex, keyed as ``(entity_dim, entity_id,
-        beta)``, to the list of ``(cell_id, alpha)`` pairs locating its local
-        Bernstein multiindices.
+    Each key ``(entity_dim, entity_id, beta)`` identifies a function by its
+    multiindex on the entity. Its value lists the corresponding pairs
+    ``(cell, alpha)`` for all cells that contain the entity.
     """
     topology = ref_el.get_topology()
     sd = ref_el.get_spatial_dimension()
@@ -377,87 +419,32 @@ def _entity_support_mis(ref_el, degree):
             for entity_id in connectivity[(sd, entity_dim)][cell]:
                 entity_vertices = entities[entity_id]
                 for beta in betas[entity_dim]:
-                    # A C0 Bernstein function is identified by its entity and
-                    # its Bernstein multiindex on that entity.  Record every
-                    # cell-local multiindex that contributes to that function.
-                    alpha = [0] * (sd + 1)
-                    for vertex, exponent in zip(entity_vertices, beta):
-                        alpha[cell_vertices.index(vertex)] = exponent
+                    # Extend the entity multiindex by zero at the other vertices.
+                    exponents = dict(zip(entity_vertices, beta))
+                    alpha = tuple(exponents.get(v, 0) for v in cell_vertices)
                     entity_support = (entity_dim, entity_id, beta)
-                    entity_support_mis.setdefault(entity_support, []).append(
-                        (cell, tuple(alpha)))
+                    entity_support_mis.setdefault(entity_support, []).append((cell, alpha))
     return entity_support_mis
 
 
-def _entity_support_rows(ref_el, degree, entity_support_mis, entity_ids=None):
-    """Number entity-associated Bernstein functions in entity order."""
-    # The row number is the global C0 Bernstein-function number.  Preserve the
-    # caller's macroelement ordering when it is supplied; otherwise use the
-    # usual entity/multiindex ordering.
+def _ordered_columns(ref_el, degree, columns, entity_ids=None):
+    """Return the C0 coefficient indices in the requested basis order."""
     if entity_ids is None:
-        ordered = sorted(entity_support_mis,
-                         key=lambda entity_support: tuple(
-                             sorted(entity_support_mis[entity_support][0][1], reverse=True)))
-        return {entity_support: row for row, entity_support in enumerate(ordered)}
+        # Group multiindices that differ only by a permutation.
+        ordered = sorted(columns, key=lambda support: sorted(support[2], reverse=True))
+        return [columns[support] for support in ordered]
 
-    rows = {}
+    basis_ids = {}
     for dim, entities in ref_el.get_topology().items():
         betas = list(multiindex_equal(dim + 1, degree, imin=1))
         for entity in entities:
-            entity_supports = [(dim, entity, beta) for beta in betas
-                               if (dim, entity, beta) in entity_support_mis]
+            entity_columns = [columns[dim, entity, beta] for beta in betas if (dim, entity, beta) in columns]
             ids = entity_ids[dim][entity]
-            if len(ids) != len(entity_supports):
-                raise ValueError(f"Expected {len(entity_supports)} basis functions on entity "
-                                 f"{(dim, entity)}, "
-                                 f"but got {len(ids)}")
-            rows.update(zip(entity_supports, ids))
-    return rows
-
-
-def _assemble_c0_coefficients(ref_el, degree, entity_support_mis, rows):
-    """Assemble the C0 basis from its local Bernstein supports."""
-    sd = ref_el.get_spatial_dimension()
-    local_alpha_ids = {alpha: i for i, alpha in enumerate(multiindex_equal(sd + 1, degree))}
-    num_local = len(local_alpha_ids)
-    num_cells = len(ref_el.get_topology()[sd])
-    coeffs = numpy.zeros((len(rows), num_cells * num_local))
-    # Rows are global C0 functions and columns are cell-local Bernstein
-    # coefficients.  A function is the sum of its local supports, so each
-    # support contributes a single one in its corresponding column.
-    for entity_support, local_support in entity_support_mis.items():
-        for cell, alpha in local_support:
-            coeffs[rows[entity_support], cell * num_local + local_alpha_ids[alpha]] = 1
-    return coeffs
-
-
-def _smoothness_relations(ref_el, degree, order):
-    """Collect the Bernstein smoothness relations implied by the orders.
-
-    :returns: A set of ``(facet, m, beta)`` triples.  Each triple is the
-        relation matching the coefficient at normal distance ``m`` from the
-        interior ``facet`` and facet multiindex ``beta`` with the ``m``-th de
-        Casteljau step of the coefficients on the other side.
-    """
-    sd = ref_el.get_spatial_dimension()
-    facets = ref_el.get_topology()[sd - 1]
-    interior_facets = set(ref_el.get_interior_facets(sd - 1))
-    relations = set()
-    # C^r across a facet matches the first r normal layers.
-    for facet, forder in order.get(sd - 1, {}).items():
-        for m in range(1, min(forder, degree) + 1):
-            relations.update((facet, m, beta) for beta in multiindex_equal(sd, degree - m))
-    # C^rho at a vertex v matches the coefficients in the disk D_rho(v) across
-    # every interior facet attached to v (Lai and Schumaker, Lemma 5.10).
-    for vertex, vorder in order.get(0, {}).items():
-        for facet in ref_el.connectivity[(0, sd - 1)][vertex]:
-            if facet not in interior_facets:
-                continue
-            local = facets[facet].index(vertex)
-            for m in range(1, min(vorder, degree) + 1):
-                relations.update((facet, m, beta) for beta in multiindex_equal(sd, degree - m)
-                                 if degree - beta[local] <= vorder)
-    return relations
+            if len(ids) != len(entity_columns):
+                raise ValueError(f"Expected {len(entity_columns)} basis functions on entity "
+                                 f"{(dim, entity)}, but got {len(ids)}")
+            basis_ids.update(zip(entity_columns, ids))
+    return sorted(basis_ids, key=basis_ids.get)
 
 
 def _independent_columns(A, classes, tol=1e-8):
@@ -494,66 +481,81 @@ def _independent_columns(A, classes, tol=1e-8):
 
 
 def _ck_coefficients(ref_el, degree, order, vorder, entity_ids=None):
-    """Construct smooth Bernstein coefficients from a minimal determining set.
+    """Return the Bernstein coefficients of a spline basis with the requested smoothness.
 
-    The spline space consists of C0 piecewise polynomials with the requested
-    smoothness on the specified facets and vertices.  The smoothness relations
-    on the C0 Bernstein coefficients form a matrix ``A``, whose null space is
-    the spline space.  A minimal determining set (MDS) is selected from that
-    null space, and the remaining coefficients are solved for.
+    For a smooth spline, the coefficients in a minimal determining set are
+    free. The smoothness conditions determine the remaining coefficients.
     """
     sd = ref_el.get_spatial_dimension()
     topology = ref_el.get_topology()
     if degree == 0:
         return numpy.ones((1, len(topology[sd])))
 
-    # Convert the scalar API to the entity-wise representation used below:
-    # one scalar order applies to every interior facet and interior vertex.
+    interior_facets = ref_el.get_interior_facets(sd - 1)
     if not isinstance(order, dict):
+        # Restrict each polynomial on the parent simplex to the subcells.
+        parent = ref_el.get_parent()
+        if order >= degree and entity_ids is None and interior_facets and parent is not None:
+            transfer = [bernstein_transfer_matrix(parent, degree, ref_el.get_vertices_of_subcomplex(vertex_ids))
+                        for vertex_ids in topology[sd].values()]
+            return BernsteinPolynomialSet(parent, degree).get_coeffs() @ numpy.vstack(transfer).T
+
+        # Assign the smoothness orders to the interior facets and vertices.
         vorder = order if vorder is None else max(order, vorder)
         order = {
-            sd - 1: dict.fromkeys(ref_el.get_interior_facets(sd - 1), order),
+            sd - 1: dict.fromkeys(interior_facets, order),
             0: dict.fromkeys(ref_el.get_interior_facets(0), vorder),
         }
     elif vorder is not None:
         raise ValueError("vorder cannot be specified with entity-specific orders")
 
-    if not set(order).issubset({0, sd - 1}):
-        raise NotImplementedError("Only facet and vertex constraints have been implemented")
-    if not set(order.get(sd - 1, {})).issubset(topology[sd - 1]):
-        raise ValueError("Facet orders must be specified on facets of the reference element")
-    if not set(order.get(0, {})).issubset(topology[0]):
-        raise ValueError("Vertex orders must be specified on vertices of the reference element")
+    for dim, entities in order.items():
+        if dim not in {0, sd - 1}:
+            raise NotImplementedError("Only facet and vertex constraints have been implemented")
+        if not set(entities).issubset(topology[dim]):
+            raise ValueError(f"Unknown entities of dimension {dim} in the smoothness orders")
+    if any(r > 0 and f not in interior_facets for f, r in order.get(sd - 1, {}).items()):
+        raise ValueError("Positive facet orders require interior facets")
 
+    # Map each cell-local Bernstein coefficient to its global C0 function.
     entity_support_mis = _entity_support_mis(ref_el, degree)
-    relations = _smoothness_relations(ref_el, degree, order)
-    if not relations:
-        rows = _entity_support_rows(ref_el, degree, entity_support_mis, entity_ids)
-        return _assemble_c0_coefficients(ref_el, degree, entity_support_mis, rows)
-
     supports = list(entity_support_mis)
-    column = {support: j for j, entity_support in enumerate(supports)
-              for support in entity_support_mis[entity_support]}
+    indices = {alpha: i for i, alpha in enumerate(multiindex_equal(sd + 1, degree))}
+    local_to_global = numpy.empty((len(topology[sd]), len(indices)), dtype=int)
+    for j, locations in enumerate(entity_support_mis.values()):
+        for cell, alpha in locations:
+            local_to_global[cell, indices[alpha]] = j
 
-    # Bernstein relations keep the smoothness constraints algebraic and local.
-    # For a coefficient on cell_b at normal distance m from the shared facet,
-    # the matching coefficient on cell_a is the m-th de Casteljau step toward
-    # cell_b's opposite vertex.
-    A = numpy.zeros((len(relations), len(supports)))
-    for i, (facet, m, beta) in enumerate(sorted(relations)):
-        facet_vertices = topology[sd - 1][facet]
-        cell_a, cell_b = ref_el.connectivity[(sd - 1, sd)][facet]
-        vertex_b, = set(topology[sd][cell_b]) - set(facet_vertices)
-        bary = ref_el.compute_barycentric_coordinates(
-            ref_el.get_vertices_of_subcomplex((vertex_b,)), entity=(sd, cell_a))
-        exponents = dict(zip(facet_vertices, beta))
-        alpha_b = tuple(m if vertex == vertex_b else exponents.get(vertex, 0)
-                        for vertex in topology[sd][cell_b])
-        A[i, column[cell_b, alpha_b]] += 1
-        for gamma in multiindex_equal(sd + 1, m):
-            alpha_a = tuple(exponents.get(vertex, 0) + g
-                            for vertex, g in zip(topology[sd][cell_a], gamma))
-            A[i, column[cell_a, alpha_a]] -= bernstein_db(bary, gamma)[0]
+    # Match the first r normal layers across each facet and the disks
+    # D_rho(v) at its vertices (Lai and Schumaker, Lemma 5.10).
+    alphas = numpy.array(list(indices))
+    relations = []
+    for facet in interior_facets:
+        source_cell, target_cell = ref_el.connectivity[(sd - 1, sd)][facet]
+        target_vertex_ids = topology[sd][target_cell]
+        facet_vertex_ids = topology[sd - 1][facet]
+        beta = alphas[:, [target_vertex_ids.index(v) for v in facet_vertex_ids]]
+        m = degree - beta.sum(axis=1)
+        rho = [order.get(0, {}).get(v, 0) for v in facet_vertex_ids]
+        match = (m <= order.get(sd - 1, {}).get(facet, 0)) | (degree - beta <= rho).any(axis=1)
+        rows, = numpy.nonzero(match & (m > 0))
+        if len(rows):
+            # Order the constraints by normal layer and facet multiindex.
+            rows = rows[numpy.lexsort((*beta[rows].T[::-1], m[rows]))]
+            # Equate the target coefficients to those transferred from the source cell.
+            target_verts = ref_el.get_vertices_of_subcomplex(target_vertex_ids)
+            block = numpy.zeros((len(rows), len(supports)))
+            block[:, local_to_global[source_cell]] -= bernstein_transfer_matrix(
+                ref_el, degree, target_verts, source_cell)[rows]
+            block[numpy.arange(len(rows)), local_to_global[target_cell, rows]] += 1
+            relations.append(block)
+
+    if not relations:
+        columns = {support: j for j, support in enumerate(supports)}
+        ordered = _ordered_columns(ref_el, degree, columns, entity_ids)
+        return numpy.equal.outer(ordered, local_to_global.ravel()).astype(float)
+
+    A = numpy.vstack(relations)
     A /= abs(A).max(axis=1, keepdims=True)
 
     # The smooth splines are the null space of A.  A set M of coefficients is
@@ -572,22 +574,18 @@ def _ck_coefficients(ref_el, degree, order, vorder, entity_ids=None):
     if len(free) != len(supports) - rank:
         raise ValueError("Smoothness constraints do not determine all coefficients")
 
-    rows = _entity_support_rows(
-        ref_el, degree, {supports[j]: entity_support_mis[supports[j]] for j in free}, entity_ids)
-    num_determining = len(rows)
-    # Keep determining rows first and append all dependent C0 supports.
-    for entity_support in supports:
-        rows.setdefault(entity_support, len(rows))
-    c0_coeffs = _assemble_c0_coefficients(ref_el, degree, entity_support_mis, rows)
+    free = _ordered_columns(ref_el, degree, {supports[j]: j for j in free}, entity_ids)
+    dependent = numpy.setdiff1d(numpy.arange(len(supports)), free)
 
     # Solve the smoothness relations for the dependent coefficients.
-    A = A[:, numpy.argsort([rows[entity_support] for entity_support in supports])]
-    A_free, A_dependent = A[:, :num_determining], A[:, num_determining:]
+    A_free, A_dependent = A[:, free], A[:, dependent]
     X, *_ = scipy.linalg.lstsq(A_dependent, -A_free, lapack_driver="gelsy")
     if not numpy.allclose(A_free + A_dependent @ X, 0, atol=1e-10):
         raise ValueError("Smoothness constraints are inconsistent with the determining set")
-    coeffs = c0_coeffs[:num_determining] + X.T @ c0_coeffs[num_determining:]
+    coeffs = numpy.empty((len(free), len(supports)))
+    coeffs[:, free] = numpy.eye(len(free))
+    coeffs[:, dependent] = X.T
     # The Bernstein coefficients of constants are all one, so the basis
     # functions sum to one exactly.
     coeffs[-1] = 1 - coeffs[:-1].sum(axis=0)
-    return coeffs
+    return coeffs[:, local_to_global.ravel()]

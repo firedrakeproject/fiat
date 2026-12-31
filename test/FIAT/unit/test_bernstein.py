@@ -22,8 +22,9 @@ import math
 import numpy
 import pytest
 
-from FIAT.reference_element import ufc_simplex
-from FIAT.bernstein import Bernstein, BernsteinPolynomialSet, BarycentricMonomialSet, bubble, polynomials
+from FIAT.reference_element import symmetric_simplex, ufc_simplex
+from FIAT.bernstein import (Bernstein, BernsteinExpansionSet, BernsteinPolynomialSet, BarycentricMonomialSet,
+                            bernstein_transfer_matrix, bubble, polynomials)
 from FIAT.barycentric_interpolation import get_lagrange_points
 from FIAT.finite_element import CiarletElement
 from FIAT.hct import HCTDualSet, HsiehCloughTocher
@@ -143,6 +144,32 @@ def test_bernstein_c0_degree_zero(dim):
 
     assert explicit.get_num_members() == 1
     assert numpy.array_equal(explicit.get_coeffs(), default.get_coeffs())
+
+
+@pytest.mark.parametrize("dim", (1, 2, 3))
+def test_bernstein_transfer_preserves_values(dim):
+    source = ufc_simplex(dim)
+    target = symmetric_simplex(dim)
+    degree = 3
+    points = create_quadrature(target, 2*degree).get_points()
+    transfer = bernstein_transfer_matrix(source, degree, target.get_vertices())
+    source_values = BernsteinExpansionSet(source).tabulate(degree, points)
+    target_values = BernsteinExpansionSet(target).tabulate(degree, points)
+    numpy.testing.assert_allclose(transfer.T @ target_values, source_values, atol=1e-12)
+
+
+@pytest.mark.parametrize("split", (AlfeldSplit, IsoSplit))
+@pytest.mark.parametrize("dim", (1, 2, 3))
+@pytest.mark.parametrize("degree", (0, 1, 2, 5))
+def test_bernstein_full_continuity_preserves_parent_basis(split, dim, degree):
+    parent = symmetric_simplex(dim)
+    ref_complex = split(parent)
+    parent_basis = BernsteinPolynomialSet(parent, degree)
+    points = create_quadrature(ref_complex, 2*degree).get_points()
+    expected = parent_basis.tabulate(points, 1)
+    actual = BernsteinPolynomialSet(ref_complex, degree, order=degree).tabulate(points, 1)
+    for alpha in expected:
+        numpy.testing.assert_allclose(actual[alpha], expected[alpha], atol=1e-12)
 
 
 @pytest.mark.parametrize("dim, variant, degree",
@@ -281,9 +308,9 @@ def test_bernstein_c1_simplex(dim):
     assert numpy.array_equal(c0_coeffs, c1_coeffs)
 
 
-def test_bernstein_c1_entity_ids():
+@pytest.mark.parametrize("degree", (1, 3))
+def test_bernstein_c1_entity_ids(degree):
     ref_el = AlfeldSplit(ufc_simplex(2))
-    degree = 3
     top = ref_el.get_topology()
 
     entity_ids = {dim: {entity: [] for entity in top[dim]} for dim in top}
