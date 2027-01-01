@@ -19,6 +19,9 @@ __all__ = [
     'Tensor',
 ]
 
+from gem.differentiation import diff
+__all__ += ["diff"]
+
 from gem.optimise import select_expression
 __all__ += ["select_expression"]
 

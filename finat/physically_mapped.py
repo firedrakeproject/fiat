@@ -18,6 +18,7 @@ import numpy
 
 from FIAT.functional import IntegralMoment
 from finat.citations import cite
+from finat.point_set import PointSingleton
 
 zero = gem.Zero()
 one = gem.Literal(1.0)
@@ -668,6 +669,11 @@ class DirectlyDefinedElement(metaclass=ABCMeta):
     def needs_coordinate_mapping(self):
         """Whether element evaluation requires a coordinate mapping."""
         return True
+
+    def point_evaluation(self, order, point, entity=None, coordinate_mapping=None):
+        """Tabulate at a symbolic reference point with arbitrary free indices."""
+        ps = PointSingleton(tuple(point))
+        return self.basis_evaluation(order, ps, entity, coordinate_mapping)
 
     def dual_transformation(self, Q, coordinate_mapping=None):
         raise NotImplementedError(f"Dual evaluation for {type(self).__name__} is not implemented.")

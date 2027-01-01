@@ -44,6 +44,21 @@ def test_basis_values(dim, degree):
         assert np.isclose(integral, reference, rtol=1e-14)
 
 
+def test_taylor_interpolation_of_mixed_monomial():
+    from FIAT import DiscontinuousTaylor, make_quadrature, ufc_simplex
+
+    cell = ufc_simplex(2)
+    element = DiscontinuousTaylor(cell, 3)
+    points = make_quadrature(cell, 4).get_points()
+
+    def monomial(x):
+        return x[0]**2 * x[1]
+
+    coefficients = [node(monomial) for node in element.dual_basis()]
+    values = element.tabulate(0, points)[0, 0]
+    np.testing.assert_allclose(coefficients @ values, monomial(points.T), atol=1e-14)
+
+
 if __name__ == '__main__':
     import os
     pytest.main(os.path.abspath(__file__))

@@ -1,33 +1,32 @@
-from itertools import chain, repeat
-
 import gem
 import numpy
-import sympy
-try:
-    import symengine
-    symbolics = symengine
-except ImportError:
-    symbolics = sympy
 from FIAT.polynomial_set import mis
 from FIAT.reference_element import UFCQuadrilateral
+from gem.differentiation import differentiate
+from gem.node import Memoizer
 from gem.utils import cached_property
 
 from finat.citations import cite
 from finat.finiteelementbase import FiniteElementBase
-from finat.physically_mapped import DirectlyDefinedElement
-from finat.sympy2gem import sympy2gem
+from finat.physically_mapped import DirectlyDefinedElement, adjugate_and_determinant
 
 
 class DirectSerendipity(DirectlyDefinedElement, FiniteElementBase):
+    """Direct serendipity on physical convex quadrilaterals.
+
+    See Arbogast, Tao and Wang, *Direct serendipity and mixed finite elements
+    on convex quadrilaterals*, Theorems 1 and 2.
+    """
+
     def __init__(self, cell, degree):
         cite("Arbogast2017")
+        cite("Arbogast2022")
 
-        # These elements only known currently on quads
-        assert isinstance(cell, UFCQuadrilateral)
+        if not isinstance(cell, UFCQuadrilateral) or degree < 1:
+            raise ValueError("Direct serendipity requires a quadrilateral and degree at least one")
 
         self._cell = cell
         self._degree = degree
-        self._deriv_cache = {}
 
     @property
     def cell(self):
@@ -46,21 +45,10 @@ class DirectSerendipity(DirectlyDefinedElement, FiniteElementBase):
         return 0
 
     def entity_dofs(self):
-        if self.degree == 1:
-            return {0: {i: [i] for i in range(4)},
-                    1: {i: [] for i in range(4)},
-                    2: {0: []}}
-        elif self.degree == 2:
-            return {0: {i: [i] for i in range(4)},
-                    1: {i: [i+4] for i in range(4)},
-                    2: {0: []}}
-        else:
-            return {0: {i: [i] for i in range(4)},
-                    1: {i: list(range(4 + i * (self.degree-1),
-                                      4 + (i + 1) * (self.degree-1)))
-                        for i in range(4)},
-                    2: {0: list(range(4 + 4 * (self.degree - 1),
-                                      self.space_dimension()))}}
+        n = self.degree - 1
+        return {0: {v: [v] for v in range(4)},
+                1: {e: list(range(4 + e*n, 4 + (e+1)*n)) for e in range(4)},
+                2: {0: list(range(4 + 4*n, self.space_dimension()))}}
 
     def space_dimension(self):
         return 4 if self.degree == 1 else (self.degree+1)*(self.degree+2)//2 + 2
@@ -75,16 +63,13 @@ class DirectSerendipity(DirectlyDefinedElement, FiniteElementBase):
 
     @cached_property
     def _basis(self):
-        return ds_sym(self.cell.topology, self.degree, sp=symbolics)
+        vs, xx, phis = ds_sym(self.cell.topology, self.degree)
+        return vs, xx, gem.ListTensor(phis)
 
-    def _basis_deriv(self, xx, alpha):
-        key = (tuple(xx), alpha)
-        _, _, phis = self._basis
-        try:
-            return self._deriv_cache[key]
-        except KeyError:
-            dphi = tuple(diff(phi, xx, alpha) for phi in phis)
-            return self._deriv_cache.setdefault(key, dphi)
+    @cached_property
+    def _partial_derivatives(self) -> tuple[Memoizer, ...]:
+        """Return the physical partial derivative operators at fixed vertices."""
+        return tuple(map(differentiate, self._basis[1]))
 
     def basis_evaluation(self, order, ps, entity=None, coordinate_mapping=None):
         '''Return code for evaluating the element at known points on the
@@ -94,46 +79,29 @@ class DirectSerendipity(DirectlyDefinedElement, FiniteElementBase):
         :param ps: the point set.
         :param entity: the cell entity on which to tabulate.
         '''
-        # Build everything in sympy
-        vs, xx, _ = self._basis
+        vs, xx, basis = self._basis
 
-        # and convert -- all this can be used for each derivative!
         phys_verts = coordinate_mapping.physical_vertices()
-
         phys_points = gem.partial_indexed(
             coordinate_mapping.physical_points(ps, entity=entity),
             ps.indices)
 
-        repl = dict((vs[idx], phys_verts[idx])
-                    for idx in numpy.ndindex(vs.shape))
-
+        repl = {vs[idx]: phys_verts[idx] for idx in numpy.ndindex(vs.shape)}
         repl.update(zip(xx, phys_points))
 
-        mapper = gem.node.Memoizer(sympy2gem)
-        mapper.bindings = repl
-
-        result = {}
-
-        for i in range(order+1):
-            alphas = mis(2, i)
-            for alpha in alphas:
-                dphis = self._basis_deriv(xx, alpha)
-                result[alpha] = gem.ListTensor(list(map(mapper, dphis)))
-
-        return result
-
-    def point_evaluation(self, order, point, entity=None, coordinate_mapping=None):
-        raise NotImplementedError("Not done yet, sorry!")
+        # Differentiate at fixed vertices before binding the physical coordinates.
+        dx, dy = self._partial_derivatives
+        derivatives = {(0, 0): basis}
+        for n in range(1, order + 1):
+            for i, j in mis(2, n):
+                derivatives[i, j] = dx(derivatives[i-1, j]) if i else dy(derivatives[i, j-1])
+        return {alpha: gem.replace(phi, repl) for alpha, phi in derivatives.items()}
 
     def mapping(self):
         return "physical"
 
 
-def xysub(x, y):
-    return {x[0]: y[0], x[1]: y[1]}
-
-
-def ds1_sym(ct, *, vs=None, sp=symbolics):
+def ds1_sym(ct, *, vs=None):
     """Constructs lowest-order case of Arbogast's directly defined C^0 serendipity
     elements, which are a special case.
 
@@ -141,356 +109,158 @@ def ds1_sym(ct, *, vs=None, sp=symbolics):
     :kwarg vs: (Optional) coordinates of cell on which to construct the basis.
         If it is None, this function constructs symbols for the vertices.
 
-    :returns: a 3-tuple containing symbols for the physical cell coordinates and the
-        physical cell independent variables (e.g. "x" and "y") and a list
-        of the four basis functions.
+    :returns: Arrays of vertex coordinates, independent point coordinates
+        and nodal basis functions.
     """
-    if vs is None:
-        vs = numpy.asarray(list(zip(sp.symbols('x:4'),
-                                    sp.symbols('y:4'))))
-    else:
-        vs = numpy.asarray(vs)
+    # Interpolate alternating vertex values and zero edge midpoints in DS_2 (41)-(42).
+    vs, xx, phi = dsr_sym(ct, 2, vs=vs)
+    R = phi[0] - phi[1] - phi[2] + phi[3]
 
-    xx = numpy.asarray(sp.symbols("x,y"))
-
-    ts = numpy.zeros((4, 2), dtype=object)
-    for e in range(4):
-        v0id, v1id = ct[1][e][:]
-        for j in range(2):
-            ts[e, :] = vs[v1id, :] - vs[v0id, :]
-
-    ns = numpy.zeros((4, 2), dtype=object)
-    for e in (0, 3):
-        ns[e, 0] = -ts[e, 1]
-        ns[e, 1] = ts[e, 0]
-
-    for e in (1, 2):
-        ns[e, 0] = ts[e, 1]
-        ns[e, 1] = -ts[e, 0]
-
-    xstars = numpy.zeros((4, 2), dtype=object)
-    for e in range(4):
-        v0id, v1id = ct[1][e][:]
-        xstars[e, :] = (vs[v0id, :] + vs[v1id])/2
-
-    lams = [(xx-xstars[i, :]) @ ns[i, :] for i in range(4)]
-
-    RV = (lams[0] - lams[1]) / (lams[0] + lams[1])
-    RH = (lams[2] - lams[3]) / (lams[2] + lams[3])
-    Rs = [RV, RH]
-
-    xis = []
-    for e in range(4):
-        dct = xysub(xx, xstars[e, :])
-        i = 2*((3-e)//2)
-        j = i + 1
-        xi = lams[i] * lams[j] * (1 + (-1)**(e+1) * Rs[e//2]) / lams[i].subs(dct) / lams[j].subs(dct) / 2
-        xis.append(xi)
-
-    d = xysub(xx, vs[0, :])
-    r = lams[1] * lams[3] / lams[1].subs(d) / lams[3].subs(d)
-    d = xysub(xx, vs[2, :])
-    r -= lams[0] * lams[3] / lams[0].subs(d) / lams[3].subs(d)
-    d = xysub(xx, vs[3, :])
-    r += lams[0] * lams[2] / lams[0].subs(d) / lams[2].subs(d)
-    d = xysub(xx, vs[1, :])
-    r -= lams[1] * lams[2] / lams[1].subs(d) / lams[2].subs(d)
-    R = r - sum([r.subs(xysub(xx, xstars[i, :])) * xis[i] for i in range(4)])
-
-    n03 = numpy.array([[0, -1], [1, 0]]) @ (vs[3, :] - vs[0, :])
-    lam03 = (xx - vs[0, :]) @ n03
-    n12 = numpy.array([[0, -1], [1, 0]]) @ (vs[2, :] - vs[1, :])
-    lam12 = (xx - vs[2, :]) @ n12
-
-    phi0tilde = lam12 - lam12.subs({xx[0]: vs[3, 0], xx[1]: vs[3, 1]}) * (1 + R) / 2
-    phi1tilde = lam03 - lam03.subs({xx[0]: vs[2, 0], xx[1]: vs[2, 1]}) * (1 - R) / 2
-    phi2tilde = lam03 - lam03.subs({xx[0]: vs[1, 0], xx[1]: vs[1, 1]}) * (1 - R) / 2
-    phi3tilde = lam12 - lam12.subs({xx[0]: vs[0, 0], xx[1]: vs[0, 1]}) * (1 + R) / 2
-
-    phis = []
-    for i, phitilde in enumerate([phi0tilde, phi1tilde, phi2tilde, phi3tilde]):
-        phi = phitilde / phitilde.subs({xx[0]: vs[i, 0], xx[1]: vs[i, 1]})
-        phis.append(phi)
-
-    return vs, xx, numpy.asarray(phis)
+    # Resolve the affine coordinates along the two diagonals (37)-(40).
+    s03, s12 = (1 + R) / 2, (1 - R) / 2
+    diagonals = numpy.array([vs[3] - vs[0], vs[2] - vs[1]])
+    adj, det = adjugate_and_determinant(diagonals)
+    phi3, phi2 = (xx - vs[0] * s03 - vs[1] * s12) @ adj / det
+    return vs, xx, numpy.array([s03 - phi3, s12 - phi2, phi2, phi3])
 
 
 def newton_dd(nds, fs):
     """Constructs Newton's divided differences for the input arrays,
     which may include symbolic values."""
-    n = len(nds)
-    mat = numpy.zeros((n, n), dtype=object)
-    mat[:, 0] = fs[:]
-    for j in range(1, n):
-        for i in range(n-j):
-            mat[i, j] = (mat[i+1, j-1] - mat[i, j-1]) / (nds[i+j] - nds[i])
-    return mat[0, :]
+    nds = numpy.asarray(nds)
+    coeffs = numpy.array(fs, dtype=object)
+    for j in range(1, len(nds)):
+        coeffs[j:] = numpy.diff(coeffs[j-1:], axis=0) / (nds[j:] - nds[:-j])
+    return coeffs
 
 
 def newton_poly(nds, fs, xsym):
-    """Constructs  Lagrange interpolating polynomial passing through
-    x values nds and y values fs.  Returns a a symbolic object in terms
-    of independent variable xsym."""
+    """Evaluate the Newton interpolants of fs at xsym, with nodes along the first axis."""
     coeffs = newton_dd(nds, fs)
     result = coeffs[-1]
     n = len(coeffs)
     for i in range(n-2, -1, -1):
-        result = result * (xsym - nds[i]) + coeffs[i]
+        result = (xsym - nds[i]) * result + coeffs[i]
     return result
 
 
-def diff(expr, xx, alpha):
-    """Differentiate expr with respect to xx.
-
-    :arg expr: symengine/symengine Expression to differentiate.
-    :arg xx: iterable of coordinates to differentiate with respect to.
-    :arg alpha: derivative multiindex, one entry for each entry of xx
-        indicating how many derivatives in that direction.
-    :returns: New symengine/symengine expression."""
-    if isinstance(expr, sympy.Expr):
-        return expr.diff(*(zip(xx, alpha)))
-    else:
-        return symengine.diff(expr, *(chain(*(repeat(x, a) for x, a in zip(xx, alpha)))))
-
-
-def dsr_sym(ct, r, *, vs=None, sp=symbolics):
+def dsr_sym(ct, r, *, vs=None):
     """Constructs higher-order (>= 2) case of Arbogast's directly defined C^0 serendipity
     elements, which include all polynomials of degree r plus a couple of rational
     functions.
 
     :arg ct: The cell topology of the reference quadrilateral.
+    :arg r: The polynomial degree of the element.
     :kwarg vs: (Optional) coordinates of cell on which to construct the basis.
         If it is None, this function constructs symbols for the vertices.
 
-    :returns: a 3-tuple containing symbols for the physical cell coordinates and the
-        physical cell independent variables (e.g. "x" and "y") and a list
-        of the four basis functions.
+    :returns: Arrays of vertex coordinates, independent point coordinates
+        and nodal basis functions.
     """
-    if vs is None:  # do vertices symbolically
-        vs = numpy.asarray(list(zip(sp.symbols('x:4'),
-                                    sp.symbols('y:4'))))
-    else:
-        vs = numpy.asarray(vs)
-    xx = numpy.asarray(sp.symbols("x,y"))
+    if vs is None:
+        vs = [[gem.Variable(f"{x}{i}", ()) for x in "xy"] for i in ct[0]]
+    vs = numpy.asarray(vs)
+    xx = numpy.array([gem.Variable(x, ()) for x in "xy"])
 
-    ts = numpy.zeros((4, 2), dtype=object)
-    for e in range(4):
-        v0id, v1id = ct[1][e][:]
-        ts[e, :] = vs[v1id, :] - vs[v0id, :]
-
-    ns = numpy.zeros((4, 2), dtype=object)
-    for e in (0, 3):
-        ns[e, 0] = -ts[e, 1]
-        ns[e, 1] = ts[e, 0]
-
-    for e in (1, 2):
-        ns[e, 0] = ts[e, 1]
-        ns[e, 1] = -ts[e, 0]
-
-    # midpoints of each edge
-    xstars = numpy.zeros((4, 2), dtype=object)
-    for e in range(4):
-        v0id, v1id = ct[1][e][:]
-        xstars[e, :] = (vs[v0id, :] + vs[v1id])/2
-
-    lams = [(xx-xstars[i, :]) @ ns[i, :] for i in range(4)]
-
-    # # internal functions
-    bubble = numpy.prod(lams)
-
+    # Construct the interior Lagrange basis on the triangular lattice.
     if r < 4:
-        internal_bfs = []
-        internal_nodes = []
-    elif r == 4:  # Just one point
-        xbar = sum(vs[i, 0] for i in range(4)) / 4
-        ybar = sum(vs[i, 1] for i in range(4)) / 4
-        internal_bfs = [bubble / bubble.subs(xysub(xx, (xbar, ybar)))]
-        internal_nodes = [(xbar, ybar)]
-    else:  # build a triangular lattice inside the quad
-        dx0 = (vs[1, :] - vs[0, :]) / (r-2)
-        dx1 = (vs[2, :] - vs[0, :]) / (r-2)
+        internal_nodes = numpy.empty((0, 2), dtype=object)
+        lags = numpy.empty(0, dtype=object)
+    elif r == 4:
+        internal_nodes = vs.mean(axis=0, keepdims=True)
+        lags = numpy.ones(1, dtype=object)
+    else:
+        degree = r - 4
+        dx = (vs[1:3] - vs[0]) / (r - 2)
+        v0 = vs[0] + dx.sum(axis=0)
+        triangle = numpy.vstack((v0, v0 + degree * dx))
+        indices = numpy.array(mis(3, degree))
+        internal_nodes = indices @ triangle / degree
 
-        # Vertices of the triangle
-        v0 = vs[0, :] + dx0 + dx1
-        v1 = vs[0, :] + (r-3) * dx0 + dx1
-        v2 = vs[0, :] + dx0 + (r-3) * dx1
+        adj, det = adjugate_and_determinant(triangle[:2] - triangle[2])
+        b0, b1 = (xx - triangle[2]) @ adj / det
+        bary = numpy.array([b0, b1, 1 - b0 - b1])
+        lags = numpy.ones(len(indices), dtype=object)
+        for k in range(degree):
+            i, j = numpy.nonzero(indices > k)
+            numpy.multiply.at(lags, i, (degree * bary[j] - k) / (indices[i, j] - k))
 
-        # Pardon the fortran, but these are barycentric coordinates...
-        bary = numpy.zeros((3,), dtype="object")
-        y12 = v1[1] - v2[1]
-        x21 = v2[0] - v1[0]
-        x02 = v0[0] - v2[0]
-        y02 = v0[1] - v2[1]
-        det = y12 * x02 + x21 * y02
-        delx = xx[0] - v2[0]
-        dely = xx[1] - v2[1]
-        bary[0] = (y12 * delx + x21 * dely) / det
-        bary[1] = (-y02 * delx + x02 * dely) / det
-        bary[2] = 1 - bary[0] - bary[1]
+    starts, ends = vs[numpy.array(list(ct[1].values())).T]
+    tangents = ends - starts
+    normals = tangents @ numpy.array([[0, 1], [-1, 0]])
+    normals[[1, 2]] *= -1
+    midpoints = (starts + ends) / 2
 
-        # And this bit directly constructs the Lagrange polynomials
-        # of degree r-4 on the triangular lattice inside the triangle.
-        # This trick is restricted to equispaced points, but we're on a much
-        # lower degree than r.  This bypasses symbolic inversion/etc otherwise
-        # required to build the Lagrange polynomials.
-        rm4 = r - 4
-        lags = []
-        internal_nodes = []
-        for i in range(rm4, -1, -1):
-            for j in range(rm4-i, -1, -1):
-                k = rm4 - i - j
-                internal_nodes.append((v0 * i + v1 * j + v2 * k)/rm4)
-                ii = (i, j, k)
-                lag_cur = sp.Integer(1)
-                for q in range(3):
-                    for p in range(ii[q]):
-                        lag_cur *= (rm4 * bary[q] - p) / (ii[q] - p)
-                lags.append(lag_cur.simplify())
+    def edge_distances(points: numpy.ndarray) -> numpy.ndarray:
+        """Return the four scaled signed distances at each physical point."""
+        return ((points[..., None, :] - midpoints) * normals).sum(axis=-1)
 
-        internal_bfs = []
-        for lag, nd in zip(lags, internal_nodes):
-            foo = lag * bubble
-            internal_bfs.append(foo / foo.subs(xysub(xx, nd)))
+    # Tabulate each function at x and the interior nodes for (28) and (30).
+    points = numpy.vstack((xx, internal_nodes))
+    lam = edge_distances(points)
+    bubble = lam.prod(axis=1)
+    internal_bfs = lags * bubble[0] / bubble[1:]
 
-    RV = (lams[0] - lams[1]) / (lams[0] + lams[1])
-    RH = (lams[2] - lams[3]) / (lams[2] + lams[3])
+    def nodalize(values: numpy.ndarray) -> numpy.ndarray:
+        """Subtract the interior interpolant from each column."""
+        return values[0] - internal_bfs @ values[1:]
 
-    # R for each edge (1 on edge, zero on opposite
-    Rs = [(1 - RV) / 2, (1 + RV) / 2, (1 - RH) / 2, (1 + RH) / 2]
-
-    nodes1d = [sp.Rational(i, r) for i in range(1, r)]
-
-    s = sp.Symbol('s')
-
-    # for each edge:
-    # I need its adjacent two edges and its opposite edge
-    # and its "tunnel R" RH or RV
-    # This is very 2d specific.
-    opposite_edges = {e: [eother for eother in ct[1]
-                          if set(ct[1][e]).intersection(ct[1][eother]) == set()][0]
-                      for e in ct[1]}
-    adjacent_edges = {e: tuple(sorted([eother for eother in ct[1]
-                                       if eother != e
-                                       and set(ct[1][e]).intersection(ct[1][eother])
-                                       != set()]))
-                      for e in ct[1]}
-
-    ae = adjacent_edges
-    tunnel_R_edges = {e: ((lams[ae[e][0]] - lams[ae[e][1]])
-                          / (lams[ae[e][0]] + lams[ae[e][1]]))
-                      for e in range(4)}
-    edge_nodes = []
-    for ed in range(4):
-        ((v0x, v0y), (v1x, v1y)) = vs[ct[1][ed], :]
-        delx = v1x - v0x
-        dely = v1y - v0y
-        edge_nodes.append([(v0x+nd*delx, v0y+nd*dely) for nd in nodes1d])
-
-    # subtracts off the value of function at internal nodes times those
-    # internal basis functions
-    def nodalize(f):
-        return f - sum(f.subs(xysub(xx, nd)) * bf
-                       for bf, nd in zip(internal_bfs, internal_nodes))
+    nodes1d = numpy.arange(1, r) / r
+    edge_nodes = starts[:, None, :] + nodes1d[:, None] * tangents[:, None, :]
+    edge_lam = edge_distances(edge_nodes)
+    # Skip the target node in each column of the interpolation data.
+    others = numpy.arange(r - 2)[:, None]
+    others = others + (others >= numpy.arange(r - 1))
 
     edge_bfs = []
-    if r == 2:
-        for ed in range(4):
-            lamadj0 = lams[adjacent_edges[ed][0]]
-            lamadj1 = lams[adjacent_edges[ed][1]]
-            ephi = lamadj0 * lamadj1 * Rs[ed]
-            phi = nodalize(ephi) / ephi.subs(xysub(xx, xstars[ed]))
-            edge_bfs.append([phi])
-    else:
-        for ed in range(4):
-            ((v0x, v0y), (v1x, v1y)) = vs[ct[1][ed], :]
-            Rcur = tunnel_R_edges[ed]
-            lam_op = lams[opposite_edges[ed]]
+    for e, edge in ct[1].items():
+        opposite, = (f for f, other in ct[1].items() if set(edge).isdisjoint(other))
+        i, j = (f for f in ct[1] if f not in (e, opposite))
+        R = lam[:, opposite] / (lam[:, e] + lam[:, opposite])
+        values = edge_lam[e]
+        scale = values[:, i] * values[:, j]
+        if r == 2:
+            q = R[:, None]
+        else:
+            # Interpolate on all but the target node of each edge function (25)-(27).
+            transverse = (lam[:, i] - lam[:, j])**(r - 2)
+            trace = (values[:, i] - values[:, j])**(r - 2)
+            pvals = -trace / values[:, opposite]
+            t = (points - starts[e]) @ tangents[e] / (tangents[e] @ tangents[e])
+            # Append each target node to the points for its interpolant.
+            ts = numpy.vstack((numpy.broadcast_to(t[:, None], (len(t), r - 1)), nodes1d))
+            p = numpy.broadcast_to(newton_poly(nodes1d[others], pvals[others], ts), ts.shape)
+            q = lam[:, opposite, None] * p[:-1] + (transverse * R)[:, None]
+            scale = scale * (values[:, opposite] * p[-1] + trace)
 
-            edge_bfs_cur = []
+        edge_bfs.append(nodalize((lam[:, i] * lam[:, j])[:, None] * q) / scale)
 
-            for i in range(len(nodes1d)):
-                # strike out i:th node
-                idcs = [j for j in range(len(nodes1d)) if i != j]
-                nodes1d_cur = [nodes1d[j] for j in idcs]
-                edge_nodes_cur = [edge_nodes[ed][j]
-                                  for j in idcs]
-
-                # construct the 1d interpolation with remaining nodes
-                pvals = []
-                for nd in edge_nodes_cur:
-                    sub = xysub(xx, nd)
-                    pval_cur = (-1 * Rcur.subs(sub)**(r-2)
-                                / lam_op.subs(sub))
-                    pvals.append(pval_cur)
-
-                ptilde = newton_poly(nodes1d_cur, pvals, s)
-                xt = xx @ ts[ed]
-                vt0 = numpy.asarray((v0x, v0y)) @ ts[ed]
-                vt1 = numpy.asarray((v1x, v1y)) @ ts[ed]
-                p = ptilde.subs({s: (xt-vt0) / (vt1-vt0)})
-
-                prebf = (lams[adjacent_edges[ed][0]]
-                         * lams[adjacent_edges[ed][1]]
-                         * (lams[opposite_edges[ed]] * p
-                            + Rcur**(r-2) * Rs[ed]))
-
-                prebf = nodalize(prebf)
-                bfcur = prebf / prebf.subs(xysub(xx, edge_nodes[ed][i]))
-                edge_bfs_cur.append(bfcur)
-
-            edge_bfs.append(edge_bfs_cur)
-
-    # vertex basis functions
-    vertex_to_adj_edges = {i: tuple([e for e in ct[1] if i in ct[1][e]])
-                           for i in ct[0]}
-    vertex_to_off_edges = {i: tuple([e for e in ct[1] if i not in ct[1][e]])
-                           for i in ct[0]}
-
+    # Subtract the edge and interior interpolants from each vertex product (29)-(30).
+    vertex_lam = edge_distances(vs)
     vertex_bfs = []
-    for v in range(4):
-        ed0, ed1 = vertex_to_off_edges[v]
-        lam0 = lams[ed0]
-        lam1 = lams[ed1]
+    for v in ct[0]:
+        i, j = (e for e, edge in ct[1].items() if v not in edge)
+        phi = nodalize(lam[:, i] * lam[:, j])
+        for e, edge in ct[1].items():
+            if v in edge:
+                phi -= (edge_lam[e, :, i] * edge_lam[e, :, j]) @ edge_bfs[e]
+        vertex_bfs.append(phi / (vertex_lam[v, i] * vertex_lam[v, j]))
 
-        prebf = lam0 * lam1
-
-        # subtract off edge values
-        for adj_ed in vertex_to_adj_edges[v]:
-            edge_nodes_cur = edge_nodes[adj_ed]
-            edge_bfs_cur = edge_bfs[adj_ed]
-            for k, (nd, edbf) in enumerate(zip(edge_nodes_cur, edge_bfs_cur)):
-                sb = xysub(xx, nd)
-                prebf -= lam0.subs(sb) * lam1.subs(sb) * edbf
-
-        bf = nodalize(prebf) / prebf.subs(xysub(xx, vs[v, :]))
-        vertex_bfs.append(bf)
-
-    bfs = vertex_bfs
-    for edbfs in edge_bfs:
-        bfs.extend(edbfs)
-    bfs.extend(internal_bfs)
-
-    nds = [tuple(vs[i, :]) for i in range(4)]
-    for ends in edge_nodes:
-        nds.extend(ends)
-    nds.extend(internal_nodes)
-
-    return vs, xx, numpy.asarray(bfs)
+    return vs, xx, numpy.concatenate((vertex_bfs, *edge_bfs, internal_bfs))
 
 
-def ds_sym(ct, r, *, vs=None, sp=symbolics):
-    """Symbolically Constructs Arbogast's directly defined C^0 serendipity elements,
-    which include all polynomials of degree r plus a couple of rational functions.
+def ds_sym(ct, r, *, vs=None):
+    """Construct the degree-r direct serendipity basis on a physical quadrilateral.
 
     :arg ct: The cell topology of the reference quadrilateral.
+    :arg r: The polynomial degree of the element.
     :kwarg vs: (Optional) coordinates of cell on which to construct the basis.
         If it is None, this function constructs symbols for the vertices.
 
-    :returns: a 3-tuple containing symbols for the physical cell coordinates and the
-        physical cell independent variables (e.g. "x" and "y") and a list
-        of the four basis functions.
+    :returns: Arrays of vertex coordinates, independent point coordinates
+        and nodal basis functions.
     """
     if r == 1:
-        return ds1_sym(ct, vs=vs, sp=sp)
+        return ds1_sym(ct, vs=vs)
     else:
-        return dsr_sym(ct, r, vs=vs, sp=sp)
+        return dsr_sym(ct, r, vs=vs)

@@ -268,18 +268,18 @@ class PointDerivative(Functional):
         super().__init__(ref_el, tuple(), {}, dpt_dict, "PointDeriv")
 
     def __call__(self, fn):
-        """Evaluate the functional on the function fn. Note that this depends
-        on sympy being able to differentiate fn."""
-        import sympy
+        """Evaluate the partial derivative of a function that accepts GEM variables."""
+        import gem
+        from gem.interpreter import evaluate
+
         x, = self.deriv_dict
-
-        X = tuple(sympy.Symbol(f"X[{i}]") for i in range(len(x)))
-
-        dvars = tuple(d for d, a in zip(X, self.alpha)
-                      for count in range(a))
-
-        df = sympy.lambdify(X, sympy.diff(fn(X), *dvars))
-        return df(*x)
+        X = tuple(gem.Variable(f"X[{i}]", ()) for i in range(len(x)))
+        df = gem.as_gem(fn(X))
+        for variable, order in zip(X, self.alpha):
+            for _ in range(order):
+                df = gem.diff(df, variable)
+        value, = evaluate([df], bindings=dict(zip(X, numpy.asarray(x))))
+        return value.arr.item()
 
 
 class PointDirectionalDerivative(Functional):

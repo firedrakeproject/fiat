@@ -187,6 +187,16 @@ if petsctools is not None:
   year = {2022},
   doi = {10.1145/3490485}
 }""")
+    petsctools.add_citation("Arbogast2022", """
+@article{Arbogast2022,
+  author = {Arbogast, Todd and Tao, Zhen and Wang, Chuning},
+  title = {Direct serendipity and mixed finite elements on convex quadrilaterals},
+  journal = {Numerische Mathematik},
+  volume = {150},
+  pages = {929--974},
+  year = {2022},
+  doi = {10.1007/s00211-022-01274-3}
+}""")
     petsctools.add_citation("Gopalakrishnan2024", """
 @article{gopalakrishnan2024johnson,
   title={{The Johnson-Mercier elasticity element in any dimensions}},
