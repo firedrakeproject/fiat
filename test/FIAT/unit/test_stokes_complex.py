@@ -10,6 +10,8 @@ from FIAT import (BrezziDouglasMarini as BDM,
                   DiscontinuousLagrange as DG)
 from FIAT.reference_element import ufc_simplex, symmetric_simplex
 
+from FIAT.bernstein import BernsteinExpansionSet
+from FIAT.expansions import ExpansionSet
 from FIAT.polynomial_set import ONPolynomialSet
 from FIAT.quadrature_schemes import create_quadrature
 from FIAT.macro import CkPolynomialSet
@@ -299,10 +301,11 @@ def test_gn1_order2_facet_restriction():
 
 @pytest.mark.parametrize("reduced", (False, True), ids=("full", "reduced"))
 @pytest.mark.parametrize("kind", (1, 2))
-def test_gn_nested(kind, reduced):
+@pytest.mark.parametrize("expansion_set", (ExpansionSet, BernsteinExpansionSet))
+def test_gn_nested(kind, reduced, expansion_set):
     # Test that the lowest-order space, with constant divergence, is strictly contained in the next order
-    V1 = GuzmanNeilanSpace(S, 1, kind=kind, reduced=reduced)
-    V2 = GuzmanNeilanSpace(S, 2, kind=kind, reduced=reduced)
+    V1 = GuzmanNeilanSpace(S, 1, kind=kind, reduced=reduced, expansion_set=expansion_set)
+    V2 = GuzmanNeilanSpace(S, 2, kind=kind, reduced=reduced, expansion_set=expansion_set)
     Q = create_quadrature(V2.get_reference_element(), 2*V2.degree)
     z = (0,)*S.get_spatial_dimension()
     V1_tab = V1.tabulate(Q.get_points())[z]
