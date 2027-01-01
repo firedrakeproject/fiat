@@ -81,8 +81,8 @@ def test_higher_order_triangle():
 def test_dimension(element):
     k = element.degree()
     # Subtract the six interior traction jumps and the broken divergence modes.
-    full = 4 * 6 * comb(k+3, 3) - 6 * 3 * comb(k+2, 2)
-    assert element.space_dimension() == full - 3 * (4-1) * comb(k+2, 3)
+    full_dimension = 4 * 6 * comb(k+3, 3) - 6 * 3 * comb(k+2, 2)
+    assert element.space_dimension() == full_dimension - 3 * (4-1) * comb(k+2, 3)
 
 
 def test_full_polynomials(element, tetrahedron):
@@ -90,41 +90,43 @@ def test_full_polynomials(element, tetrahedron):
     pts = create_quadrature(element.get_reference_complex(), 2*k).get_points()
     stresses = element.tabulate(0, pts)[(0, 0, 0)]
     polynomials = ONSymTensorPolynomialSet(tetrahedron, k)
-    assert span_greater_equal(stresses, polynomials.tabulate_new(pts))
+    assert span_greater_equal(stresses, polynomials.tabulate(pts)[(0, 0, 0)])
 
 
 def test_traction(element, tetrahedron):
     k = element.degree()
     face = tetrahedron.construct_subelement(2)
     pts = create_quadrature(face, 2*k).get_points()
-    polynomials = ONPolynomialSet(face, k, shape=(3,)).tabulate_new(pts)
-    for f, dofs in element.entity_dofs()[2].items():
-        stresses = element.tabulate(0, pts, entity=(2, f))[(0, 0, 0)]
-        traction = numpy.einsum("bijq,j->biq", stresses, tetrahedron.compute_scaled_normal(f))
+    polynomials = ONPolynomialSet(face, k, shape=(3,))
+    face_values = polynomials.tabulate(pts)[(0, 0)]
+    for facet, dofs in element.entity_dofs()[2].items():
+        stresses = element.tabulate(0, pts, entity=(2, facet))[(0, 0, 0)]
+        traction = numpy.einsum("bijq,j->biq", stresses, tetrahedron.compute_scaled_normal(facet))
         assert len(dofs) == len(polynomials)
-        assert span_equal(traction[dofs], polynomials)
-        assert numpy.allclose(numpy.delete(traction, dofs, axis=0), 0)
+        assert span_equal(traction[dofs], face_values)
+        assert numpy.allclose(numpy.delete(traction, dofs, axis=0), 0, atol=1.e-10)
 
 
 def test_divergence_image(element, tetrahedron):
     k = element.degree()
     pts = create_quadrature(element.get_reference_complex(), 2*(k-1)).get_points()
     tab = element.tabulate(1, pts)
-    div = sum(tab[a][:, a.index(1)] for a in tab if sum(a) == 1)
+    divergence = sum(tab[alpha][:, alpha.index(1)] for alpha in tab if sum(alpha) == 1)
     polynomials = ONPolynomialSet(tetrahedron, k-1, shape=(3,))
-    assert span_equal(div, polynomials.tabulate_new(pts))
+    assert span_equal(divergence, polynomials.tabulate(pts)[(0, 0, 0)])
 
 
 def test_commuting_divergence(element, tetrahedron):
     k = element.degree()
     Q = create_quadrature(element.get_reference_complex(), 2*k)
     pts, wts = Q.get_points(), Q.get_weights()
-    v = numpy.array([0.41, -0.37, 0.83])
-    stress = lambda x: numpy.outer(v, v) * (x @ v)**(k+1)
-    div = (k+1) * (v @ v) * v[:, None] * (pts @ v)**k
+    # Interpolate a stress of degree k+1 with divergence (k+d) x x_0^{k-1}.
+    stress = lambda x: numpy.outer(x, x) * x[0]**(k-1)
+    divergence = (k+3) * pts.T * pts[:, 0]**(k-1)
     coeffs = [node(stress) for node in element.dual_basis()]
     tab = element.tabulate(1, pts)
-    div_basis = sum(tab[a][:, a.index(1)] for a in tab if sum(a) == 1)
-    error = div - numpy.tensordot(coeffs, div_basis, axes=(0, 0))
-    tests = ONPolynomialSet(tetrahedron, k-1)
-    assert numpy.allclose((error * wts) @ tests.tabulate_new(pts).T, 0)
+    div_basis = sum(tab[alpha][:, alpha.index(1)] for alpha in tab if sum(alpha) == 1)
+    error = divergence - numpy.tensordot(coeffs, div_basis, axes=(0, 0))
+    polynomials = ONPolynomialSet(tetrahedron, k-1)
+    phis = polynomials.tabulate(pts)[(0, 0, 0)]
+    assert numpy.allclose((error * wts) @ phis.T, 0, atol=1.e-10)
