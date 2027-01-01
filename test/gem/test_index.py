@@ -4,6 +4,7 @@ import pytest
 import gem
 from gem.gem import unique
 from gem.interpreter import evaluate
+from gem.pprint import Context, to_str
 
 
 def test_unique_sorts_by_creation_order():
@@ -108,3 +109,38 @@ def test_index_ordering_follows_indirect_lookup():
     flexibly_indexed = gem.FlexiblyIndexed(
         gem.Variable('B', (20,)), ((0, ((lookup, 4), (j, 1))),))
     assert flexibly_indexed.index_ordering() == (r, k, j)
+
+
+def test_print_indirect_index_with_stride():
+    i = gem.Index(name="i", extent=3)
+    rows = gem.Variable("rows", (3,), dtype=gem.uint_type)
+    row = gem.VariableIndex(rows[i])
+    A = gem.Variable("A", (6,))
+    entry = gem.FlexiblyIndexed(A, ((1, ((row, 2),)),))
+    assert to_str(entry, Context()) == "A[1 + rows[i]*2]"
+
+
+def test_replace_index_in_the_offset_of_a_flexible_index():
+    """Selecting an entry of a tensor also replaces the indices of an offset."""
+    from gem.optimise import remove_componenttensors
+
+    i, j = gem.indices(2)
+    offsets = gem.Literal(numpy.array([0, 2, 3]), dtype=gem.uint_type)
+    A = gem.Variable("A", (4,))
+    view = gem.ComponentTensor(gem.FlexiblyIndexed(A, ((offsets[i], ()),)), (i,))
+    expression, = remove_componenttensors([view[j]])
+    assert expression == gem.FlexiblyIndexed(A, ((offsets[j], ()),))
+
+
+def test_fix_an_index_next_to_the_offset_of_a_flexible_index():
+    """A fixed index adds to an offset, which can also become constant."""
+    from gem.optimise import remove_componenttensors
+
+    i, j, k = gem.indices(3)
+    k.set_extent(2)
+    offsets = gem.Literal(numpy.array([0, 2]), dtype=gem.uint_type)
+    A = gem.Variable("A", (4,))
+    view = gem.ComponentTensor(gem.FlexiblyIndexed(A, ((offsets[i], ((k, 1),)),)), (i, k))
+    running, fixed = remove_componenttensors([view[j, 1], view[1, 1]])
+    assert running == gem.FlexiblyIndexed(A, ((offsets[j] + 1, ()),))
+    assert fixed == gem.FlexiblyIndexed(A, ((3, ()),))

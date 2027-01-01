@@ -28,7 +28,8 @@ from FIAT.barycentric_interpolation import get_lagrange_points
 from FIAT.finite_element import CiarletElement
 from FIAT.hct import HCTDualSet, HsiehCloughTocher
 from FIAT.lagrange import Lagrange
-from FIAT.macro import AlfeldSplit, CkPolynomialSet, IsoSplit, PowellSabinSplit, WorseyFarinSplit
+from FIAT.macro import AlfeldSplit, CkPolynomialSet, IsoSplit, MacroPolynomialSet, PowellSabinSplit, WorseyFarinSplit
+from FIAT.polynomial_set import mis
 from FIAT.quadrature_schemes import create_quadrature
 from FIAT.walkington import Walkington, WalkingtonDualSet
 
@@ -107,6 +108,24 @@ def test_bernstein_2nd_derivatives():
     assert numpy.allclose(D20, actual[(2, 0)])
 
 
+@pytest.mark.parametrize("dim", (1, 2, 3))
+@pytest.mark.parametrize("degree", (1, 2, 3))
+def test_bernstein_highest_derivatives(dim, degree):
+    ref_el = ufc_simplex(dim)
+    bernstein = Bernstein(ref_el, degree)
+    lagrange = Lagrange(ref_el, degree)
+    nodes = get_lagrange_points(lagrange.get_dual_set())
+    points = create_quadrature(ref_el, degree).get_points()
+
+    # The values of the Bernstein basis at the Lagrange nodes are the
+    # coefficients of the Bernstein basis in the Lagrange basis.
+    coeffs = bernstein.tabulate(0, nodes)[(0,) * dim]
+    expected = lagrange.tabulate(degree, points)
+    actual = bernstein.tabulate(degree, points)
+    for alpha in mis(dim, degree):
+        assert numpy.allclose(actual[alpha], coeffs @ expected[alpha])
+
+
 @pytest.mark.parametrize("dim, degree",
                          [(dim, degree) for dim in (1, 2, 3) for degree in range(1, 2*dim + 1)])
 def test_bernstein_dual_basis(dim, degree):
@@ -133,6 +152,19 @@ def test_bernstein_c0_alfeld(dim, degree):
     assert poly_set.get_num_members() == expected_dimension
     assert numpy.allclose(values.sum(axis=0), 1)
     assert rank(values) == rank(c0_values) == rank(numpy.vstack([values, c0_values]))
+
+
+@pytest.mark.parametrize("dim", (1, 2, 3))
+@pytest.mark.parametrize("degree", (1, 2, 3))
+def test_bernstein_tiled_partition_of_unity(dim, degree):
+    ref_el = ufc_simplex(dim)
+    ref_complex = AlfeldSplit(ref_el)
+    elem = Bernstein(ref_el, degree)
+    poly_set = MacroPolynomialSet(ref_complex, elem)
+    points = create_quadrature(ref_complex, degree).get_points()
+
+    values = poly_set.tabulate(points)[(0,) * dim]
+    assert numpy.allclose(values.sum(axis=0), 1)
 
 
 @pytest.mark.parametrize("dim", (1, 2, 3))

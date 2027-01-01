@@ -253,6 +253,19 @@ def test_contraction_plan_follows_the_callers_index_order():
     assert plan(False) == plan(True) == [("q", "r")]
 
 
+def test_indirect_contraction_preserves_jagged_bounds():
+    i = gem.JaggedIndex(extent=4)
+    j = gem.JaggedIndex(extent=4, parents=(i,))
+    rows = gem.Literal([0, 1, 0, 1], dtype=gem.uint_type)
+    table = gem.Literal(numpy.ones((2, 4)))
+    row = gem.VariableIndex(rows[i])
+    expression = gem.IndexSum(table[row, j], (j,))
+
+    tabulated = optimise.tabulate_indirect_contractions(expression)
+    result, = evaluate([gem.ComponentTensor(tabulated, (i,))])
+    assert numpy.array_equal(result.arr, i.extent - numpy.arange(i.extent))
+
+
 def test_gathers_sharing_a_table_tabulate_it_once():
     """Several maps can share the same table of row sums.
 
@@ -349,10 +362,12 @@ def test_repeated_contractions_walks_shared_products_once(monkeypatch):
 
 
 def test_empty_product_contraction_counts_index_tuples():
-    i, j = gem.Index(extent=2), gem.Index(extent=3)
+    extent = 2**16
+    i = gem.Index(extent=numpy.int32(extent))
+    j = gem.Index(extent=numpy.int32(extent))
     expression = sum_factorise((i, j), ())
     result, = evaluate([expression])
-    assert result.arr == 6
+    assert result.arr == extent**2
 
 
 def test_contraction_counts_index_absent_from_factors():
@@ -433,6 +448,28 @@ def test_cancel_indirect_delta_through_componenttensor():
     assert numpy.array_equal(actual.arr, expected.arr)
 
 
+def test_domain_size_counts_lattice_points():
+    i = gem.JaggedIndex(extent=4)
+    j = gem.JaggedIndex(extent=4, parents=(i,))
+    m = gem.JaggedIndex(extent=4)
+    n = gem.JaggedIndex(extent=4, parents=(m,))
+    q = gem.Index(extent=3)
+    assert cost.domain_size((i, j)) == 10
+    assert cost.domain_size((j, i, q)) == 30
+    assert cost.domain_size((i, j, m, n)) == 100
+    # Without its parent, an index runs to its rectangular bound.
+    assert cost.domain_size((j,)) == 4
+    k = gem.JaggedIndex(extent=4, parents=(i, j))
+    assert cost.domain_size((i, k)) == i.extent * k.extent
+
+
+def test_empty_product_counts_lattice_points():
+    i = gem.Index(extent=4)
+    j = gem.JaggedIndex(extent=4, parents=(i,))
+    result, = evaluate([sum_factorise((i, j), ())])
+    assert result.arr == 4 + 3 + 2 + 1
+
+
 def test_list_tensor_broadcast_reduction():
     """A ListTensor entry that does not depend on a summed index is
     multiplied by the extent of the index."""
@@ -468,4 +505,48 @@ def test_delta_trace():
     expression = gem.IndexSum(gem.Delta(i, j), (i, j))
 
     expected, actual = evaluate([expression, optimise_contraction(expression)])
+    numpy.testing.assert_array_equal(actual.arr, expected.arr)
+
+
+def test_contraction_of_first_differences():
+    """Preserve small differences when the input has a large constant part."""
+    values = 2.**48 + numpy.arange(3)
+    matrix = numpy.array([[1., 2.], [2., 3.]]) / 3
+    x = gem.Variable("x", values.shape)
+    B = gem.Literal(matrix)
+    i, j, q = gem.indices(3)
+    left = gem.VariableIndex(gem.Literal([0, 1], dtype=gem.uint_type)[j])
+    right = gem.VariableIndex(gem.Literal([1, 2], dtype=gem.uint_type)[j])
+    difference = gem.Delta(i, right) - gem.Delta(i, left)
+    expr = gem.IndexSum(B[q, j] * difference * x[i], (i, j))
+
+    result, = evaluate([optimise_contraction(expr)], bindings={x: values})
+    numpy.testing.assert_allclose(result.arr, matrix @ numpy.diff(values), rtol=1e-14)
+
+
+@pytest.mark.parametrize("expression", [
+    pytest.param(lambda a, b, i, j: gem.IndexSum(b, (j,)) * gem.IndexSum(b, (j,)), id="free-parent"),
+    pytest.param(lambda a, b, i, j: gem.IndexSum(a, (i,)) * gem.IndexSum(b, (j, i)), id="bound-parent"),
+    pytest.param(lambda a, b, i, j: gem.IndexSum(a, (i,)) * gem.IndexSum(a * gem.IndexSum(b, (j,)), (i,)),
+                 id="nested-child"),
+])
+def test_rename_jagged_sum(expression):
+    """Keep the parent of a jagged bound when two sums share an index."""
+    i = gem.JaggedIndex(extent=3)
+    j = gem.JaggedIndex(extent=3, parents=(i,))
+    a = gem.Literal([1., 2., 3.])[i]
+    b = gem.Literal(numpy.arange(9.).reshape(3, 3))[i, j]
+    original = expression(a, b, i, j)
+    expected, actual = evaluate([original, sum_factorise(*optimise.traverse_product(original))])
+    numpy.testing.assert_array_equal(actual.arr, expected.arr)
+
+
+def test_rename_nested_jagged_bounds():
+    """Preserve all bounds when the inner sum binds its child first."""
+    i = gem.JaggedIndex(extent=3)
+    j = gem.JaggedIndex(extent=3, parents=(i,))
+    k = gem.JaggedIndex(extent=3, parents=(j,))
+    a = gem.Literal(numpy.ones((3, 3, 3)))[i, j, k]
+    total = gem.IndexSum(a, (k, j, i))
+    expected, actual = evaluate([total * total, sum_factorise(*optimise.traverse_product(total * total))])
     numpy.testing.assert_array_equal(actual.arr, expected.arr)

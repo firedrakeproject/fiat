@@ -1,36 +1,34 @@
 import hashlib
 from abc import ABCMeta, abstractmethod
 from functools import cached_property
+from math import factorial
 
 import gem
 import numpy
-from FIAT.quadrature import GaussLegendreQuadratureLineRule
+from FIAT.quadrature import GaussJacobiQuadratureLineRule, GaussLegendreQuadratureLineRule
 from FIAT.quadrature_schemes import create_quadrature as fiat_scheme
-from FIAT.reference_element import HEXAHEDRON, LINE, QUADRILATERAL, TENSORPRODUCT
+from FIAT.reference_element import HEXAHEDRON, LINE, QUADRILATERAL, TENSORPRODUCT, ufc_simplex
 from gem.utils import safe_repr
 
-from finat.point_set import (GaussLegendrePointSet, GaussLobattoLegendrePointSet,
-                             KMVPointSet, PointSet, PointSingleton,
-                             TensorPointSet)
+from finat.point_set import (CollapsedTensorProductPointSet,
+                             GaussLegendrePointSet, GaussLobattoLegendrePointSet,
+                             KMVPointSet, PointSet, PointSingleton, TensorPointSet)
 
 
 def make_quadrature(ref_el, degree, scheme="default"):
     """
-    Generate quadrature rule for given reference element
-    that will integrate an polynomial of order 'degree' exactly.
+    Construct a quadrature rule of the requested polynomial degree.
 
-    For low-degree polynomials on triangles (<=50) and tetrahedra (<=15), this
-    uses hard-coded rules, otherwise it falls back to a collapsed
-    Gauss scheme on simplices.  On tensor-product cells, it is a
-    tensor-product quadrature rule of the subcells.
+    On a tensor product cell, combine the rules for its factors. On a
+    simplex, the default scheme uses a tabulated rule when available
+    and a collapsed Gauss rule otherwise.
 
-    :arg ref_el: The FIAT cell to create the quadrature for.
-    :arg degree: The degree of polynomial that the rule should
-        integrate exactly.
-    :kwarg scheme: The quadrature scheme, can be choosen from ["default", "canonical", "KMV"]
-        "default" -> hard-coded scheme for low degree and collapsed Gauss scheme for high degree,
-        "canonical" -> collapsed Gauss scheme,
-        "KMV" -> spectral lumped scheme for low degree (<=6 on triangles, <=4 on tetrahedra).
+    :arg ref_el: the reference cell
+    :arg degree: the polynomial degree to integrate exactly
+    :kwarg scheme: the quadrature scheme. On simplices, ``"canonical"``
+        selects a collapsed Gauss rule and ``"collapsed"`` retains the
+        tensor product structure of the Gauss–Jacobi rule. ``"KMV"``
+        and ``"lump"`` select a rule for mass lumping.
     """
     if ref_el.get_shape() == TENSORPRODUCT:
         try:
@@ -49,6 +47,12 @@ def make_quadrature(ref_el, degree, scheme="default"):
     if degree < 0:
         raise ValueError("Need positive degree, not %d" % degree)
 
+    if scheme.lower() == "collapsed":
+        if ref_el.get_spatial_dimension() > 0:
+            return collapsed_gauss_jacobi_quadrature(ref_el, degree)
+        # A point has no collapsed coordinates.
+        scheme = "default"
+
     if scheme.lower() in {"kmv", "lump"}:
         fiat_rule = fiat_scheme(ref_el, degree, "KMV")
         if ref_el.get_shape() == LINE:
@@ -56,10 +60,8 @@ def make_quadrature(ref_el, degree, scheme="default"):
         else:
             point_set = KMVPointSet(fiat_rule.get_points())
     elif ref_el.get_shape() == LINE and not ref_el.is_macrocell():
-        # FIAT uses Gauss-Legendre line quadature, however, since we
-        # symbolically label it as such, we wish not to risk attaching
-        # the wrong label in case FIAT changes.  So we explicitly ask
-        # for Gauss-Legendre line quadature.
+        # Request Gauss-Legendre points explicitly, since the default
+        # interval rule need not be Gauss-Legendre.
         num_points = (degree + 1 + 1) // 2  # exact integration
         fiat_rule = GaussLegendreQuadratureLineRule(ref_el, num_points)
         point_set = GaussLegendrePointSet(fiat_rule.get_points())
@@ -71,6 +73,44 @@ def make_quadrature(ref_el, degree, scheme="default"):
             point_set = PointSet(fiat_rule.get_points())
 
     return QuadratureRule(point_set, fiat_rule.get_weights(), ref_el=ref_el, io_ornt_map_tuple=fiat_rule._intrinsic_orientation_permutation_map_tuple)
+
+
+def collapsed_gauss_jacobi_quadrature(ref_el, degree):
+    """Construct a Gauss-Jacobi rule in collapsed coordinates on a simplex.
+
+    Parameters
+    ----------
+    ref_el : FIAT.reference_element.Cell
+        The reference simplex.
+    degree : int
+        The polynomial degree to integrate exactly.
+
+    Returns
+    -------
+    CollapsedTensorProductQuadratureRule
+        The tensor product of the interval rules mapped to the simplex.
+
+    Notes
+    -----
+    The Jacobi weight ``(1 - eta_u)**u`` includes the factor of the Duffy
+    Jacobian for axis ``u``. The first axis also accounts for the determinant
+    of the affine map from the unit simplex to the reference simplex.
+
+    """
+    if not ref_el.is_simplex():
+        raise NotImplementedError("Collapsed quadrature requires a single simplex")
+    dim = ref_el.get_spatial_dimension()
+    num_points = (degree + 1 + 1) // 2  # exact integration
+    line = ufc_simplex(1)
+    factors = []
+    for axis in range(dim):
+        rule = GaussJacobiQuadratureLineRule(line, num_points, axis)
+        # Map the Jacobi weight from [-1, 1] to [0, 1].
+        ws = rule.get_weights() / 2**axis
+        if axis == 0:
+            ws = ws * (ref_el.volume() * factorial(dim))
+        factors.append(QuadratureRule(PointSet(rule.get_points()), ws))
+    return CollapsedTensorProductQuadratureRule(factors, ref_el=ref_el)
 
 
 class AbstractQuadratureRule(metaclass=ABCMeta):
@@ -182,3 +222,28 @@ class TensorProductQuadratureRule(AbstractQuadratureRule):
     @cached_property
     def weight_expression(self):
         return gem.Product(*(q.weight_expression for q in self.factors))
+
+
+class CollapsedTensorProductQuadratureRule(TensorProductQuadratureRule):
+    """A tensor product quadrature rule in collapsed coordinates on a simplex.
+
+    The construction follows Karniadakis and Sherwin.
+
+    Parameters
+    ----------
+    factors : tuple of QuadratureRule
+        One rule on the unit interval per collapsed coordinate. The weights
+        include the determinant of the Duffy Jacobian.
+    ref_el : FIAT.reference_element.Cell
+        The reference simplex.
+
+    """
+
+    def __init__(self, factors, ref_el=None):
+        self.ref_el = ref_el
+        self.factors = tuple(factors)
+        self._intrinsic_orientation_permutation_map_tuple = (None,)
+
+    @cached_property
+    def point_set(self):
+        return CollapsedTensorProductPointSet([q.point_set for q in self.factors], ref_el=self.ref_el)

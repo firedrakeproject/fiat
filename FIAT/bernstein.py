@@ -9,23 +9,68 @@
 import math
 import numpy
 import scipy.linalg
+import scipy.sparse
 from itertools import permutations
 
 from FIAT.check_format_variant import parse_lagrange_variant
-from FIAT.expansions import ExpansionSet
+from FIAT.expansions import DuffyExpansionSet
 from FIAT.finite_element import CiarletElement
 from FIAT.lagrange import LagrangeDualSet
 from FIAT.polynomial_set import PolynomialSet, mis, spanning_basis
 from FIAT.reference_element import multiindex_equal
 
 
-class BernsteinExpansionSet(ExpansionSet):
-    """Bernstein polynomial expansion set on a simplex."""
+class BernsteinExpansionSet(DuffyExpansionSet):
+    r"""Bernstein polynomial expansion set on a simplex.
+
+    :func:`FIAT.reference_element.multiindex_equal` orders the barycentric
+    exponents :math:`\alpha = (\alpha_0, \dots, \alpha_d)`. For a polynomial
+    of degree :math:`n`, let :math:`i = (\alpha_d, \dots, \alpha_1)` and
+    :math:`m_t = \sum_{s<t} i_s`. The factors use the collapsed coordinates
+    in reverse order (Ainsworth et al. 2011).
+
+    .. math:: B^n_\alpha = \prod_t B^{n - m_t}_{i_t}(\eta_{d-1-t}).
+
+    Lexicographic order of :math:`i` gives the basis order.
+    """
 
     def __init__(self, ref_el):
         if not (ref_el.is_simplex() or ref_el.is_macrocell()):
             raise ValueError("Bernstein expansion sets require a simplex or macrocell")
         super().__init__(ref_el, scale=1.0)
+
+    def reconstruct(self, ref_el=None):
+        return type(self)(ref_el or self.ref_el)
+
+    def get_duffy_map(self, n):
+        sd = self.ref_el.get_spatial_dimension()
+        return scipy.sparse.eye_array(math.comb(n + sd, sd), format="csr")
+
+    def get_barycentric_derivative_indices(self, degree: int) -> numpy.ndarray:
+        r"""Return the coefficient indices for the barycentric derivatives.
+
+        Let :math:`c` be the coefficients of a polynomial of degree :math:`n`.
+        For each multi-index :math:`\gamma` of degree :math:`n-1`, the derivative
+        with respect to :math:`\lambda_k` has coefficient :math:`n c_{\gamma+e_k}`,
+        where :math:`e_k` is the unit vector along axis :math:`k`.
+
+        Parameters
+        ----------
+        degree : int
+            Degree of the expansion to differentiate.
+
+        Returns
+        -------
+        numpy.ndarray
+            The coefficient indices for each derivative. Entry ``(k, i)``
+            selects the coefficient that contributes to term ``i`` of the
+            derivative with respect to :math:`\lambda_k`.
+        """
+        # Adding e_k preserves lexicographic order. Select exactly those
+        # degree-n members whose kth exponent is positive.
+        sd = self.ref_el.get_spatial_dimension()
+        exponents = numpy.array(list(multiindex_equal(sd + 1, degree)))
+        return numpy.stack([numpy.flatnonzero(column) for column in exponents.T])
 
     def get_embedding(self, degree: int, embedded_degree: int) -> list[int]:
         """Reject embedding in this basis."""
@@ -274,8 +319,6 @@ def bernstein_db(points, ks, alpha=None):
     ls = ks - alpha
     if any(k < 0 for k in ls):
         return numpy.zeros(len(points))
-    elif all(k == 0 for k in ls):
-        return numpy.ones(len(points))
     else:
         # Calculate coefficient
         coeff = math.factorial(ks.sum())
