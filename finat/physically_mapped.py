@@ -17,6 +17,7 @@ import gem
 import numpy
 
 from FIAT.functional import IntegralMoment
+from FIAT.polynomial_set import spanning_basis
 from finat.citations import cite
 
 zero = gem.Zero()
@@ -69,18 +70,20 @@ class PhysicallyMappedFunctional:
     :arg dim: The dimension of the entity that supports the node.
     :arg entity: The entity that supports the node.
     :arg mapping: The FIAT mapping of the node.
+    :arg constrained: If True, the node is a homogeneous constraint.
     :arg avg: If False, an integral moment with a :attr:`frame` is a plain
         integral over its entity instead of an average.
     :arg tol: Relative tolerance for the range tests on the weights, and
         below which entries of the Riesz representation are dropped.
     """
 
-    def __init__(self, node, cell, dim, entity, mapping, avg, tol):
+    def __init__(self, node, cell, dim, entity, mapping, constrained, avg, tol):
         self.node = node
         self.cell = cell
         self.dim = dim
         self.entity = entity
         self.mapping = mapping
+        self.constrained = constrained
         self.avg = avg
         self.tol = tol
 
@@ -174,6 +177,34 @@ class PhysicallyMappedFunctional:
         return groups
 
     @cached_property
+    def metric_axis(self):
+        r"""The axis of a constraint on a matrix field that maps by the metric :math:`J^TJ`, or None.
+
+        This is the contravariant axis that pairs with a vector test
+        function :math:`\hat v`, which maps to :math:`J\hat v`.  The other
+        contravariant axis contracts with the derivative, for a moment of the
+        divergence in the cell, or with the normal, for a moment of the
+        tangential traction on a facet.
+        """
+        if not self.constrained:
+            return None
+        sd = self.cell.get_spatial_dimension()
+        W = self.weights
+        contravariant = ("contravariant piola",) * 2
+        if self.axis_mappings == contravariant and self.dim == sd - 1:
+            normal = facet_normal_projector(self.cell, self.entity)
+            for k, l in ((0, 1), (1, 0)):
+                if in_range_of(W, normal, (l,), self.tol) and in_range_of(W, numpy.eye(sd) - normal, (k,), self.tol):
+                    return k
+        elif self.axis_mappings == (*contravariant, "covariant piola") and self.dim == sd:
+            delta = numpy.eye(sd).ravel()
+            trace = numpy.outer(delta, delta) / sd
+            for k, l in ((0, 1), (1, 0)):
+                if in_range_of(W, trace, (l, 2), self.tol):
+                    return k
+        return None
+
+    @cached_property
     def scaling_exponent(self):
         """The exponent :math:`p` such that the physical node dilates as :math:`h^{-p}`.
 
@@ -204,8 +235,8 @@ class PhysicallyMappedFunctional:
 
     @cached_property
     def pullback_key(self):
-        """The :attr:`frame`, :attr:`plain_integral`, and the :attr:`pullback_mappings`."""
-        return (self.frame, self.plain_integral, tuple(self.pullback_mappings.items()))
+        """The :attr:`metric_axis`, :attr:`frame`, :attr:`plain_integral`, and the :attr:`pullback_mappings`."""
+        return (self.metric_axis, self.frame, self.plain_integral, tuple(self.pullback_mappings.items()))
 
     def pullback(self, J, adjJ, detJ, metric, adj_metric):
         """The Kronecker product of the :class:`Pullback` of each group of :attr:`pullback_mappings`.
@@ -352,7 +383,8 @@ class PhysicallyMappedElement(metaclass=ABCMeta):
     @cached_property
     def _physical_dual_set(self):
         """The :class:`PhysicallyMappedDualSet` of the FIAT element."""
-        return PhysicallyMappedDualSet(self._element.get_dual_set(), self._element.mapping(), self.avg, self.tol)
+        return PhysicallyMappedDualSet(self._element.get_dual_set(), self._element.mapping(),
+                                       self._physical_indices, self.avg, self.tol)
 
     @cached_property
     def _reference_tabulation(self):
@@ -366,17 +398,27 @@ class PhysicallyMappedElement(metaclass=ABCMeta):
 
 
 class PhysicallyMappedDualSet:
-    """The nodes of a FIAT dual set, as :class:`PhysicallyMappedFunctional` objects.
+    r"""The nodes of a FIAT dual set, as :class:`PhysicallyMappedFunctional` objects.
+
+    The nodes that are not exposed are homogeneous constraints, so only the
+    span of their physical counterparts matters.  By convention, a constraint
+    with a :attr:`~PhysicallyMappedFunctional.metric_axis` and the reference test
+    function :math:`\hat v` has the physical test function :math:`J\hat v`,
+    which takes the edges of the reference cell to the edges of the physical
+    cell.  The convention only matters if the test functions do not span all
+    the vectors times a scalar space.  Every other node follows its
+    :attr:`~PhysicallyMappedFunctional.pullback_mappings`.
 
     :arg dual: The FIAT dual set.
     :arg mappings: The FIAT mapping of each node.
+    :arg exposed: The nodes exposed as physical dofs.
     :arg avg: If False, an integral moment with a frame is a plain
         integral over its entity instead of an average.
     :arg tol: Relative tolerance for the range tests on the weights, and
         below which entries of the Riesz representation are dropped.
     """
 
-    def __init__(self, dual, mappings, avg, tol):
+    def __init__(self, dual, mappings, exposed, avg, tol):
         cell = dual.get_reference_element()
         nodes = dual.get_nodes()
         entity_ids = dual.get_entity_ids()
@@ -385,7 +427,7 @@ class PhysicallyMappedDualSet:
             for entity in entity_ids[dim]:
                 for i in entity_ids[dim][entity]:
                     functionals[i] = PhysicallyMappedFunctional(nodes[i], cell, dim, entity,
-                                                                mappings[i], avg, tol)
+                                                                mappings[i], i not in exposed, avg, tol)
         self.cell = cell
         self.tol = tol
         self.functionals = tuple(functionals)
@@ -478,6 +520,41 @@ class PhysicallyMappedDualSet:
             R[:, positions] = G.contract(A.reshape(n, n, len(positions), -1), self.tol).matrices
         return LinearCombination(G.coefficients, R)
 
+    def constraint_matrices(self, nodes, tabulation):
+        r"""The reference matrices that normalize constraints with the same :attr:`~PhysicallyMappedFunctional.metric_axis`.
+
+        The weights of the constraints are expressed in the space of all the
+        vectors on the metric axis times the span of their scalar factors,
+        which the metric maps into itself.
+
+        :arg nodes: The constraints.
+        :arg tabulation: The :meth:`tabulate` of the basis.
+        :returns: A tuple of the weights :math:`W` as columns, a basis
+            :math:`N` of the weights that vanish on the basis functions of
+            the constraints, as columns, a basis :math:`L` of the kernel of
+            :math:`W^T`, as rows, and the Riesz representations of the
+            columns of :math:`N` on all the basis functions, as rows.
+        """
+        sd = self.cell.get_spatial_dimension()
+        axis = self.functionals[nodes[0]].metric_axis
+        point_index, D = tabulation[self.functionals[nodes[0]].node.max_deriv_order]
+        # The weights at all the points of the tabulation
+        weights = numpy.zeros((len(nodes), *D.shape[1:]))
+        for k, i in enumerate(nodes):
+            node = self.functionals[i].node
+            points, _ = node.get_order_tensors(node.max_deriv_order)
+            weights[k][..., [point_index[x] for x in points]] = self.functionals[i].weights
+        weights = numpy.moveaxis(weights, 1 + axis, 1).reshape(len(nodes), sd, -1)
+        D = numpy.moveaxis(D, 1 + axis, 1).reshape(len(D), sd, -1)
+
+        scalars = spanning_basis(weights.reshape(len(nodes) * sd, -1))
+        W = (weights @ scalars.T).reshape(len(nodes), -1).T
+        C = (D @ scalars.T).reshape(len(D), -1)
+        N = spanning_basis(C[nodes], nullspace=True).T
+        L = spanning_basis(W.T, nullspace=True)
+        R = round_to_int((C @ N).T, self.tol * numpy.abs(C).max())
+        return (W, N, L, R)
+
 
 #: The rows of :math:`B_0` of the nodes of an entity that share a pullback,
 #: as a :class:`LinearCombination` of constant matrices, their rows of the
@@ -499,6 +576,10 @@ class VandermondeMatrix:
     on the points of a tabulation, so the back-substitution multiplies each
     entry with a tabulated value.
 
+    The nodes with a :attr:`~PhysicallyMappedFunctional.metric_axis` are homogeneous,
+    so their rows may be recombined.  They are normalized to have the
+    identity as their diagonal block, see :meth:`constraint_rows`.
+
     :arg dual: The :class:`PhysicallyMappedDualSet`.
     :arg tabulation: The :meth:`PhysicallyMappedDualSet.tabulate` of the
         reference basis.
@@ -516,7 +597,8 @@ class VandermondeMatrix:
         """A dict mapping each dimension and entity to the :class:`BlockRow` objects of the entity.
 
         :raises NotImplementedError: If a row couples to a dof outside the
-            closure of the entity of the node.
+            closure of the entity of the node, or to a constraint with a
+            normalized row on the same entity.
         """
         dual = self.dual
         sd = dual.cell.get_spatial_dimension()
@@ -540,23 +622,70 @@ class VandermondeMatrix:
                 diag = dual.entity_ids[dim][entity]
                 closure = dual.entity_closure_ids[dim][entity]
                 groups[dim][entity] = []
+                # The constraints are the last nodes of the entity
                 for key, nodes in dual.groups[dim][entity].items():
+                    if dual.functionals[nodes[0]].metric_axis is not None:
+                        entries = self.constraint_rows(nodes, adj_metric)
+                        # The rows b have B_bb = I, and the rows a of the other groups have B_ab = 0,
+                        # so the rows b of the inverse are I_b - B_ba B_aa^{-1}
+                        inverse = identity(len(diag))[[diag.index(i) for i in nodes]]
+                        for group in groups[dim][entity]:
+                            if group.entries.matrices[:, :, nodes].any():
+                                raise NotImplementedError(f"The pullback of dofs {group.nodes} on entity {(dim, entity)} "
+                                                          f"couples to the constraints {nodes}.")
+                            B_ba = LinearCombination(entries.coefficients, entries.matrices[:, :, group.nodes])
+                            inverse = inverse - sparse_matmul(B_ba.collect_terms().expand(), group.inverse)
+                        groups[dim][entity].append(BlockRow(nodes, entries, inverse, [one] * len(nodes)))
+                        continue
+
                     # Assemble the rows by applying the pulled-back nodes to the reference basis
                     if key not in pullbacks:
                         pullbacks[key] = dual.functionals[nodes[0]].pullback(J, adjJ, detJ, metric, adj_metric)
                     pullback = pullbacks[key]
                     entries = dual.to_riesz(nodes, pullback.forward, self.tabulation, columns)
-
-                    # The rows may only couple to the dofs in the closure of their entity
-                    outside = [j for j in numpy.flatnonzero(entries.matrices.any(axis=(0, 1))) if j not in closure]
-                    if outside:
-                        raise NotImplementedError(f"The pullback of dofs {nodes} on entity {(dim, entity)} needs dofs "
-                                                  f"{outside} outside its closure, so it is not local to the entity.")
-
                     inverse = dual.to_riesz(nodes, pullback.inverse, self.tabulation, diag).collect_terms().expand()
                     scales = [dual.functionals[i].scaling(h) for i in nodes]
                     groups[dim][entity].append(BlockRow(nodes, entries, inverse, scales))
+
+                # The rows may only couple to the dofs in the closure of their entity
+                for group in groups[dim][entity]:
+                    outside = [j for j in numpy.flatnonzero(group.entries.matrices.any(axis=(0, 1))) if j not in closure]
+                    if outside:
+                        raise NotImplementedError(f"The pullback of dofs {group.nodes} on entity {(dim, entity)} needs dofs "
+                                                  f"{outside} outside its closure, so it is not local to the entity.")
         return groups
+
+    def constraint_rows(self, nodes, adj_metric):
+        r"""The normalized rows of constraints with the same :attr:`~PhysicallyMappedFunctional.metric_axis`.
+
+        The test functions :math:`J\hat v` pull back by the metric
+        :math:`G=J^TJ` up to a scalar.  Let :math:`C` be the tabulation of
+        the basis functions of the constraints, and :math:`W,N,L` the matrices
+        of :meth:`PhysicallyMappedDualSet.constraint_matrices`.  The weights
+        :math:`GW(CGW)^{-1}=W-NX`, with
+        :math:`X=(LG^{-1}N)^{-1}LG^{-1}W`, span the same constraints as
+        :math:`GW`, and their diagonal block is the identity.
+
+        :arg nodes: The constraints.
+        :arg adj_metric: The adjugate of the metric.
+        :returns: A :class:`LinearCombination` of constant matrices over
+            the constraints and all the basis functions.
+        """
+        dual = self.dual
+        W, N, L, R = dual.constraint_matrices(nodes, self.tabulation)
+        # The scalar factors of adj(G) and G^{-1} cancel
+        num_scalars = len(W) // len(adj_metric)
+        G_inverse = LinearCombination.from_matrix(adj_metric).kron(LinearCombination([one], [numpy.eye(num_scalars)]))
+        LN = numpy.multiply.outer(L, N).transpose(1, 2, 0, 3)
+        LW = numpy.multiply.outer(L, W).transpose(1, 2, 0, 3)
+        LGN = G_inverse.contract(LN, dual.tol).collect_terms().expand()
+        LGW = G_inverse.contract(LW, dual.tol).collect_terms().expand()
+        X = sparse_matmul(adjugate(LGN), LGW) * (one / determinant(LGN))
+
+        # W has unit rows on the reference basis, and N has the rows R
+        rows = numpy.eye(len(dual.functionals))[nodes]
+        correction = [-numpy.outer(e, r) for r in R for e in numpy.eye(len(nodes))]
+        return LinearCombination([one, *X.ravel()], [rows, *correction])
 
     @cached_property
     def inverses(self):
@@ -937,7 +1066,7 @@ class LinearCombination:
             the axes of nodes and basis functions.
         """
         R = numpy.tensordot(self.matrices, A, axes=2)
-        cutoffs = tol * numpy.abs(A).max() * numpy.abs(self.matrices).sum(axis=(1, 2))
+        cutoffs = tol * numpy.abs(A).max(initial=0) * numpy.abs(self.matrices).sum(axis=(1, 2))
         R = round_to_int(R, cutoffs[:, None, None])
         R[numpy.abs(R) <= cutoffs[:, None, None]] = 0
         return LinearCombination(self.coefficients, R)
