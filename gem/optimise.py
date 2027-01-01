@@ -5,7 +5,6 @@ from collections import OrderedDict, defaultdict
 from functools import singledispatch, partial
 from itertools import combinations, permutations, zip_longest
 from math import prod
-from numbers import Integral
 
 import numpy
 
@@ -16,7 +15,7 @@ from gem.gem import (Node, Failure, Identity, Constant, Literal, Zero,
                      Product, Sum, Comparison, Conditional, Division,
                      Index, VariableIndex, Indexed, FlexiblyIndexed,
                      IndexSum, ComponentTensor, ListTensor, Delta,
-                     partial_indexed, one)
+                     partial_indexed, one, as_gem_uint, MultiIndex)
 
 
 @singledispatch
@@ -31,6 +30,12 @@ def literal_rounding(node, self):
 
 
 literal_rounding.register(Node)(reuse_if_untouched)
+
+
+@literal_rounding.register
+def _(ii: MultiIndex, self, /):
+    # don't recurse, everything is integer valued
+    return ii
 
 
 @literal_rounding.register(Literal)
@@ -67,6 +72,7 @@ def _replace_division(node, self):
 
 
 _replace_division.register(Node)(reuse_if_untouched)
+_replace_division.register(MultiIndex)(reuse_if_untouched)
 
 
 @_replace_division.register(Division)
@@ -95,21 +101,24 @@ def replace_indices(node, self, subst):
 
 
 replace_indices.register(Node)(reuse_if_untouched_arg)
+replace_indices.register(MultiIndex)(reuse_if_untouched_arg)
 
 
-def _replace_indices_atomic(i, self, subst):
-    if isinstance(i, VariableIndex):
-        new_expr = self(i.expression, subst)
-        return i if new_expr == i.expression else VariableIndex(new_expr)
-    else:
-        substitute = dict(subst)
-        return substitute.get(i, i)
+@replace_indices.register(VariableIndex)
+def _(i, self, subst):
+    new_expr = self(i.expression, subst)
+    return i if new_expr == i.expression else VariableIndex(new_expr)
+
+
+@replace_indices.register(Index)
+def _(i, self, subst):
+    return dict(subst).get(i, i)
 
 
 @replace_indices.register(Delta)
 def replace_indices_delta(node, self, subst):
-    i = _replace_indices_atomic(node.i, self, subst)
-    j = _replace_indices_atomic(node.j, self, subst)
+    i = self(node.i, subst)
+    j = self(node.j, subst)
     if i == node.i and j == node.j:
         return node
     else:
@@ -118,56 +127,39 @@ def replace_indices_delta(node, self, subst):
 
 @replace_indices.register(Indexed)
 def replace_indices_indexed(node, self, subst):
-    multiindex = tuple(_replace_indices_atomic(i, self, subst) for i in node.multiindex)
-    child, = node.children
+    child, multiindex = node.children
+    multiindex = tuple(self(i, subst) for i in multiindex)
 
     if isinstance(child, ComponentTensor):
         # Indexing into ComponentTensor
         # Inline ComponentTensor and augment the substitution rules
         substitute = dict(subst)
         substitute.update(zip(child.multiindex, multiindex))
-        return self(child.children[0], tuple(sorted(substitute.items())))
+        return self(child.expression, tuple(sorted(substitute.items())))
     else:
         # Replace indices
         child = self(child, subst)
 
         # Remove fixed indices
         if isinstance(child, (Constant, ListTensor)):
-            if all(isinstance(i, Integral) for i in multiindex):
+            if all(isinstance(i, Constant) for i in multiindex):
                 # All indices fixed
-                sub = child.array[multiindex]
+                ii = tuple(i.value for i in multiindex)
+                sub = child.array[ii]
                 child = Literal(sub, dtype=child.dtype) if isinstance(child, Constant) else sub
                 multiindex = ()
 
-            elif any(isinstance(i, Integral) for i in multiindex):
+            elif any(isinstance(i, Constant) for i in multiindex):
                 # Some indices fixed
-                slices = tuple(i if isinstance(i, Integral) else slice(None) for i in multiindex)
+                slices = tuple(i.value if isinstance(i, Constant) else slice(None) for i in multiindex)
                 sub = child.array[slices]
                 child = Literal(sub, dtype=child.dtype) if isinstance(child, Constant) else ListTensor(sub)
-                multiindex = tuple(i for i in multiindex if not isinstance(i, Integral))
+                multiindex = tuple(i for i in multiindex if not isinstance(i, Constant))
 
-        if multiindex == node.multiindex and child == node.children[0]:
+        if multiindex == node.multiindex and child == node.aggregate:
             return node
         else:
             return Indexed(child, multiindex)
-
-
-@replace_indices.register(FlexiblyIndexed)
-def replace_indices_flexiblyindexed(node, self, subst):
-    dim2idxs = tuple(
-        (
-            offset if isinstance(offset, Integral) else _replace_indices_atomic(offset, self, subst),
-            tuple((_replace_indices_atomic(i, self, subst), s if isinstance(s, Integral) else self(s, subst)) for i, s in idxs)
-        )
-        for offset, idxs in node.dim2idxs
-    )
-
-    child, = node.children
-    assert not child.free_indices
-    if dim2idxs == node.dim2idxs:
-        return node
-    else:
-        return FlexiblyIndexed(child, dim2idxs)
 
 
 @replace_indices.register(IndexSum)
@@ -183,7 +175,7 @@ def replace_indices_indexsum(node, self, subst):
     # so that the sum does not capture it.
     renames = {i: Index(extent=i.extent) for i in node.multiindex if i in targets}
     indices = tuple(renames.get(i, i) for i in node.multiindex)
-    child, = node.children
+    child = node.summand
     summand = self(child, tuple(sorted((*subst, *renames.items()))))
     if not renames and summand == child:
         return node
@@ -199,8 +191,6 @@ def replace_indices_indexsum(node, self, subst):
 def filtered_replace_indices(node, self, subst):
     """Wrapper for :func:`replace_indices`.  At each call removes
     substitution rules that do not apply."""
-    if any(isinstance(k, VariableIndex) for k, _ in subst):
-        raise NotImplementedError("Can not replace VariableIndex (will need inverse)")
     filtered_subst = tuple((k, v) for k, v in subst if k in node.free_indices)
     return replace_indices(node, self, filtered_subst)
 
@@ -217,6 +207,7 @@ def _constant_fold_zero(node, self):
 
 
 _constant_fold_zero.register(Node)(reuse_if_untouched)
+_constant_fold_zero.register(MultiIndex)(reuse_if_untouched)
 
 
 @_constant_fold_zero.register(Literal)
@@ -363,9 +354,9 @@ def _select_expression_uncached(expressions, index, cache):
         return ComponentTensor(_select_expression(tuple(children), index, cache), multiindex)
 
     if types == {Delta}:
-        if all(e.i == k and e.j == expr.j for k, e in enumerate(expressions)):
+        if all(e.i == Literal(k) and e.j == expr.j for k, e in enumerate(expressions)):
             return expr.reconstruct(index, expr.j)
-        elif all(e.j == k and e.i == expr.i for k, e in enumerate(expressions)):
+        elif all(e.j == Literal(k) and e.i == expr.i for k, e in enumerate(expressions)):
             return expr.reconstruct(expr.i, index)
 
     if len(types) == 1:
@@ -423,8 +414,7 @@ def replace_unit_vectors(sum_indices, factors):
     for k, factor in enumerate(factors):
         if not isinstance(factor, Indexed) or len(factor.multiindex) != 1:
             continue
-        index, = factor.multiindex
-        table, = factor.children
+        table, (index,) = factor.children
         if index in sum_indices and isinstance(table, Literal):
             entries = numpy.flatnonzero(table.array)
             if len(entries) == 1 and table.array[entries[0]] == 1:
@@ -754,6 +744,9 @@ def traverse_product(expression, stop_at=None, renamer=None, index_replacer=None
     stack = [expression]
     while stack:
         expr = stack.pop()
+        if isinstance(expr, MultiIndex):
+            continue
+
         if stop_at is not None and stop_at(expr):
             terms.append(expr)
         elif isinstance(expr, IndexSum):
@@ -790,6 +783,9 @@ def traverse_sum(expression, stop_at=None):
     result = []
     while stack:
         expr = stack.pop()
+        if isinstance(expr, MultiIndex):
+            continue
+
         if stop_at is not None and stop_at(expr):
             result.append(expr)
         elif isinstance(expr, Sum):
@@ -833,7 +829,7 @@ def contraction(expression):
     lt_fis = OrderedDict()  # ListTensor free indices
     for node in traversal((expression,)):
         if isinstance(node, Indexed):
-            child, = node.children
+            child = node.aggregate
             if isinstance(child, ListTensor):
                 lt_fis.update(zip_longest(node.multiindex, ()))
     lt_fis = tuple(index for index in lt_fis if index in expression.free_indices)
@@ -859,6 +855,12 @@ def _replace_delta(node, self):
 _replace_delta.register(Node)(reuse_if_untouched)
 
 
+@_replace_delta.register
+def _(ii: MultiIndex, self):
+    # don't recurse further
+    return ii
+
+
 @_replace_delta.register(Delta)
 def _replace_delta_delta(node, self):
     i, j = node.i, node.j
@@ -875,8 +877,8 @@ def _replace_delta_delta(node, self):
         return Indexed(Identity(size), (i, j))
     else:
         def expression(index):
-            if isinstance(index, Integral):
-                return Literal(index)
+            if isinstance(index, Constant):
+                return Literal(index.value)
             elif isinstance(index, VariableIndex):
                 return index.expression
             else:
@@ -903,6 +905,12 @@ def _unroll_indexsum(node, self):
 
 
 _unroll_indexsum.register(Node)(reuse_if_untouched)
+
+
+@_unroll_indexsum.register
+def _(ii: MultiIndex, self):
+    # don't traverse further
+    return ii
 
 
 @_unroll_indexsum.register(IndexSum)  # noqa

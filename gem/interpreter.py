@@ -282,7 +282,8 @@ def _evaluate_indexed(e, self):
             idx.append(result[()])
         else:
             # Fixed index, just pick that value
-            idx.append(i)
+            assert isinstance(i, gem.Constant)
+            idx.append(i.value)
     assert len(idx) == len(val.tshape)
     return Result(val[idx], val.fids + fids)
 

@@ -5,7 +5,7 @@ from gem.gem import (
     Indexed, ComponentTensor, IndexSum, ListTensor, Concatenate, Delta,
     OrientationVariableIndex, index_sum, partial_indexed, reshape, view,
     indices, as_gem, sqrt, FlexiblyIndexed, Inverse, Solve, extract_type,
-    uint_type, Piecewise, Terminal, Temporary, Tensor,
+    uint_type, Piecewise, Terminal, Temporary, Tensor, MultiIndex,
 )
 __all__ = [
     'Node', 'Identity', 'Literal', 'Zero', 'Failure', 'Variable', 'Sum',
@@ -16,7 +16,7 @@ __all__ = [
     'OrientationVariableIndex', 'index_sum', 'partial_indexed', 'reshape',
     'view', 'indices', 'as_gem', 'sqrt', 'FlexiblyIndexed', 'Inverse',
     'Solve', 'extract_type', 'uint_type', 'Piecewise', 'Terminal', 'Temporary',
-    'Tensor',
+    'Tensor', 'MultiIndex',
 ]
 
 from gem.optimise import select_expression
