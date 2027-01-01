@@ -244,8 +244,10 @@ def test_unreduced_arnold_winther(ref_to_phys):
     (3, finat.MardalTaiWinther, 2),
     (3, finat.GuzmanNeilanFirstKindH1, 2),
     (3, finat.BernardiRaugel, 2),
+    (3, finat.JohnsonMercier, 2),
+    (3, finat.JohnsonMercier, 3),
 ])
-def test_high_order_stokes_elements(ref_to_phys, element, dimension, degree):
+def test_high_order_piola_elements(ref_to_phys, element, dimension, degree):
     check_zany_mapping(element, ref_to_phys[dimension], degree)
 
 
