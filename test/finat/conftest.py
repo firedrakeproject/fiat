@@ -13,6 +13,8 @@ class MyMapping(PhysicalGeometry):
         self.A, self.b = FIAT.reference_element.make_affine_mapping(
             self.ref_cell.vertices,
             self.phys_cell.vertices)
+        self.detA = np.linalg.det(self.A)
+        self.Q = np.eye(len(self.A))
 
     def cell_size(self):
         # Currently, just return 1 so we can compare FIAT dofs
@@ -20,7 +22,7 @@ class MyMapping(PhysicalGeometry):
         return np.ones((len(self.ref_cell.vertices),))
 
     def detJ_at(self, point):
-        return gem.Literal(np.linalg.det(self.A))
+        return gem.Literal(self.detA)
 
     def jacobian_at(self, point):
         A = self.A
@@ -46,13 +48,13 @@ class MyMapping(PhysicalGeometry):
         sd = self.phys_cell.get_spatial_dimension()
         top = self.phys_cell.get_topology()
         return gem.Literal(
-            np.asarray([self.phys_cell.compute_normal(i)
+            np.asarray([self.Q @ self.phys_cell.compute_normal(i)
                         for i in sorted(top[sd-1])]))
 
     def physical_tangents(self):
         top = self.phys_cell.get_topology()
         return gem.Literal(
-            np.asarray([self.phys_cell.compute_normalized_edge_tangent(i)
+            np.asarray([self.Q @ self.phys_cell.compute_normalized_edge_tangent(i)
                         for i in sorted(top[1])]))
 
     def physical_edge_lengths(self):
@@ -67,7 +69,21 @@ class MyMapping(PhysicalGeometry):
         return gem.Literal(np.asarray([A @ x + b for x in prefs]))
 
     def physical_vertices(self):
-        return gem.Literal(self.phys_cell.verts)
+        return gem.Literal(self.phys_cell.verts @ self.Q.T)
+
+
+class ManifoldMapping(MyMapping):
+    """The mapping to a planar cell embedded in 3D by a matrix Q with orthonormal columns.
+
+    As in Firedrake, J is rectangular and detJ has the sign of the cell orientation.
+    """
+    def __init__(self, ref_cell, phys_cell, Q):
+        super().__init__(ref_cell, phys_cell)
+        orientation = np.sign(self.detA)
+        self.Q = Q
+        self.A = Q @ self.A
+        self.b = Q @ self.b
+        self.detA = orientation * np.sqrt(np.linalg.det(self.A.T @ self.A))
 
 
 class ScaledMapping(MyMapping):
@@ -110,6 +126,12 @@ def phys_el():
 @pytest.fixture
 def ref_to_phys(ref_el, phys_el):
     return {dim: MyMapping(ref_el[dim], phys_el[dim]) for dim in ref_el}
+
+
+@pytest.fixture
+def ref_to_manifold(ref_el, phys_el):
+    Q = np.array([[1, 2], [2, 1], [-2, 2]]) / 3
+    return ManifoldMapping(ref_el[2], phys_el[2], Q)
 
 
 @pytest.fixture
