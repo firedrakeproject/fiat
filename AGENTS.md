@@ -14,10 +14,6 @@ entity numbering of a reference cell changes Firedrake meshes.
   and the quadrature schemes.
 * Fix bugs at their root cause, in the component where the cause is (FIAT, FInAT, GEM, UFL or
   Firedrake). Fix an inconsistency of an element in the element, not in the code that uses it.
-* Express degrees of freedom through `Functional` subclasses. Reuse an existing subclass, or add a
-  new one to `FIAT/functional.py` when none fits, instead of assembling raw weights inline in a dual set.
-* Do not dig into functional internals such as `pt_dict` in element definitions. Get points from the
-  reference cell or the quadrature rule that defines the degree of freedom.
 * Avoid branching on the cell, degree, element family or dimension.
 * Check in one place the cells and degrees for which the paper defines the element, and raise an
   exception for the other cases.
