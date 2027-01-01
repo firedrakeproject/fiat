@@ -9,8 +9,8 @@ import numpy
 
 def JohnsonMercierSpace(ref_el, degree):
     """Construct the Johnson-Mercier stress space on the Alfeld split."""
-    if not (ref_el.shape == TRIANGLE and degree == 1 or ref_el.shape == TETRAHEDRON and degree >= 1):
-        raise ValueError("Johnson-Mercier requires degree 1 on triangles or degree >= 1 on tetrahedra")
+    if ref_el.shape not in (TRIANGLE, TETRAHEDRON) or degree < 1:
+        raise ValueError("Johnson-Mercier requires degree >= 1 on triangles or tetrahedra")
 
     ref_complex = macro.AlfeldSplit(ref_el)
     stresses = macro.HDivSymPolynomialSet(ref_complex, degree)
@@ -54,7 +54,7 @@ class JohnsonMercierDualSet(dual_set.DualSet):
             Q = FacetQuadratureRule(ref_el, dim, f, Qref, avg=True)
             thats = ref_el.compute_tangents(dim, f)
             if sd == 2:
-                # Face moments of sigma.n against n P1 and t P1
+                # Edge moments of sigma.n against n Pk and t Pk
                 nhat = numpy.dot(R, *thats)
                 components = (nhat, *thats)
             else:
@@ -80,7 +80,7 @@ class JohnsonMercierDualSet(dual_set.DualSet):
 
         if degree > 1 and bubbles:
             # Use the same basis of the kernel of the facet and cell moments
-            # on every tetrahedron.
+            # on every simplex.
             stresses = JohnsonMercierSpace(ufc_simplex(sd), degree)
             moments = JohnsonMercierDualSet(stresses.get_reference_element(), degree, bubbles=False)
             dualmat = moments.to_riesz(stresses)
@@ -104,9 +104,10 @@ class JohnsonMercier(finite_element.CiarletElement):
     """The Johnson-Mercier finite element.
 
     At degree one use the element of Gopalakrishnan, Guzmán and Lee
-    (arXiv:2403.13189). For higher degrees restrict the stress space of
-    Guzmán and Huang (arXiv:2607.01933, Section 4.2) to stresses whose
-    divergence is a single polynomial on the tetrahedron.
+    (arXiv:2403.13189). For higher degrees use the tetrahedral construction
+    of Guzmán and Huang (arXiv:2607.01933, Section 4.2) and its analogue
+    on triangles, restricted to stresses whose divergence is a single
+    polynomial on the simplex.
     """
 
     def __init__(self, ref_el, degree=1, variant=None, quad_scheme=None):

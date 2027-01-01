@@ -244,6 +244,8 @@ def test_unreduced_arnold_winther(ref_to_phys):
     (3, finat.MardalTaiWinther, 2),
     (3, finat.GuzmanNeilanFirstKindH1, 2),
     (3, finat.BernardiRaugel, 2),
+    (2, finat.JohnsonMercier, 2),
+    (2, finat.JohnsonMercier, 3),
     (3, finat.JohnsonMercier, 2),
     (3, finat.JohnsonMercier, 3),
 ])

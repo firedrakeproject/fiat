@@ -439,6 +439,8 @@ elements = [
     "AlfeldC2(T, 5)",
     "AlfeldC2(T, 6)",
     "JohnsonMercier(T)",
+    "JohnsonMercier(T, 2)",
+    "JohnsonMercier(T, 3)",
     "JohnsonMercier(S)",
     "JohnsonMercier(S, 2)",
     "JohnsonMercier(S, 3)",
