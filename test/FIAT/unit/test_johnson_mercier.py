@@ -1,14 +1,18 @@
+from math import comb
+
 import pytest
 import numpy
 
 from FIAT import JohnsonMercier, Nedelec
+from FIAT.polynomial_set import ONPolynomialSet, ONSymTensorPolynomialSet
 from FIAT.reference_element import ufc_simplex
 from FIAT.quadrature_schemes import create_quadrature
 
+from ..utils import span_equal, span_greater_equal
 
-@pytest.fixture(params=("T-ref", "T-phys", "S-ref", "S-phys"))
-def cell(request):
-    cell, deform = request.param.split("-")
+
+def make_cell(name):
+    cell, deform = name.split("-")
     dim = {"T": 2, "S": 3}[cell]
     K = ufc_simplex(dim)
     if deform == "phys":
@@ -20,9 +24,11 @@ def cell(request):
     return K
 
 
-def test_johnson_mercier_divergence_rigid_body_motions(cell):
+@pytest.mark.parametrize("name", ("T-ref", "T-phys", "S-ref", "S-phys"))
+def test_johnson_mercier_divergence_rigid_body_motions(name):
     # test that the divergence of interior JM basis functions is orthogonal to
     # the rigid-body motions
+    cell = make_cell(name)
     degree = 1
     variant = None
     sd = cell.get_spatial_dimension()
@@ -55,3 +61,70 @@ def test_johnson_mercier_divergence_rigid_body_motions(cell):
         M = numpy.tensordot(rbms, ells, axes=((1, 2), (1, 2)))
         X = numpy.linalg.solve(M, D.T)
         assert numpy.allclose(numpy.tensordot(X, rbms, axes=(0, 0)), div[cdofs])
+
+
+@pytest.fixture(scope="module", params=("S-ref", "S-phys"))
+def tetrahedron(request):
+    return make_cell(request.param)
+
+
+@pytest.fixture(scope="module", params=(2, 3))
+def element(tetrahedron, request):
+    return JohnsonMercier(tetrahedron, request.param)
+
+
+def test_higher_order_triangle():
+    with pytest.raises(ValueError, match="degree 1 on triangles"):
+        JohnsonMercier(ufc_simplex(2), 2)
+
+
+def test_dimension(element):
+    k = element.degree()
+    # Subtract the six interior traction jumps and the broken divergence modes.
+    full = 4 * 6 * comb(k+3, 3) - 6 * 3 * comb(k+2, 2)
+    assert element.space_dimension() == full - 3 * (4-1) * comb(k+2, 3)
+
+
+def test_full_polynomials(element, tetrahedron):
+    k = element.degree()
+    pts = create_quadrature(element.get_reference_complex(), 2*k).get_points()
+    stresses = element.tabulate(0, pts)[(0, 0, 0)]
+    polynomials = ONSymTensorPolynomialSet(tetrahedron, k)
+    assert span_greater_equal(stresses, polynomials.tabulate_new(pts))
+
+
+def test_traction(element, tetrahedron):
+    k = element.degree()
+    face = tetrahedron.construct_subelement(2)
+    pts = create_quadrature(face, 2*k).get_points()
+    polynomials = ONPolynomialSet(face, k, shape=(3,)).tabulate_new(pts)
+    for f, dofs in element.entity_dofs()[2].items():
+        stresses = element.tabulate(0, pts, entity=(2, f))[(0, 0, 0)]
+        traction = numpy.einsum("bijq,j->biq", stresses, tetrahedron.compute_scaled_normal(f))
+        assert len(dofs) == len(polynomials)
+        assert span_equal(traction[dofs], polynomials)
+        assert numpy.allclose(numpy.delete(traction, dofs, axis=0), 0)
+
+
+def test_divergence_image(element, tetrahedron):
+    k = element.degree()
+    pts = create_quadrature(element.get_reference_complex(), 2*(k-1)).get_points()
+    tab = element.tabulate(1, pts)
+    div = sum(tab[a][:, a.index(1)] for a in tab if sum(a) == 1)
+    polynomials = ONPolynomialSet(tetrahedron, k-1, shape=(3,))
+    assert span_equal(div, polynomials.tabulate_new(pts))
+
+
+def test_commuting_divergence(element, tetrahedron):
+    k = element.degree()
+    Q = create_quadrature(element.get_reference_complex(), 2*k)
+    pts, wts = Q.get_points(), Q.get_weights()
+    v = numpy.array([0.41, -0.37, 0.83])
+    stress = lambda x: numpy.outer(v, v) * (x @ v)**(k+1)
+    div = (k+1) * (v @ v) * v[:, None] * (pts @ v)**k
+    coeffs = [node(stress) for node in element.dual_basis()]
+    tab = element.tabulate(1, pts)
+    div_basis = sum(tab[a][:, a.index(1)] for a in tab if sum(a) == 1)
+    error = div - numpy.tensordot(coeffs, div_basis, axes=(0, 0))
+    tests = ONPolynomialSet(tetrahedron, k-1)
+    assert numpy.allclose((error * wts) @ tests.tabulate_new(pts).T, 0)

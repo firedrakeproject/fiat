@@ -440,6 +440,8 @@ elements = [
     "AlfeldC2(T, 6)",
     "JohnsonMercier(T)",
     "JohnsonMercier(S)",
+    "JohnsonMercier(S, 2)",
+    "JohnsonMercier(S, 3)",
     "AlfeldSorokina(T)",
     "AlfeldSorokina(S)",
     "ArnoldQin(T, reduced=False)",
