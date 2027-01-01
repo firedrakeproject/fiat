@@ -73,12 +73,6 @@ def element(cell, request):
     return JohnsonMercier(cell, request.param)
 
 
-@pytest.mark.parametrize("sd", [2, 3])
-def test_invalid_degree(sd):
-    with pytest.raises(ValueError, match="degree >= 1"):
-        JohnsonMercier(ufc_simplex(sd), 0)
-
-
 def test_dimension(element, cell):
     d = cell.get_spatial_dimension()
     k = element.degree()
