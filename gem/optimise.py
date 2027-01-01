@@ -9,10 +9,10 @@ from numbers import Integral
 
 import numpy
 
-from gem.cost import index_space_literal, iteration_count
+from gem.cost import estimate_cost, index_space_literal, iteration_count
 from gem.utils import groupby
 from gem.node import (Memoizer, MemoizerArg, reuse_if_untouched,
-                      reuse_if_untouched_arg, traversal)
+                      reuse_if_untouched_arg, traversal, traversal_children)
 from gem.gem import (Node, Failure, Identity, Constant, Literal, Zero,
                      Product, Sum, Comparison, Conditional, Division,
                      Index, VariableIndex, Indexed, FlexiblyIndexed,
@@ -101,7 +101,13 @@ replace_indices.register(Node)(reuse_if_untouched_arg)
 def _replace_indices_atomic(i, self, subst):
     if isinstance(i, VariableIndex):
         new_expr = self(i.expression, subst)
-        return i if new_expr == i.expression else VariableIndex(new_expr)
+        if new_expr == i.expression:
+            return i
+        # Substitution can turn a variable index into a constant and
+        # make the entire lookup known at compile time.
+        if isinstance(new_expr, Literal) and not new_expr.shape:
+            return int(new_expr.array)
+        return VariableIndex(new_expr)
     else:
         substitute = dict(subst)
         return substitute.get(i, i)
@@ -466,12 +472,29 @@ def replace_unit_vectors(sum_indices, factors):
     return factors
 
 
-def delta_elimination(sum_indices, factors, index_replacer=None):
-    """IndexSum-Delta cancellation.
+def delta_substitution(sum_indices, factors):
+    """Return the first substitution implied by a Kronecker delta, or None."""
+    for factor in factors:
+        if not isinstance(factor, Delta):
+            continue
+        for index, replacement in ((factor.i, factor.j), (factor.j, factor.i)):
+            if index not in sum_indices:
+                continue
+            # Keep the sum in delta(i, c[i]) to select the fixed points of c.
+            if isinstance(replacement, VariableIndex) and index in replacement.expression.free_indices:
+                continue
+            return index, replacement
+    return None
+
+
+def delta_elimination(sum_indices, factors, index_replacer=None, indirect_only=False):
+    """Eliminate sum indices using Kronecker deltas.
 
     :arg sum_indices: free indices for contractions
     :arg factors: product factors
     :kwarg index_replacer: MemoizerArg(filtered_replace_indices)
+    :kwarg indirect_only: whether to cancel only deltas that involve a
+        :class:`~.VariableIndex`
 
     :returns: optimised (sum_indices, factors)
     """
@@ -488,22 +511,17 @@ def delta_elimination(sum_indices, factors, index_replacer=None):
         else:
             return Indexed(ComponentTensor(expression, (from_,)), (to_,))
 
-    delta_queue = [(f, index)
-                   for f in factors if isinstance(f, Delta)
-                   for index in (f.i, f.j) if index in sum_indices]
-    while delta_queue:
-        delta, from_ = delta_queue[0]
-        to_, = list({delta.i, delta.j} - {from_})
-
+    while True:
+        candidates = factors
+        if indirect_only:
+            candidates = (f for f in factors if isinstance(f, Delta)
+                          and (isinstance(f.i, VariableIndex) or isinstance(f.j, VariableIndex)))
+        substitution = delta_substitution(sum_indices, candidates)
+        if substitution is None:
+            return sum_indices, factors
+        from_, to_ = substitution
         sum_indices.remove(from_)
-
         factors = [substitute(f, from_, to_) for f in factors]
-
-        delta_queue = [(f, index)
-                       for f in factors if isinstance(f, Delta)
-                       for index in (f.i, f.j) if index in sum_indices]
-
-    return sum_indices, factors
 
 
 def associate(operator, operands):
@@ -762,9 +780,8 @@ def sum_factorise(sum_indices, factors):
     :arg factors: product factors
     :returns: optimised GEM expression
     """
-    if len(factors) == 0 and len(sum_indices) == 0:
-        # Empty product
-        return one
+    if len(factors) == 0:
+        return index_space_literal(sum_indices)
 
     # Form groups by free indices
     groups = groupby(factors, key=lambda f: f.free_indices)
@@ -980,6 +997,136 @@ def repeated_contractions(expression):
                      if count > 1 and isinstance(expr, IndexSum))
 
 
+def _indirect_delta_axes(node, self):
+    """Collect both indices of each Delta that involves a VariableIndex.
+
+    Cache the indices for each subtree so that nested contractions
+    can reuse them.
+
+    :arg node: a GEM expression
+    :arg self: memoizer visiting the DAG
+    :returns: all indices compared by indirect deltas in the subtree
+    """
+    axes = frozenset().union(*map(self, traversal_children(node)))
+    if isinstance(node, Delta) and any(isinstance(i, VariableIndex)
+                                       for i in (node.i, node.j)):
+        axes = axes | {node.i, node.j}
+    return axes
+
+
+def pull_back_indirect_delta(sum_indices, factors, replacer):
+    """Compare an indirect lookup with a sum grouped by column.
+
+    Consider ``sum_a (sum_rk v[r,k] delta(c[r,k], a)) T[a,q]``.
+    Substituting ``c[r,k]`` for ``a`` gives a lookup into ``T`` for every
+    pair ``(r,k)``. Alternatively, sum the weights ``v[r,k]`` by column
+    ``a`` first. The resulting vector is independent of ``q`` and can be
+    reused at every quadrature point.
+
+    :arg sum_indices: indices contracted over the product
+    :arg factors: product factors
+    :arg replacer: ``MemoizerArg(filtered_replace_indices)``
+    :returns: the indices and factors of the grouped sum if it costs
+              less, otherwise the original indices and factors
+    """
+    for delta in factors:
+        candidate = delta_substitution(sum_indices, (delta,))
+        if candidate is None:
+            continue
+        column, variable = candidate
+        if not isinstance(variable, VariableIndex):
+            continue
+        lookup = variable.expression
+        if not isinstance(lookup, Indexed):
+            continue
+        table, = lookup.children
+        source_indices = lookup.multiindex
+        sources = frozenset(source_indices)
+        if not isinstance(table, Literal) or not sources.issubset(sum_indices):
+            continue
+
+        others = [f for f in factors if f is not delta]
+        spanning = [f for f in others if column in f.free_indices]
+        pulled = [f for f in others if column not in f.free_indices]
+        if not spanning or not pulled:
+            continue
+        # A factor depending on a source axis must remain inside its sum.
+        if any(sources.intersection(f.free_indices) for f in spanning):
+            continue
+        # Substitution can repeat the lookup over the remaining free indices.
+        if not any(set(f.free_indices) - sources - {column} for f in spanning):
+            continue
+
+        vector = numpy.empty(column.extent, dtype=object)
+        contributions = defaultdict(list)
+        axes = tuple(dict.fromkeys(source_indices))
+        for position in numpy.ndindex(*(i.extent for i in axes)):
+            substitution = tuple(zip(axes, position))
+            lookup_position = tuple(position[axes.index(i)] for i in source_indices)
+            contributions[int(table.array[lookup_position])].append(substitution)
+        for value in range(column.extent):
+            terms = [make_product([replacer(f, substitution) for f in pulled])
+                     for substitution in contributions.get(value, ())]
+            # Columns that no row selects make no contribution.
+            vector[value] = make_sum(terms) if terms else Zero()
+
+        rest = tuple(i for i in sum_indices if i not in sources)
+        dense_factors = [Indexed(ListTensor(vector), (column,)), *spanning]
+        # Compare both orders of summation after factorisation. A lookup
+        # can be cheaper when the map selects only a few columns.
+        gathered_indices, gathered_factors = delta_elimination(
+            sum_indices, factors, index_replacer=replacer)
+        gathered_factors = [replacer(f, ()) for f in gathered_factors]
+        gathered = sum_factorise(gathered_indices, gathered_factors)
+        dense = sum_factorise(rest, dense_factors)
+        if estimate_cost((dense,)) < estimate_cost((gathered,)):
+            return rest, dense_factors
+
+    return sum_indices, factors
+
+
+def cancel_indirect_deltas(expression):
+    """Cancel indirect Kronecker deltas in a GEM expression.
+
+    Flatten nested products and index sums to expose deltas inside
+    linear maps. Rename bound indices to avoid capturing free indices.
+
+    Replace an indirect delta with a lookup only if the lookup does
+    not depend on the index that it replaces.
+    Leave deltas between ordinary indices for monomial collection.
+
+    :arg expression: root of a scalar GEM expression
+    :returns: the expression after cancellation
+    """
+    # Check for all deltas because indexing a ComponentTensor can turn
+    # an ordinary delta into an indirect one.
+    if not any(isinstance(node, Delta) for node in traversal((expression,))):
+        return expression
+
+    replacer = MemoizerArg(filtered_replace_indices)
+    expression = replacer(expression, ())
+    delta_axes = Memoizer(_indirect_delta_axes)
+
+    def visit(node, self):
+        node = reuse_if_untouched(node, self)
+        if not isinstance(node, IndexSum):
+            return node
+        if not delta_axes(node).intersection(node.multiindex):
+            return node
+        sum_indices, factors = traverse_product(node, index_replacer=replacer)
+        cancelled, new_factors = pull_back_indirect_delta(
+            sum_indices, factors, replacer)
+        cancelled, new_factors = delta_elimination(
+            cancelled, new_factors, index_replacer=replacer, indirect_only=True)
+        if tuple(cancelled) == tuple(sum_indices) and tuple(new_factors) == tuple(factors):
+            # Preserve the nested sums for factorisation if no delta cancels.
+            return node
+        factors = [replacer(factor, ()) for factor in new_factors]
+        return IndexSum(make_product(factors), tuple(cancelled))
+
+    return Memoizer(visit)(expression)
+
+
 def contraction(expression):
     """Optimise the contractions of the tensor product at the root of
     the expression, including:
@@ -999,14 +1146,16 @@ def contraction(expression):
 
     # Flatten product tree, eliminate deltas, sum factorise
     def rebuild(expression):
-        root = expression
         # The root is the contraction to optimise, so always expand it.
         keep = repeated_contractions(expression)
         sum_indices, factors = traverse_product(
             expression, index_replacer=index_replacer,
-            stop_at=lambda e: e is not root and e in keep)
+            stop_at=lambda e: e is not expression and e in keep)
+        sum_indices, factors = pull_back_indirect_delta(
+            sum_indices, factors, index_replacer)
         factors = replace_unit_vectors(sum_indices, factors)
-        sum_indices, factors = delta_elimination(sum_indices, factors, index_replacer=index_replacer)
+        sum_indices, factors = delta_elimination(
+            sum_indices, factors, index_replacer=index_replacer)
         factors = [index_replacer(f, ()) for f in factors]
         return sum_factorise(sum_indices, factors)
 

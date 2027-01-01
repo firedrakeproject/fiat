@@ -206,6 +206,19 @@ def test_refactorise_zero_rest(carried):
     assert monomials[1].rest == gem.Zero()
 
 
+def test_refactorise_keeps_argument_delta():
+    p = gem.Index(extent=2)
+    q = gem.Index(extent=2)
+    r = gem.Index(extent=2)
+    c = gem.Variable("c", (2,))
+    expr = gem.IndexSum(gem.Delta(q, r) * gem.Delta(q, p) * (1 / c[q]), (q,))
+
+    classifier = partial(classify_arguments, {r})
+    monomials, = collect_monomials([expr], classifier)
+    monomial, = monomials
+    assert monomial == Monomial((), (gem.Delta(p, r),), 1 / c[p])
+
+
 def test_refactorise_cancels_deltas():
     """A Delta cancels an index contracted by a monomial, collapsing the sum.
 
