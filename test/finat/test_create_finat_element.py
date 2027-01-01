@@ -34,6 +34,13 @@ def test_reduced_hermite(cell):
     assert element.space_dimension() == (cell.topological_dimension + 1)**2
 
 
+@pytest.mark.parametrize("cell", [ufl.triangle, ufl.tetrahedron])
+@pytest.mark.parametrize("degree", [1, 2, 3])
+def test_johnson_mercier_degree(cell, degree):
+    element = finat.ufl.FiniteElement("JM", cell, degree)
+    assert element.embedded_superdegree == create_element(element).degree == degree
+
+
 def test_defelement_names_has_every_supported_element():
     assert defelement_names.keys() == supported_elements.keys()
 
