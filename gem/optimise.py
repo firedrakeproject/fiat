@@ -18,6 +18,7 @@ from gem.gem import (Node, Failure, Identity, Constant, Literal, Zero,
                      Index, VariableIndex, Indexed, FlexiblyIndexed,
                      IndexSum, ComponentTensor, ListTensor, Delta,
                      partial_indexed, one)
+from gem.replace import replace
 
 
 @singledispatch
@@ -688,9 +689,12 @@ def _plan_contraction(sum_indices, groups):
         reducible[subset] = frozenset(index for index in sum_indices
                                       if not incidence[index] & ~subset)
 
+    # Original position of each index, for breaking ties between equal extents.
+    position = {index: n for n, index in enumerate(sum_indices)}
+
     def order(indices):
         """Order indices by decreasing extent, then by creation order."""
-        return tuple(sorted(indices, key=lambda i: (-i.extent, i.count)))
+        return tuple(sorted(indices, key=lambda i: (-i.extent, position[i])))
 
     def reduce_indices(free, indices):
         """Count the operations needed to sum over the indices, largest extent first."""
@@ -1280,4 +1284,71 @@ def aggressive_unroll(expression):
     # Unroll summation
     expression, = unroll_indexsum((expression,), predicate=lambda index: True)
     expression, = remove_componenttensors((expression,))
+    return expression
+
+
+def _indirect_gathers(expression):
+    """Find the indirect indices of tensor entries.
+
+    :arg expression: the root of a scalar GEM expression
+    :returns: a mapping from each :class:`~.VariableIndex` with free
+              indices to the extent of the first axis it indexes
+    """
+    gathers = OrderedDict()
+    for node in traversal((expression,)):
+        if isinstance(node, Indexed):
+            aggregate, = node.children
+            for index, extent in zip(node.multiindex, aggregate.shape):
+                if isinstance(index, VariableIndex) and index.expression.free_indices:
+                    gathers.setdefault(index, extent)
+    return gathers
+
+
+def tabulate_indirect_contractions(expression):
+    """Tabulate contractions that several indirect lookups can share.
+
+    For example, replace ``sum_q B[r[i], q] w[q]`` by ``t[r[i]]``, where
+    ``t[j] = sum_q B[j, q] w[q]``. This requires that ``r`` is independent
+    of ``q`` and that ``w`` is independent of ``i``. Compare the cost with
+    and without the table for all lookups that can share it.
+
+    :arg expression: the root of a scalar GEM expression
+    :returns: the expression with shared row sums
+    """
+    gathers = _indirect_gathers(expression)
+    if not gathers:
+        return expression
+
+    row_indices = {}
+    candidates = OrderedDict()
+
+    def rename(node, self, substitution):
+        target, replacement = substitution
+        if isinstance(node, Indexed):
+            aggregate, = node.children
+            multiindex = tuple(replacement if index == target else index
+                               for index in node.multiindex)
+            return Indexed(self(aggregate, substitution), multiindex)
+        return reuse_if_untouched_arg(node, self, substitution)
+
+    for node in traversal((expression,)):
+        if not isinstance(node, IndexSum):
+            continue
+        body, = node.children
+        free = frozenset(body.free_indices)
+        contracted = frozenset(node.multiindex)
+        for gather, nrows in gathers.items():
+            arguments = frozenset(gather.expression.free_indices)
+            if not (arguments <= free and arguments.isdisjoint(contracted)):
+                continue
+            row = row_indices.setdefault(nrows, Index(extent=nrows))
+            per_row = MemoizerArg(rename)(body, (gather, row))
+            if arguments.isdisjoint(per_row.free_indices):
+                table = ComponentTensor(IndexSum(per_row, node.multiindex), (row,))
+                candidates.setdefault(table, {})[node] = Indexed(table, (gather,))
+
+    for replacements in candidates.values():
+        candidate = replace(expression, replacements)
+        if estimate_cost((candidate,)) < estimate_cost((expression,)):
+            expression = candidate
     return expression

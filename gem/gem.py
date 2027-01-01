@@ -732,9 +732,11 @@ class Indexed(Scalar):
                 C, = B.children
                 kk = B.multiindex
                 ff = C.free_indices
-                if not any((j in ff) for j in jj) and not B.indirect_children:
-                    # Delegate indirect lookups to replace_indices so that substitution
-                    # also reaches the index expressions.
+                # Delegate substitution inside index expressions to replace_indices.
+                hh = frozenset(chain.from_iterable(
+                    k.expression.free_indices
+                    for k in kk if isinstance(k, VariableIndex)))
+                if not any((j in ff or j in hh) for j in jj):
                     rep = dict(zip(jj, ii))
                     ll = tuple(rep.get(k, k) for k in kk)
                     aggregate = C
