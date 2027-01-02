@@ -129,7 +129,7 @@ class NedelecSecondKindDual(DualSet):
         ref_facet = cell.construct_subelement(dim)
         Q_ref = parse_quadrature_scheme(ref_facet, interpolant_deg + rt_degree, quad_scheme)
         if dim == 1:
-            Phi = ONPolynomialSet(ref_facet, rt_degree, (dim,))
+            Phi = ONPolynomialSet(ref_facet, rt_degree, (dim,), scale=1)
         else:
             # Construct Raviart-Thomas on the reference facet
             RT = RaviartThomas(ref_facet, rt_degree, variant)

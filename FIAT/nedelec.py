@@ -63,7 +63,7 @@ class NedelecDual(dual_set.DualSet):
                 if phi_deg >= 0:
                     facet = ref_el.construct_subelement(dim)
                     Q_ref = parse_quadrature_scheme(facet, interpolant_deg + phi_deg, quad_scheme)
-                    Pqmd = polynomial_set.ONPolynomialSet(facet, phi_deg, (dim,))
+                    Pqmd = polynomial_set.ONPolynomialSet(facet, phi_deg, (dim,), scale=1)
                     Phis = Pqmd.tabulate(Q_ref.get_points())[(0,) * dim]
                     Phis = numpy.transpose(Phis, (0, 2, 1))
 
@@ -104,7 +104,7 @@ class NedelecDual(dual_set.DualSet):
 
             cell = ref_el.construct_subelement(sd)
             Q_ref = parse_quadrature_scheme(cell, interpolant_deg + phi_deg, quad_scheme)
-            Pqmd = polynomial_set.ONPolynomialSet(cell, phi_deg)
+            Pqmd = polynomial_set.ONPolynomialSet(cell, phi_deg, scale=1)
             Phis = Pqmd.tabulate(Q_ref.get_points())[(0,) * sd]
 
             for entity in top[sd]:
